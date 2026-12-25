@@ -1,0 +1,4 @@
+__pycache__/
+_step*.svg
+ink_err.txt
+run_log.txt

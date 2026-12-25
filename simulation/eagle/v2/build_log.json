@@ -1,0 +1,208 @@
+[
+ {
+  "id": "gi_body_L",
+  "what": "도복 몸판 왼쪽",
+  "kind": "tatami",
+  "area_mm2": 2436,
+  "fills": 1,
+  "angles": [
+   60
+  ]
+ },
+ {
+  "id": "gi_body_R",
+  "what": "도복 몸판 오른쪽",
+  "kind": "tatami",
+  "area_mm2": 2033,
+  "fills": 1,
+  "angles": [
+   120
+  ]
+ },
+ {
+  "id": "gi_skirt",
+  "what": "도복 자락",
+  "kind": "tatami",
+  "area_mm2": 883,
+  "fills": 9,
+  "angles": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "id": "gi_cuff",
+  "what": "소매 끝",
+  "kind": "tatami",
+  "area_mm2": 454,
+  "fills": 2,
+  "angles": [
+   90,
+   90
+  ]
+ },
+ {
+  "id": "gi_leg_L",
+  "what": "왼쪽 다리",
+  "kind": "tatami",
+  "area_mm2": 1490,
+  "fills": 1,
+  "angles": [
+   150
+  ]
+ },
+ {
+  "id": "gi_leg_R",
+  "what": "오른쪽 다리",
+  "kind": "tatami",
+  "area_mm2": 1493,
+  "fills": 1,
+  "angles": [
+   30
+  ]
+ },
+ {
+  "id": "lapel_under",
+  "what": "안쪽 깃 4줄",
+  "kind": "satin",
+  "area_mm2": 628,
+  "columns": 4,
+  "runs": 0,
+  "pocket_fills": 0
+ },
+ {
+  "id": "lapel_over",
+  "what": "바깥 깃 3줄",
+  "kind": "satin",
+  "area_mm2": 709,
+  "columns": 3,
+  "runs": 0,
+  "pocket_fills": 0
+ },
+ {
+  "id": "cream_head",
+  "what": "부리, 눈썹, 얼굴 깃털",
+  "kind": "satin_pieces",
+  "area_mm2": 500,
+  "columns": 28,
+  "runs": 0,
+  "pocket_fills": 0
+ },
+ {
+  "id": "cream_chest",
+  "what": "목과 가슴 깃털",
+  "kind": "satin_pieces",
+  "area_mm2": 233,
+  "columns": 20,
+  "runs": 0,
+  "pocket_fills": 0
+ },
+ {
+  "id": "cream_hands",
+  "what": "손끝 깃",
+  "kind": "satin_pieces",
+  "area_mm2": 328,
+  "columns": 11,
+  "runs": 0,
+  "pocket_fills": 6
+ },
+ {
+  "id": "belt",
+  "what": "띠",
+  "kind": "tatami",
+  "area_mm2": 1044,
+  "fills": 7,
+  "angles": [
+   13,
+   180,
+   84,
+   0,
+   107,
+   127,
+   19
+  ]
+ },
+ {
+  "id": "eye",
+  "what": "눈",
+  "kind": "satin_pieces",
+  "area_mm2": 33,
+  "columns": 3,
+  "runs": 0,
+  "pocket_fills": 0
+ },
+ {
+  "id": "slash",
+  "what": "빗금 2개",
+  "kind": "satin_pieces",
+  "area_mm2": 261,
+  "columns": 2,
+  "runs": 0,
+  "pocket_fills": 0
+ },
+ {
+  "id": "black_base",
+  "what": "머리, 목, 손의 검정 바탕과 넓은 검정 면",
+  "kind": "tatami",
+  "area_mm2": 3948,
+  "fills": 13,
+  "angles": [
+   15,
+   15,
+   15,
+   15,
+   75,
+   15,
+   15,
+   15,
+   15,
+   75,
+   15,
+   15,
+   75
+  ]
+ },
+ {
+  "id": "black_lines_body",
+  "what": "도복 윤곽과 주름",
+  "kind": "satin",
+  "area_mm2": 6075,
+  "columns": 197,
+  "runs": 7,
+  "pocket_fills": 11
+ },
+ {
+  "id": "black_lines_head",
+  "what": "머리 윤곽과 깃털 끝",
+  "kind": "satin",
+  "area_mm2": 654,
+  "columns": 34,
+  "runs": 3,
+  "pocket_fills": 2
+ },
+ {
+  "id": "char_head",
+  "what": "머리 회색 깃털",
+  "kind": "satin_pieces",
+  "area_mm2": 379,
+  "columns": 28,
+  "runs": 0,
+  "pocket_fills": 0
+ },
+ {
+  "id": "char_hands",
+  "what": "손 회색 깃털",
+  "kind": "satin_pieces",
+  "area_mm2": 420,
+  "columns": 23,
+  "runs": 0,
+  "pocket_fills": 0
+ }
+]

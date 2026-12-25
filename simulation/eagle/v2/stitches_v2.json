@@ -1,0 +1,48 @@
+{
+ "total": 70937,
+ "trims": 211,
+ "color_changes": 5,
+ "colors": [
+  {
+   "name": "녹색",
+   "stitches": 21051,
+   "trims": 20
+  },
+  {
+   "name": "크림",
+   "stitches": 5581,
+   "trims": 35
+  },
+  {
+   "name": "금색",
+   "stitches": 2729,
+   "trims": 9
+  },
+  {
+   "name": "적갈색",
+   "stitches": 560,
+   "trims": 1
+  },
+  {
+   "name": "검정",
+   "stitches": 36851,
+   "trims": 118
+  },
+  {
+   "name": "차콜",
+   "stitches": 4165,
+   "trims": 28
+  }
+ ],
+ "stitch_len_mm": {
+  "median": 2.45,
+  "max": 11.14,
+  "under_1mm": 8885,
+  "over_7mm": 187
+ },
+ "size_mm": [
+  153.8,
+  199.2
+ ],
+ "minutes_at_750": 94.6
+}

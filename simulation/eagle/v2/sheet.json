@@ -1,0 +1,287 @@
+{
+ "note": "독수리 도복 마스코트 지시서 2판. 물건이 무엇인지 먼저 정하고, 그 물건에 맞는 표현을 고른다. 위에서 아래 순서로 놓는다.",
+ "assume": {
+  "height_mm": 200,
+  "fabric": "밝은 면 트윌",
+  "thread": "40번"
+ },
+ "stops": [
+  {
+   "color": "green",
+   "thread": "Evergreen 1903",
+   "items": [
+    {
+     "id": "gi_body_L",
+     "what": "도복 몸판 왼쪽",
+     "sel": {
+      "panel": "body_L"
+     },
+     "kind": "tatami",
+     "angle": 60,
+     "why": "넓은 천이라 바탕으로 깐다. 판마다 각도를 달리해 결을 가른다"
+    },
+    {
+     "id": "gi_body_R",
+     "what": "도복 몸판 오른쪽",
+     "sel": {
+      "panel": "body_R"
+     },
+     "kind": "tatami",
+     "angle": 120,
+     "why": "왼쪽과 거울 각도"
+    },
+    {
+     "id": "gi_skirt",
+     "what": "도복 자락",
+     "sel": {
+      "panel": "skirt"
+     },
+     "kind": "tatami",
+     "angle": 0,
+     "why": "띠 아래 조각들. 수평으로 눕힌다"
+    },
+    {
+     "id": "gi_cuff",
+     "what": "소매 끝",
+     "sel": {
+      "panel": "cuff"
+     },
+     "kind": "tatami",
+     "angle": 90,
+     "why": "소매와 구분되게 세운다"
+    },
+    {
+     "id": "gi_leg_L",
+     "what": "왼쪽 다리",
+     "sel": {
+      "panel": "leg_L"
+     },
+     "kind": "tatami",
+     "angle": 150,
+     "why": "몸판과 다른 결"
+    },
+    {
+     "id": "gi_leg_R",
+     "what": "오른쪽 다리",
+     "sel": {
+      "panel": "leg_R"
+     },
+     "kind": "tatami",
+     "angle": 30,
+     "why": "왼쪽 다리와 거울 각도"
+    },
+    {
+     "id": "lapel_under",
+     "what": "안쪽 깃 4줄",
+     "sel": {
+      "cc": [
+       1,
+       2,
+       4,
+       5
+      ]
+     },
+     "kind": "satin",
+     "route": "auto",
+     "why": "길고 좁은 띠. 줄마다 사틴 한 기둥"
+    },
+    {
+     "id": "lapel_over",
+     "what": "바깥 깃 3줄",
+     "sel": {
+      "cc": [
+       3,
+       6,
+       8
+      ]
+     },
+     "kind": "satin",
+     "route": "auto",
+     "why": "위에 겹치는 깃이라 나중에 놓는다"
+    }
+   ]
+  },
+  {
+   "color": "cream",
+   "thread": "Impala 1723",
+   "items": [
+    {
+     "id": "cream_head",
+     "what": "부리, 눈썹, 얼굴 깃털",
+     "sel": {
+      "color": "cream",
+      "y": [
+       0,
+       540
+      ]
+     },
+     "kind": "satin_pieces",
+     "why": "조각마다 뿌리에서 끝으로 가는 사틴. 가장자리는 검정 윤곽이 덮는다",
+     "route": "auto"
+    },
+    {
+     "id": "cream_chest",
+     "what": "목과 가슴 깃털",
+     "sel": {
+      "color": "cream",
+      "y": [
+       540,
+       1300
+      ]
+     },
+     "kind": "satin_pieces",
+     "why": "깃털 하나가 기둥 하나",
+     "route": "auto"
+    },
+    {
+     "id": "cream_hands",
+     "what": "손끝 깃",
+     "sel": {
+      "color": "cream",
+      "y": [
+       1300,
+       2080
+      ]
+     },
+     "kind": "satin_pieces",
+     "why": "깃털 하나가 기둥 하나",
+     "route": "auto"
+    }
+   ]
+  },
+  {
+   "color": "gold",
+   "thread": "Gold 1771",
+   "items": [
+    {
+     "id": "belt",
+     "what": "띠",
+     "sel": {
+      "color": "gold",
+      "y": [
+       600,
+       2080
+      ]
+     },
+     "kind": "tatami",
+     "angle": "across",
+     "underlay": "edge",
+     "why": "넓고 방향이 있는 물건. 조각마다 띠를 가로지르는 방향으로 타타미를 깔아 매듭, 좌우, 꼬리의 결이 서로 다르게 한다. 꼬리 폭이 7 mm를 넘어 사틴은 맞지 않는다"
+    },
+    {
+     "id": "eye",
+     "what": "눈",
+     "sel": {
+      "color": "gold",
+      "y": [
+       0,
+       600
+      ]
+     },
+     "kind": "satin_pieces",
+     "why": "작고 매끈해야 한다",
+     "route": "auto"
+    }
+   ]
+  },
+  {
+   "color": "rust",
+   "thread": "Chocolate 1856",
+   "items": [
+    {
+     "id": "slash",
+     "what": "빗금 2개",
+     "sel": {
+      "color": "rust"
+     },
+     "kind": "satin_pieces",
+     "why": "끝이 뾰족한 획. 획 하나가 기둥 하나",
+     "route": "auto"
+    }
+   ]
+  },
+  {
+   "color": "black",
+   "thread": "Black 1800",
+   "items": [
+    {
+     "id": "black_base",
+     "what": "머리, 목, 손의 검정 바탕과 넓은 검정 면",
+     "sel": {
+      "mask": "black_wide"
+     },
+     "kind": "tatami",
+     "angle": "feather75_gi15",
+     "order": "regions",
+     "why": "복잡한 곳은 검정을 바탕으로 깔고 회색 깃털을 그 위에 얹는다"
+    },
+    {
+     "id": "black_lines_body",
+     "what": "도복 윤곽과 주름",
+     "sel": {
+      "mask": "black_lines",
+      "y": [
+       560,
+       2080
+      ]
+     },
+     "kind": "satin",
+     "route": "auto",
+     "why": "주름과 윤곽은 천 위에 얹는 선. 이어진 선은 끊지 않고 한 번에 돈다. 폭 1.2 mm 미만 가지는 같은 그물 안에서 삼중 런으로 놓아 따로 끊지 않는다",
+     "thin_as_run": true
+    },
+    {
+     "id": "black_lines_head",
+     "what": "머리 윤곽과 깃털 끝",
+     "sel": {
+      "mask": "black_lines",
+      "y": [
+       0,
+       560
+      ]
+     },
+     "kind": "satin",
+     "route": "auto",
+     "why": "얼굴은 가장 마지막에 놓아 어긋남을 줄인다. 폭 1.2 mm 미만 가지는 같은 그물 안에서 삼중 런으로 놓아 따로 끊지 않는다",
+     "thin_as_run": true
+    }
+   ]
+  },
+  {
+   "color": "charcoal",
+   "thread": "Dark Grey 1931",
+   "items": [
+    {
+     "id": "char_head",
+     "what": "머리 회색 깃털",
+     "sel": {
+      "color": "charcoal",
+      "y": [
+       0,
+       1000
+      ]
+     },
+     "kind": "satin_pieces",
+     "on_fill": true,
+     "why": "검정 바탕 위. 깃털 하나씩 끊어 위에서 아래로 겹쳐 놓는다",
+     "route": "auto"
+    },
+    {
+     "id": "char_hands",
+     "what": "손 회색 깃털",
+     "sel": {
+      "color": "charcoal",
+      "y": [
+       1000,
+       2080
+      ]
+     },
+     "kind": "satin_pieces",
+     "on_fill": true,
+     "why": "통째로 돌리지 않고 가지마다 끊는다. 가지가 만나는 곳은 서로 겹치게 뻗는다",
+     "route": "auto"
+    }
+   ]
+  }
+ ]
+}

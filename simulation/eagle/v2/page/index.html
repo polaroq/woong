@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>독수리 도복 마스코트 지시서 2판 결과</title>
+<meta name="claude:search" content="도복 독수리 마스코트 자수의 지시서를 물건 단위로 다시 쓰고 Ink/Stitch 엔진으로 땀을 생성한 결과를 1판과 나란히 비교하는 읽기 전용 문서. 띠를 방향 타타미로, 깃털을 가지마다 사틴으로 바꾼 전후 확대 그림, 색별 땀 수와 트림 비교 표, 지시서 전문, 나아진 점과 나빠진 점을 담았다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@700;800&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a run sheet read top to bottom. Each pipeline stage is a
+   numbered section; measured figures sit beside the decision they support,
+   and every decision table ends in a "why" column. Accent marks only the
+   judgment calls and the things that were not actually executed. */
+:root {
+  --ground: #f2f3f0;
+  --surface: #ffffff;
+  --ink: #1a2230;
+  --muted: #5a6472;
+  --line: #d3d8de;
+  --accent: #b0243a;
+  --accent-soft: #f7e4e7;
+  --font-display: "Gothic A1", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #11151b; --surface: #1a2029; --ink: #e7eaee; --muted: #9aa4b1;
+    --line: #2f3845; --accent: #f27c8f; --accent-soft: #3a1d25; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #11151b; --surface: #1a2029; --ink: #e7eaee; --muted: #9aa4b1;
+  --line: #2f3845; --accent: #f27c8f; --accent-soft: #3a1d25; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.65;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+main { max-width: 1040px; margin: 0 auto; padding: 40px 20px 72px; display: flex; flex-direction: column; gap: 48px; }
+h1, h2, h3, h4, p, ol, ul, dl, dd, figure, table { margin: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
+h1 { font-size: clamp(26px, 4.6vw, 38px); font-weight: 800; line-height: 1.2; }
+h2 { font-size: 22px; font-weight: 800; line-height: 1.3; }
+h3 { font-size: 17px; font-weight: 700; line-height: 1.4; }
+p, li { max-width: 70ch; }
+.mm { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.93em; white-space: nowrap; }
+.muted { color: var(--muted); }
+strong, b { font-weight: 600; }
+
+.top { display: flex; flex-direction: column; gap: 14px; }
+.eyebrow { font-size: 13px; font-weight: 600; color: var(--accent); }
+.lede { font-size: 17px; max-width: 64ch; }
+
+section { display: flex; flex-direction: column; gap: 18px; }
+section > header { display: flex; flex-direction: column; gap: 6px; }
+.step-tag { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+.sub { display: flex; flex-direction: column; gap: 12px; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+
+.keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.key { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.key .v { font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.key .l { font-size: 13px; color: var(--muted); line-height: 1.45; }
+
+.call { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; }
+.call b { color: var(--accent); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; border: 1px solid var(--line); color: var(--muted); }
+.tag.did { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+.tag.judged { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-top: 1px dashed var(--line); line-height: 1.55; }
+thead th { border-top: 0; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; background: var(--surface); }
+td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+tr.group td { background: var(--ground); font-weight: 600; border-top: 1px solid var(--line); }
+tr.total td { font-weight: 600; border-top: 1px solid var(--line); }
+td .why { color: var(--muted); }
+.wide { min-width: 880px; }
+.sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); vertical-align: -2px; margin-right: 7px; }
+
+figure { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+figcaption { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+.frames { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.frames figcaption b { color: var(--ink); }
+
+ol.plain, ul.plain { padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; }
+ul.plain { list-style: disc; }
+ol.plain { list-style: decimal; }
+.issues { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.issue { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.issue h3 { font-size: 15.5px; }
+.issue p { font-size: 14px; color: var(--muted); }
+footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; }
+
+@media (max-width: 820px) {
+  .grid2, .issues { grid-template-columns: 1fr; }
+  .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .frames, .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  main { padding: 28px 16px 56px; gap: 40px; }
+}
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.zooms { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.hero img { max-width: 760px; margin: 0 auto; }
+figcaption { font-size: 13.5px; color: var(--muted); max-width: 70ch; }
+figcaption b { color: var(--ink); }
+@media (max-width: 820px) { .pair, .zooms { grid-template-columns: minmax(0, 1fr); } }
+.ba { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.ba figure figcaption { font-weight: 600; color: var(--ink); }
+.cmp { display: flex; flex-direction: column; gap: 8px; }
+.cmp > p { font-size: 14px; color: var(--muted); }
+.up { color: var(--accent); }
+a { color: var(--accent); text-underline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="top">
+  <p class="eyebrow">지시서 2판 · 독수리 도복 마스코트</p>
+  <h1>지시서를 다시 짜서 Ink/Stitch로 돌렸습니다</h1>
+  <p class="lede">물건이 무엇인지부터 정하는 지시서를 새로 쓰고, 땀 찍기는 Ink/Stitch에 맡겼습니다. 띠와 손, 얼굴은 눈에 띄게 깨끗해졌고 실 끊기는 줄었습니다. 대신 땀 수가 39% 늘었습니다. 크기는 1판과 같은 세로 <span class="mm">200 mm</span>이고, 기계에 놓아 본 것은 아닙니다.</p>
+  <div class="keys">
+    <div class="key"><span class="v">70,937</span><span class="l">총 땀 수. 1판은 51,160</span></div>
+    <div class="key"><span class="v">211회</span><span class="l">실 끊기. 1판은 327회</span></div>
+    <div class="key"><span class="v">118회</span><span class="l">검정 실 끊기. 1판은 266회</span></div>
+    <div class="key"><span class="v">약 95분</span><span class="l">분당 750땀 기준. 1판은 약 68분</span></div>
+  </div>
+</header>
+
+<section>
+  <header><h2>무엇을 바꿨나</h2></header>
+  <div class="scroll"><table>
+    <thead><tr><th>대상</th><th>1판</th><th>2판</th><th>이유</th></tr></thead>
+    <tbody>
+      <tr><td>띠</td><td>사틴. 넓은 곳은 땀을 가운데서 쪼갬</td><td>타타미. 조각 7개마다 띠를 가로지르는 방향</td><td><span class="why">말씀하신 판단입니다. 띠는 넓고 방향이 있는 물건이고, 꼬리 폭이 <span class="mm">7 mm</span>를 넘습니다</span></td></tr>
+      <tr><td>손, 머리의 회색과 크림 깃털</td><td>덩어리째 가운데 선을 뽑아 사틴</td><td>가지 하나를 기둥 하나로 끊고, 만나는 곳은 서로 겹치게 뻗음</td><td><span class="why">깃털 하나는 뿌리에서 끝으로 가는 단순한 기둥입니다</span></td></tr>
+      <tr><td>가는 검정 선</td><td>따로 떼어 런으로</td><td>윤곽과 주름의 선 그물에 넣어 함께 돎</td><td><span class="why">떼어 놓으면 조각마다 실을 끊어야 합니다</span></td></tr>
+      <tr><td>검정 순서</td><td>구역 9개를 차례로, 구역 안에서 선과 면을 함께</td><td>바탕 면을 먼저 다 깔고 선은 나중에, 머리 선이 마지막</td><td><span class="why">선이 한 그물로 이어져야 끊지 않고 돕니다</span></td></tr>
+      <tr><td>땀 찍는 엔진</td><td>제가 짠 1차 엔진</td><td>Ink/Stitch</td><td><span class="why">꺾이는 곳 짧은땀, 긴 땀 어긋나게 쪼개기, 사틴 자동 경로가 이미 들어 있습니다</span></td></tr>
+    </tbody>
+  </table></div>
+  <p class="call"><b>판단은 두 층으로 나뉩니다.</b> 물건이 무엇이고 어떻게 표현할지는 제가 그림을 보고 지시서에 적었습니다. 깃털을 어디서 끊을지는 가운데 선의 가지를 따르는 규칙으로 했고, 깃털 하나하나를 보고 고른 것은 아닙니다.</p>
+</section>
+
+<section>
+  <header><h2>벡터로 바꾸고 레이어를 나눈 모습</h2>
+  <p>땀을 찍기 전 단계입니다. 그림을 색 6개의 레이어로 나누고, 모양마다 종류와 방향을 붙였습니다. 줄무늬가 있는 면은 타타미이고 줄의 방향이 땀 방향입니다. 사다리처럼 보이는 것은 사틴 기둥으로, 가로줄이 땀이 놓이는 방향입니다. 점선은 런입니다.</p></header>
+  <figure class="hero"><img src="layer_0_all.jpg" alt="여섯 레이어를 모두 겹친 벡터 도면. 도복은 줄무늬 면, 윤곽과 깃털은 사다리 모양 기둥으로 그려져 있다" width="1458" height="1872">
+  <figcaption>여섯 레이어를 겹친 모습. 모양 417개(면 54, 사틴 기둥 353, 런 10).</figcaption></figure>
+  <div class="frames">
+<figure><img src="layer_1_green.jpg" alt="녹색 레이어의 벡터 모양" width="1458" height="1872"><figcaption><b>1. 녹색</b> 도복 판 6종과 깃 7줄. 면 15, 사틴 기둥 7</figcaption></figure>
+<figure><img src="layer_2_cream.jpg" alt="크림 레이어의 벡터 모양" width="1458" height="1872"><figcaption><b>2. 크림</b> 부리, 깃털, 손끝. 면 6, 사틴 기둥 59</figcaption></figure>
+<figure><img src="layer_3_gold.jpg" alt="금색 레이어의 벡터 모양" width="1458" height="1872"><figcaption><b>3. 금색</b> 띠 7조각과 눈. 면 7, 사틴 기둥 3</figcaption></figure>
+<figure><img src="layer_4_rust.jpg" alt="적갈색 레이어의 벡터 모양" width="1458" height="1872"><figcaption><b>4. 적갈색</b> 빗금 2개. 사틴 기둥 2</figcaption></figure>
+<figure><img src="layer_5_black.jpg" alt="검정 레이어의 벡터 모양" width="1458" height="1872"><figcaption><b>5. 검정</b> 바탕 면, 윤곽과 주름의 선 그물. 면 26, 사틴 기둥 231, 런 10</figcaption></figure>
+<figure><img src="layer_6_charcoal.jpg" alt="차콜 레이어의 벡터 모양" width="1458" height="1872"><figcaption><b>6. 차콜</b> 검정 바탕 위의 깃털. 사틴 기둥 51</figcaption></figure>
+  </div>
+  <p class="muted">검정 레이어의 짙은 겹침은 기둥이 만나는 자리에서 서로 뻗어 겹친 부분입니다. 녹색 면은 좁은 검정 선 밑으로 이어져 있어 원본 그림의 녹색보다 넓습니다.</p>
+</section>
+
+<section>
+  <header><h2>전체</h2></header>
+  <div class="ba"><figure><img src="a_full_view.jpg" alt="1판 전체 모습" width="1632" height="2097"><figcaption>1판</figcaption></figure><figure><img src="b_full_view.jpg" alt="2판 전체 모습" width="1632" height="2097"><figcaption>2판</figcaption></figure></div>
+</section>
+
+<section>
+  <header><h2>같은 자리 비교</h2></header>
+  <div class="cmp"><h3>띠 꼬리</h3><div class="ba"><figure><img src="a_zoom_tail.jpg" alt="1판 띠 꼬리 확대" width="960" height="1080"><figcaption>1판</figcaption></figure><figure><img src="b_zoom_tail.jpg" alt="2판 띠 꼬리 확대" width="960" height="1080"><figcaption>2판</figcaption></figure></div><p>1판의 가운데 쪼갬 줄이 없어졌습니다. 타타미가 띠를 가로질러 깔려 좌우 꼬리의 결이 다르게 보입니다.</p></div>
+  <div class="cmp"><h3>띠 매듭</h3><div class="ba"><figure><img src="a_zoom_belt.jpg" alt="1판 띠 매듭 확대" width="1152" height="840"><figcaption>1판</figcaption></figure><figure><img src="b_zoom_belt.jpg" alt="2판 띠 매듭 확대" width="1152" height="840"><figcaption>2판</figcaption></figure></div><p>부채처럼 벌어지던 틈이 없어졌습니다. 조각마다 결이 달라 매듭이 겹쳐 보입니다.</p></div>
+  <div class="cmp"><h3>왼손</h3><div class="ba"><figure><img src="a_zoom_hand.jpg" alt="1판 왼손 확대" width="1176" height="864"><figcaption>1판</figcaption></figure><figure><img src="b_zoom_hand.jpg" alt="2판 왼손 확대" width="1176" height="864"><figcaption>2판</figcaption></figure></div><p>회색 깃털이 하나씩 읽힙니다. 크림 깃 끝은 뿌리에서 부채꼴로 퍼집니다.</p></div>
+  <div class="cmp"><h3>얼굴</h3><div class="ba"><figure><img src="a_zoom_face.jpg" alt="1판 얼굴 확대" width="1272" height="888"><figcaption>1판</figcaption></figure><figure><img src="b_zoom_face.jpg" alt="2판 얼굴 확대" width="1272" height="888"><figcaption>2판</figcaption></figure></div><p>눈 주변에서 엉키던 사틴이 정리됐습니다. 부리는 긴 땀이 어긋나게 쪼개져 줄이 덜 보입니다. 눈 자체는 여전히 작고 뭉툭합니다.</p></div>
+  <div class="cmp"><h3>왼쪽 소매</h3><div class="ba"><figure><img src="a_zoom_sleeve.jpg" alt="1판 왼쪽 소매 확대" width="1176" height="888"><figcaption>1판</figcaption></figure><figure><img src="b_zoom_sleeve.jpg" alt="2판 왼쪽 소매 확대" width="1176" height="888"><figcaption>2판</figcaption></figure></div><p>주름이 끝까지 가늘어지며 이어집니다. 1판에서 따로 런으로 떨어졌던 가는 끝이 사틴에 붙었습니다.</p></div>
+</section>
+
+<section>
+  <header><h2>숫자 비교</h2></header>
+  <div class="scroll"><table>
+    <thead><tr><th>색</th><th class="num">땀 1판</th><th class="num">땀 2판</th><th class="num">트림 1판</th><th class="num">트림 2판</th></tr></thead>
+    <tbody>
+<tr><td><span class="sw" style="background:#375946"></span>녹색</td><td class="num">19,811</td><td class="num">21,051</td><td class="num">26</td><td class="num">20</td></tr>
+<tr><td><span class="sw" style="background:#e2c7a2"></span>크림</td><td class="num">2,862</td><td class="num">5,581</td><td class="num">12</td><td class="num">35</td></tr>
+<tr><td><span class="sw" style="background:#e1a431"></span>금색</td><td class="num">1,854</td><td class="num">2,729</td><td class="num">3</td><td class="num">9</td></tr>
+<tr><td><span class="sw" style="background:#9a4f35"></span>적갈색</td><td class="num">511</td><td class="num">560</td><td class="num">1</td><td class="num">1</td></tr>
+<tr><td><span class="sw" style="background:#1f1d20"></span>검정</td><td class="num">23,693</td><td class="num">36,851</td><td class="num">266</td><td class="num">118</td></tr>
+<tr><td><span class="sw" style="background:#3e3c45"></span>차콜</td><td class="num">2,429</td><td class="num">4,165</td><td class="num">19</td><td class="num">28</td></tr>
+<tr><td><b>합계</b></td><td class="num">51,160</td><td class="num"><b>70,937</b></td><td class="num">327</td><td class="num"><b>211</b></td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">2판 땀 길이는 중앙값 <span class="mm">2.45 mm</span>, 최대 <span class="mm">11.14 mm</span>. 두 판 모두 <span class="mm">0.4 mm</span>보다 짧은 땀은 뺐습니다. 2판의 트림은 Ink/Stitch가 넣은 트림과 <span class="mm">3 mm</span> 넘는 점프를 합쳐 센 값입니다.</p>
+</section>
+
+<section>
+  <header><h2>나아진 것과 아닌 것</h2></header>
+  <div class="issues">
+    <div class="issue"><h3>나아짐: 띠</h3><p>쪼갬 줄과 매듭의 틈이 사라졌습니다. 사틴을 타타미로 바꾼 판단 하나의 효과입니다.</p></div>
+    <div class="issue"><h3>나아짐: 깃털과 얼굴</h3><p>가지마다 끊으니 엉킴이 줄었습니다. 만나는 자리를 겹쳐 뻗어 틈 메움 조각도 줄었습니다.</p></div>
+    <div class="issue"><h3>나아짐: 검정 실 끊기 266회에서 118회</h3><p>가는 선을 그물에 넣고 Ink/Stitch가 사틴 밑으로 잇는 런 520개를 깔아 이어 준 결과입니다.</p></div>
+    <div class="issue"><h3>나빠짐: 땀 수 39% 증가</h3><p>잇는 런이 추가됐고, 만나는 자리를 겹쳤고, 가는 선을 런 대신 사틴으로 놓은 것이 주된 원인으로 보입니다. 원인별 비중은 따로 재지 않았습니다. 옷이 더 뻣뻣해지고 시간이 늘어납니다.</p></div>
+    <div class="issue"><h3>남음: 실 끊기 211회</h3><p>여전히 많습니다. 크림과 차콜 깃털은 서로 떨어져 있어 조각마다 끊깁니다. 가까운 깃털끼리 검정 밑으로 잇는 길을 지시서에 적어 줘야 줄어듭니다.</p></div>
+    <div class="issue"><h3>남음: 긴 땀 187개</h3><p><span class="mm">7 mm</span>를 넘는 땀이 남았습니다. 최대 <span class="mm">11.14 mm</span>로 DST 한계 안이지만 걸리기 쉬운 길이입니다. 대부분 검정입니다.</p></div>
+    <div class="issue"><h3>못 지킴: 깃털 놓는 순서</h3><p>뒤 깃털부터 놓는 순서는 넣지 못했습니다. 순서를 고정하면 실 끊기가 늘어 경로 짜기에 맡겼습니다.</p></div>
+    <div class="issue"><h3>그대로: 기계에서 확인 안 됨</h3><p>화면 그림은 당김과 원단 울음을 보여 주지 못합니다. 땀이 늘어난 만큼 당김도 커질 수 있습니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <header><h2>지시서 2판 전문</h2>
+  <p>위에서 아래로 놓는 순서입니다. 이 표가 그대로 <span class="mm">sheet.json</span>이고, 고치면 결과가 바뀝니다.</p></header>
+  <div class="scroll"><table class="wide">
+    <thead><tr><th class="num">순서</th><th>물건</th><th>표현</th><th>이유</th></tr></thead>
+    <tbody>
+<tr><td class="num">1</td><td><span class="sw" style="background:#375946"></span>도복 몸판 왼쪽</td><td>타타미 60°<br><span class="muted">면 1개</span></td><td><span class="why">넓은 천이라 바탕으로 깐다. 판마다 각도를 달리해 결을 가른다</span></td></tr>
+<tr><td class="num">2</td><td><span class="sw" style="background:#375946"></span>도복 몸판 오른쪽</td><td>타타미 120°<br><span class="muted">면 1개</span></td><td><span class="why">왼쪽과 거울 각도</span></td></tr>
+<tr><td class="num">3</td><td><span class="sw" style="background:#375946"></span>도복 자락</td><td>타타미 0°<br><span class="muted">면 9개</span></td><td><span class="why">띠 아래 조각들. 수평으로 눕힌다</span></td></tr>
+<tr><td class="num">4</td><td><span class="sw" style="background:#375946"></span>소매 끝</td><td>타타미 90°<br><span class="muted">면 2개</span></td><td><span class="why">소매와 구분되게 세운다</span></td></tr>
+<tr><td class="num">5</td><td><span class="sw" style="background:#375946"></span>왼쪽 다리</td><td>타타미 150°<br><span class="muted">면 1개</span></td><td><span class="why">몸판과 다른 결</span></td></tr>
+<tr><td class="num">6</td><td><span class="sw" style="background:#375946"></span>오른쪽 다리</td><td>타타미 30°<br><span class="muted">면 1개</span></td><td><span class="why">왼쪽 다리와 거울 각도</span></td></tr>
+<tr><td class="num">7</td><td><span class="sw" style="background:#375946"></span>안쪽 깃 4줄</td><td>사틴<br><span class="muted">기둥 4개</span></td><td><span class="why">길고 좁은 띠. 줄마다 사틴 한 기둥</span></td></tr>
+<tr><td class="num">8</td><td><span class="sw" style="background:#375946"></span>바깥 깃 3줄</td><td>사틴<br><span class="muted">기둥 3개</span></td><td><span class="why">위에 겹치는 깃이라 나중에 놓는다</span></td></tr>
+<tr><td class="num">9</td><td><span class="sw" style="background:#e2c7a2"></span>부리, 눈썹, 얼굴 깃털</td><td>사틴, 조각마다<br><span class="muted">기둥 28개</span></td><td><span class="why">조각마다 뿌리에서 끝으로 가는 사틴. 가장자리는 검정 윤곽이 덮는다</span></td></tr>
+<tr><td class="num">10</td><td><span class="sw" style="background:#e2c7a2"></span>목과 가슴 깃털</td><td>사틴, 조각마다<br><span class="muted">기둥 20개</span></td><td><span class="why">깃털 하나가 기둥 하나</span></td></tr>
+<tr><td class="num">11</td><td><span class="sw" style="background:#e2c7a2"></span>손끝 깃</td><td>사틴, 조각마다<br><span class="muted">기둥 11개, 틈 메움 6개</span></td><td><span class="why">깃털 하나가 기둥 하나</span></td></tr>
+<tr><td class="num">12</td><td><span class="sw" style="background:#e1a431"></span>띠</td><td>타타미 조각마다 띠를 가로질러 13°, 0°, 84°, 0°, 107°, 127°, 19°<br><span class="muted">면 7개</span></td><td><span class="why">넓고 방향이 있는 물건. 조각마다 띠를 가로지르는 방향으로 타타미를 깔아 매듭, 좌우, 꼬리의 결이 서로 다르게 한다. 꼬리 폭이 7 mm를 넘어 사틴은 맞지 않는다</span></td></tr>
+<tr><td class="num">13</td><td><span class="sw" style="background:#e1a431"></span>눈</td><td>사틴, 조각마다<br><span class="muted">기둥 3개</span></td><td><span class="why">작고 매끈해야 한다</span></td></tr>
+<tr><td class="num">14</td><td><span class="sw" style="background:#9a4f35"></span>빗금 2개</td><td>사틴, 조각마다<br><span class="muted">기둥 2개</span></td><td><span class="why">끝이 뾰족한 획. 획 하나가 기둥 하나</span></td></tr>
+<tr><td class="num">15</td><td><span class="sw" style="background:#1f1d20"></span>머리, 목, 손의 검정 바탕과 넓은 검정 면</td><td>타타미 깃털 쪽 75°, 도복 쪽 15°<br><span class="muted">면 13개</span></td><td><span class="why">복잡한 곳은 검정을 바탕으로 깔고 회색 깃털을 그 위에 얹는다</span></td></tr>
+<tr><td class="num">16</td><td><span class="sw" style="background:#1f1d20"></span>도복 윤곽과 주름</td><td>사틴<br><span class="muted">기둥 197개, 런 7개, 틈 메움 11개</span></td><td><span class="why">주름과 윤곽은 천 위에 얹는 선. 이어진 선은 끊지 않고 한 번에 돈다. 폭 1.2 mm 미만 가지는 같은 그물 안에서 삼중 런으로 놓아 따로 끊지 않는다</span></td></tr>
+<tr><td class="num">17</td><td><span class="sw" style="background:#1f1d20"></span>머리 윤곽과 깃털 끝</td><td>사틴<br><span class="muted">기둥 34개, 런 3개, 틈 메움 2개</span></td><td><span class="why">얼굴은 가장 마지막에 놓아 어긋남을 줄인다. 폭 1.2 mm 미만 가지는 같은 그물 안에서 삼중 런으로 놓아 따로 끊지 않는다</span></td></tr>
+<tr><td class="num">18</td><td><span class="sw" style="background:#3e3c45"></span>머리 회색 깃털</td><td>사틴, 조각마다<br><span class="muted">기둥 28개</span></td><td><span class="why">검정 바탕 위. 깃털 하나씩 끊어 위에서 아래로 겹쳐 놓는다</span></td></tr>
+<tr><td class="num">19</td><td><span class="sw" style="background:#3e3c45"></span>손 회색 깃털</td><td>사틴, 조각마다<br><span class="muted">기둥 23개</span></td><td><span class="why">통째로 돌리지 않고 가지마다 끊는다. 가지가 만나는 곳은 서로 겹치게 뻗는다</span></td></tr>
+
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <header><h2>파일</h2></header>
+  <div class="scroll"><table>
+    <thead><tr><th>파일 <span class="muted">simulation/eagle/v2/</span></th><th>내용</th></tr></thead>
+    <tbody>
+      <tr><td class="mm">sheet.json</td><td>지시서. 물건, 표현, 방향, 순서, 이유.</td></tr>
+      <tr><td class="mm">eagle_v2.svg</td><td>지시서를 Ink/Stitch 속성이 붙은 모양으로 옮긴 것. 면 54개, 사틴 기둥 353개, 런 10개.</td></tr>
+      <tr><td class="mm">eagle_v2_routed.svg</td><td>Ink/Stitch가 사틴 경로를 짠 뒤. Inkscape에서 열어 손볼 수 있습니다.</td></tr>
+      <tr><td class="mm">eagle_v2_inkstitch.dst</td><td>Ink/Stitch가 쓴 DST. <span class="mm">153.8 × 199.2 mm</span>, 색 바꿈 5회. 자수기에서 열어 보지 않았습니다.</td></tr>
+      <tr><td class="mm">out/full_24ppm.jpg</td><td>전체 그림 원본. 1 mm가 24픽셀.</td></tr>
+      <tr><td class="mm">build_svg.py, run.py, compare.py</td><td>지시서를 SVG로 옮기고, Ink/Stitch를 돌리고, 세고 그리는 코드.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="call"><b>이 DST도 그대로 생산에 쓰지 마세요.</b> 1판은 <a href="https://claude.ai/artifact/C4HMfgvV2osVnwm8VHBYZ2">땀 결과물</a>에 있습니다.</p>
+</section>
+
+<footer>
+  <p>Ink/Stitch 2026-12-23 소스를 명령줄로 돌렸습니다. 타타미 줄 간격 0.25 mm와 땀 길이 4 mm, 사틴 간격 0.4 mm와 당김 보정 한쪽 0.2 mm를 썼고, 나머지는 Ink/Stitch 기본값입니다. 1판은 타타미 줄 간격 0.2 mm였습니다.</p>
+</footer>
+
+</main>
+</body>
+</html>
