@@ -1,0 +1,219 @@
+{
+ "height_mm": 200.0,
+ "width_mm": 153.9,
+ "px_per_mm": 10.0,
+ "source_px_per_mm": 6.59,
+ "specks_removed": 129,
+ "colors": {
+  "black": {
+   "ko": "검정",
+   "hex": "#1f1d20",
+   "area_mm2": 9878,
+   "share": 0.464,
+   "components": 5,
+   "perimeter_mm": 9216,
+   "run_mm2": 388,
+   "satin_mm2": 8109,
+   "tatami_mm2": 1382,
+   "run_len_mm": 517,
+   "satin_len_mm": 3561,
+   "satin_median_width_mm": 2.15
+  },
+  "green": {
+   "ko": "녹색",
+   "hex": "#375946",
+   "area_mm2": 8226,
+   "share": 0.386,
+   "components": 26,
+   "perimeter_mm": 5029,
+   "run_mm2": 31,
+   "satin_mm2": 4543,
+   "tatami_mm2": 3651,
+   "run_len_mm": 82,
+   "satin_len_mm": 1672,
+   "satin_median_width_mm": 2.68
+  },
+  "gold": {
+   "ko": "금색",
+   "hex": "#e1a431",
+   "area_mm2": 1077,
+   "share": 0.051,
+   "components": 10,
+   "perimeter_mm": 620,
+   "run_mm2": 9,
+   "satin_mm2": 517,
+   "tatami_mm2": 551,
+   "run_len_mm": 16,
+   "satin_len_mm": 183,
+   "satin_median_width_mm": 2.8
+  },
+  "cream": {
+   "ko": "크림",
+   "hex": "#e2c7a2",
+   "area_mm2": 1061,
+   "share": 0.05,
+   "components": 22,
+   "perimeter_mm": 1374,
+   "run_mm2": 73,
+   "satin_mm2": 915,
+   "tatami_mm2": 72,
+   "run_len_mm": 157,
+   "satin_len_mm": 440,
+   "satin_median_width_mm": 2.04
+  },
+  "charcoal": {
+   "ko": "차콜",
+   "hex": "#3e3c45",
+   "area_mm2": 799,
+   "share": 0.037,
+   "components": 15,
+   "perimeter_mm": 1077,
+   "run_mm2": 59,
+   "satin_mm2": 740,
+   "tatami_mm2": 0,
+   "run_len_mm": 122,
+   "satin_len_mm": 354,
+   "satin_median_width_mm": 2.06
+  },
+  "rust": {
+   "ko": "적갈색",
+   "hex": "#9a4f35",
+   "area_mm2": 261,
+   "share": 0.012,
+   "components": 2,
+   "perimeter_mm": 223,
+   "run_mm2": 6,
+   "satin_mm2": 254,
+   "tatami_mm2": 0,
+   "run_len_mm": 11,
+   "satin_len_mm": 68,
+   "satin_median_width_mm": 3.49
+  }
+ },
+ "design_area_mm2": 21301,
+ "by_size": {
+  "80": {
+   "run": 0.22,
+   "satin": 0.748,
+   "tatami": 0.0,
+   "lost": 0.032
+  },
+  "120": {
+   "run": 0.094,
+   "satin": 0.812,
+   "tatami": 0.084,
+   "lost": 0.01
+  },
+  "200": {
+   "run": 0.025,
+   "satin": 0.708,
+   "tatami": 0.266,
+   "lost": 0.002
+  },
+  "300": {
+   "run": 0.005,
+   "satin": 0.479,
+   "tatami": 0.514,
+   "lost": 0.002
+  }
+ },
+ "black_wide_share": 0.623,
+ "threads": {
+  "Madeira Polyneon": {
+   "black": {
+    "name": "Black 1800",
+    "rgb": "#2f3032",
+    "dE": 6.2
+   },
+   "green": {
+    "name": "Evergreen 1903",
+    "rgb": "#3a594e",
+    "dE": 3.3
+   },
+   "gold": {
+    "name": "Gold 1771",
+    "rgb": "#e0a242",
+    "dE": 2.4
+   },
+   "cream": {
+    "name": "Impala 1723",
+    "rgb": "#f6d1a8",
+    "dE": 4.2
+   },
+   "charcoal": {
+    "name": "Dark Grey 1931",
+    "rgb": "#403a3c",
+    "dE": 3.5
+   },
+   "rust": {
+    "name": "Chocolate 1856",
+    "rgb": "#9f5539",
+    "dE": 2.4
+   }
+  },
+  "Isacord Polyester": {
+   "black": {
+    "name": "Darkest Blue 3574",
+    "rgb": "#202730",
+    "dE": 5.8
+   },
+   "green": {
+    "name": "Deep Green 5555",
+    "rgb": "#234f33",
+    "dE": 5.6
+   },
+   "gold": {
+    "name": "Autumn Leaf 0940",
+    "rgb": "#cc9933",
+    "dE": 4.5
+   },
+   "cream": {
+    "name": "Baquette 0672",
+    "rgb": "#e1ccb4",
+    "dE": 4.1
+   },
+   "charcoal": {
+    "name": "Black Chrome 2776",
+    "rgb": "#3e3f41",
+    "dE": 5.2
+   },
+   "rust": {
+    "name": "Dirty Penny 1322",
+    "rgb": "#8a4c34",
+    "dE": 3.7
+   }
+  },
+  "Marathon Polyester": {
+   "black": {
+    "name": "Dark Grey 2150",
+    "rgb": "#2b2c2a",
+    "dE": 5.9
+   },
+   "green": {
+    "name": "Field Green 2252",
+    "rgb": "#225341",
+    "dE": 4.1
+   },
+   "gold": {
+    "name": "Yellow Poppy 2023",
+    "rgb": "#f0b32f",
+    "dE": 4.7
+   },
+   "cream": {
+    "name": "Gold 2123",
+    "rgb": "#e3bf9b",
+    "dE": 3.9
+   },
+   "charcoal": {
+    "name": "Dark Grey 2150",
+    "rgb": "#2b2c2a",
+    "dE": 9.5
+   },
+   "rust": {
+    "name": "Dark Brown 2283",
+    "rgb": "#7e513d",
+    "dE": 7.4
+   }
+  }
+ }
+}

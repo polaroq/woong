@@ -1,0 +1,571 @@
+{
+ "panels": {
+  "body_L": {
+   "ko": "왼쪽 몸판·소매",
+   "kind": "tatami",
+   "angle": 60,
+   "drawn_mm2": 2010,
+   "base_mm2": 2436,
+   "median_w": 4.7,
+   "max_w": 12.4,
+   "pieces": 1,
+   "skeleton_len": 422
+  },
+  "body_R": {
+   "ko": "오른쪽 몸판·소매",
+   "kind": "tatami",
+   "angle": 120,
+   "drawn_mm2": 1614,
+   "base_mm2": 2033,
+   "median_w": 4.0,
+   "max_w": 9.4,
+   "pieces": 1,
+   "skeleton_len": 427
+  },
+  "leg_L": {
+   "ko": "왼쪽 다리",
+   "kind": "tatami",
+   "angle": 150,
+   "drawn_mm2": 1238,
+   "base_mm2": 1490,
+   "median_w": 4.0,
+   "max_w": 15.0,
+   "pieces": 1,
+   "skeleton_len": 265
+  },
+  "leg_R": {
+   "ko": "오른쪽 다리",
+   "kind": "tatami",
+   "angle": 30,
+   "drawn_mm2": 1252,
+   "base_mm2": 1493,
+   "median_w": 4.6,
+   "max_w": 15.5,
+   "pieces": 1,
+   "skeleton_len": 270
+  },
+  "cuff": {
+   "ko": "소매 끝단",
+   "kind": "tatami",
+   "angle": 90,
+   "drawn_mm2": 370,
+   "base_mm2": 454,
+   "median_w": 4.9,
+   "max_w": 6.6,
+   "pieces": 2,
+   "skeleton_len": 80
+  },
+  "lapel_L": {
+   "ko": "아래쪽 깃(4줄)",
+   "kind": "satin",
+   "angle": null,
+   "drawn_mm2": 536,
+   "base_mm2": 739,
+   "median_w": 2.5,
+   "max_w": 3.3,
+   "pieces": 4,
+   "skeleton_len": 186
+  },
+  "lapel_R": {
+   "ko": "위쪽 깃(3줄)",
+   "kind": "satin",
+   "angle": null,
+   "drawn_mm2": 602,
+   "base_mm2": 839,
+   "median_w": 2.6,
+   "max_w": 3.2,
+   "pieces": 3,
+   "skeleton_len": 238
+  },
+  "skirt": {
+   "ko": "허리 아래 자락",
+   "kind": "tatami",
+   "angle": 0,
+   "drawn_mm2": 604,
+   "base_mm2": 883,
+   "median_w": 2.8,
+   "max_w": 5.8,
+   "pieces": 13,
+   "skeleton_len": 225
+  }
+ },
+ "measures": {
+  "gold": [
+   {
+    "area": 326,
+    "median_w": 7.4,
+    "max_w": 10.8,
+    "len": 56,
+    "cx": 922,
+    "cy": 1641
+   },
+   {
+    "area": 275,
+    "median_w": 7.1,
+    "max_w": 9.7,
+    "len": 41,
+    "cx": 731,
+    "cy": 1597
+   },
+   {
+    "area": 180,
+    "median_w": 3.2,
+    "max_w": 5.4,
+    "len": 60,
+    "cx": 575,
+    "cy": 1347
+   },
+   {
+    "area": 85,
+    "median_w": 4.5,
+    "max_w": 5.9,
+    "len": 19,
+    "cx": 825,
+    "cy": 1382
+   },
+   {
+    "area": 81,
+    "median_w": 3.0,
+    "max_w": 4.6,
+    "len": 28,
+    "cx": 979,
+    "cy": 1356
+   },
+   {
+    "area": 60,
+    "median_w": 4.0,
+    "max_w": 4.7,
+    "len": 16,
+    "cx": 721,
+    "cy": 1395
+   },
+   {
+    "area": 37,
+    "median_w": 2.4,
+    "max_w": 4.4,
+    "len": 16,
+    "cx": 902,
+    "cy": 1396
+   },
+   {
+    "area": 20,
+    "median_w": 2.0,
+    "max_w": 2.4,
+    "len": 9,
+    "cx": 800,
+    "cy": 236
+   }
+  ],
+  "cream": [
+   {
+    "area": 177,
+    "median_w": 3.0,
+    "max_w": 7.1,
+    "len": 65,
+    "cx": 990,
+    "cy": 319
+   },
+   {
+    "area": 112,
+    "median_w": 2.3,
+    "max_w": 4.6,
+    "len": 55,
+    "cx": 836,
+    "cy": 742
+   },
+   {
+    "area": 93,
+    "median_w": 2.1,
+    "max_w": 3.7,
+    "len": 49,
+    "cx": 778,
+    "cy": 184
+   },
+   {
+    "area": 88,
+    "median_w": 2.0,
+    "max_w": 4.0,
+    "len": 42,
+    "cx": 480,
+    "cy": 418
+   },
+   {
+    "area": 77,
+    "median_w": 1.6,
+    "max_w": 3.5,
+    "len": 50,
+    "cx": 416,
+    "cy": 1668
+   },
+   {
+    "area": 62,
+    "median_w": 2.2,
+    "max_w": 4.1,
+    "len": 29,
+    "cx": 931,
+    "cy": 362
+   },
+   {
+    "area": 61,
+    "median_w": 2.0,
+    "max_w": 3.9,
+    "len": 35,
+    "cx": 663,
+    "cy": 546
+   },
+   {
+    "area": 43,
+    "median_w": 1.6,
+    "max_w": 4.0,
+    "len": 25,
+    "cx": 240,
+    "cy": 1618
+   },
+   {
+    "area": 40,
+    "median_w": 1.9,
+    "max_w": 4.4,
+    "len": 21,
+    "cx": 1361,
+    "cy": 1599
+   },
+   {
+    "area": 37,
+    "median_w": 1.6,
+    "max_w": 2.8,
+    "len": 25,
+    "cx": 683,
+    "cy": 279
+   },
+   {
+    "area": 37,
+    "median_w": 1.6,
+    "max_w": 3.4,
+    "len": 24,
+    "cx": 1251,
+    "cy": 1647
+   },
+   {
+    "area": 36,
+    "median_w": 1.6,
+    "max_w": 3.8,
+    "len": 21,
+    "cx": 1158,
+    "cy": 1695
+   },
+   {
+    "area": 32,
+    "median_w": 1.8,
+    "max_w": 3.3,
+    "len": 20,
+    "cx": 907,
+    "cy": 665
+   },
+   {
+    "area": 30,
+    "median_w": 1.6,
+    "max_w": 3.5,
+    "len": 18,
+    "cx": 565,
+    "cy": 1730
+   },
+   {
+    "area": 26,
+    "median_w": 1.4,
+    "max_w": 3.2,
+    "len": 18,
+    "cx": 1083,
+    "cy": 1745
+   },
+   {
+    "area": 25,
+    "median_w": 1.3,
+    "max_w": 3.0,
+    "len": 20,
+    "cx": 232,
+    "cy": 1536
+   },
+   {
+    "area": 20,
+    "median_w": 1.2,
+    "max_w": 2.9,
+    "len": 16,
+    "cx": 571,
+    "cy": 457
+   },
+   {
+    "area": 20,
+    "median_w": 1.3,
+    "max_w": 2.3,
+    "len": 16,
+    "cx": 771,
+    "cy": 612
+   },
+   {
+    "area": 15,
+    "median_w": 1.2,
+    "max_w": 2.4,
+    "len": 13,
+    "cx": 644,
+    "cy": 235
+   }
+  ],
+  "rust": [
+   {
+    "area": 135,
+    "median_w": 3.4,
+    "max_w": 6.3,
+    "len": 36,
+    "cx": 1337,
+    "cy": 302
+   },
+   {
+    "area": 126,
+    "median_w": 2.9,
+    "max_w": 5.2,
+    "len": 42,
+    "cx": 1343,
+    "cy": 421
+   }
+  ],
+  "charcoal": [
+   {
+    "area": 194,
+    "median_w": 2.2,
+    "max_w": 5.3,
+    "len": 88,
+    "cx": 440,
+    "cy": 1522
+   },
+   {
+    "area": 175,
+    "median_w": 2.1,
+    "max_w": 4.7,
+    "len": 86,
+    "cx": 1178,
+    "cy": 1523
+   },
+   {
+    "area": 116,
+    "median_w": 2.1,
+    "max_w": 3.7,
+    "len": 65,
+    "cx": 751,
+    "cy": 113
+   },
+   {
+    "area": 116,
+    "median_w": 1.9,
+    "max_w": 3.7,
+    "len": 70,
+    "cx": 726,
+    "cy": 487
+   },
+   {
+    "area": 99,
+    "median_w": 1.8,
+    "max_w": 4.5,
+    "len": 53,
+    "cx": 520,
+    "cy": 292
+   },
+   {
+    "area": 41,
+    "median_w": 1.8,
+    "max_w": 3.7,
+    "len": 27,
+    "cx": 728,
+    "cy": 375
+   },
+   {
+    "area": 18,
+    "median_w": 1.2,
+    "max_w": 1.7,
+    "len": 16,
+    "cx": 552,
+    "cy": 1648
+   }
+  ],
+  "lapel_L": [
+   {
+    "area": 159,
+    "median_w": 3.1,
+    "max_w": 3.3,
+    "len": 47,
+    "cx": 633,
+    "cy": 782
+   },
+   {
+    "area": 136,
+    "median_w": 2.7,
+    "max_w": 2.8,
+    "len": 47,
+    "cx": 685,
+    "cy": 687
+   },
+   {
+    "area": 124,
+    "median_w": 2.4,
+    "max_w": 2.5,
+    "len": 46,
+    "cx": 652,
+    "cy": 748
+   },
+   {
+    "area": 117,
+    "median_w": 2.3,
+    "max_w": 2.4,
+    "len": 46,
+    "cx": 670,
+    "cy": 720
+   }
+  ],
+  "lapel_R": [
+   {
+    "area": 233,
+    "median_w": 2.9,
+    "max_w": 3.2,
+    "len": 84,
+    "cx": 819,
+    "cy": 966
+   },
+   {
+    "area": 188,
+    "median_w": 2.6,
+    "max_w": 2.9,
+    "len": 76,
+    "cx": 874,
+    "cy": 1022
+   },
+   {
+    "area": 181,
+    "median_w": 2.4,
+    "max_w": 2.7,
+    "len": 78,
+    "cx": 842,
+    "cy": 1006
+   }
+  ],
+  "cuff": [
+   {
+    "area": 201,
+    "median_w": 5.4,
+    "max_w": 6.6,
+    "len": 40,
+    "cx": 251,
+    "cy": 1408
+   },
+   {
+    "area": 169,
+    "median_w": 4.6,
+    "max_w": 5.5,
+    "len": 41,
+    "cx": 1335,
+    "cy": 1400
+   }
+  ],
+  "outer_outline": {
+   "median_w": 2.0,
+   "max_w": 4.8
+  }
+ },
+ "stitches": [
+  {
+   "stop": "1 녹색",
+   "name": "도복 다다미 면",
+   "lo": 14691,
+   "hi": 20756,
+   "note": ""
+  },
+  {
+   "stop": "1 녹색",
+   "name": "깃 사틴 7줄",
+   "lo": 2462,
+   "hi": 2674,
+   "note": "424 mm"
+  },
+  {
+   "stop": "2 크림",
+   "name": "깃털·부리 사틴",
+   "lo": 2506,
+   "hi": 2738,
+   "note": "464 mm"
+  },
+  {
+   "stop": "2 크림",
+   "name": "가는 끝 런닝",
+   "lo": 168,
+   "hi": 168,
+   "note": ""
+  },
+  {
+   "stop": "3 금색",
+   "name": "띠 사틴(꼬리는 분할 사틴), 눈",
+   "lo": 1505,
+   "hi": 1635,
+   "note": "260 mm"
+  },
+  {
+   "stop": "4 적갈색",
+   "name": "빗금 2개 사틴",
+   "lo": 455,
+   "hi": 494,
+   "note": "78 mm"
+  },
+  {
+   "stop": "5 검정",
+   "name": "넓은 면 다다미",
+   "lo": 6576,
+   "hi": 9300,
+   "note": ""
+  },
+  {
+   "stop": "5 검정",
+   "name": "윤곽·주름 사틴",
+   "lo": 15529,
+   "hi": 16967,
+   "note": "2876 mm"
+  },
+  {
+   "stop": "5 검정",
+   "name": "가는 선 3중 런닝",
+   "lo": 771,
+   "hi": 771,
+   "note": ""
+  },
+  {
+   "stop": "6 차콜",
+   "name": "깃털 하이라이트 사틴",
+   "lo": 2520,
+   "hi": 2754,
+   "note": "467 mm"
+  }
+ ],
+ "total": {
+  "lo": 47183,
+  "hi": 58257
+ },
+ "layers": {
+  "1": 0.862,
+  "2": 0.138,
+  "3": 0.0
+ },
+ "black": {
+  "feather_mm2": 3293,
+  "uniform_mm2": 6585,
+  "uniform_wide_share": 0.548,
+  "tatami_mm2": 3948,
+  "satin_mm2": 6178,
+  "run_mm2": 551
+ },
+ "green_base_mm2": 10367,
+ "green_drawn_mm2": 8226,
+ "clusters": {
+  "green": 5,
+  "cream": 5,
+  "gold": 3,
+  "rust": 2,
+  "black": 1,
+  "charcoal": 6
+ }
+}
