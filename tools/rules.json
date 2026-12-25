@@ -1,5 +1,5 @@
 {
- "_about": "Every threshold punch.py uses. source: measured = measured from real hand-digitized files; page = read on a vendor/expert page; excerpt = search excerpt or open-source auto-digitizer code; guess = my own inference, no source.",
+ "_about": "Every threshold punch.py uses. source: measured = measured from real hand-digitized files; page = read on a vendor/expert page; excerpt = search excerpt, second-hand write-up or open-source code; guess = my own inference, no source. Rule numbers (S4, J19 ...) refer to reports/자수 펀칭 판단 규칙집.md.",
  "run_max_width_mm": {
   "value": 1.0,
   "source": "page",
@@ -31,9 +31,9 @@
   "note": "centre-walk only under about 1.5 mm, zigzag from 1.5 mm up"
  },
  "underlay_contour_from_mm": {
-  "value": 4.0,
-  "source": "excerpt",
-  "note": "edge run added to zigzag for wide columns (code breakpoint 4 mm)"
+  "value": 3.0,
+  "source": "page",
+  "note": "U3: edge run added to zigzag from 3 mm (was 4.0 from a code breakpoint)"
  },
  "fill_row_spacing_mm": {
   "value": 0.4,
@@ -42,13 +42,13 @@
  },
  "fill_max_stitch_mm": {
   "value": 3.5,
-  "source": "guess",
-  "note": "tatami stitch length; sources say 3-4 mm"
+  "source": "page",
+  "note": "S11: tatami stitch 3-4 mm"
  },
  "fill_expand_mm": {
-  "value": 0.2,
-  "source": "page",
-  "note": "pull compensation for fills, stable fabric 0.17-0.25 mm"
+  "value": 0.1,
+  "source": "guess",
+  "note": "C5: a fill is compensated 40-55 % of a satin; the rulebook marks this as inference (was 0.2)"
  },
  "fill_underlay_spacing_mm": {
   "value": 3.0,
@@ -96,9 +96,9 @@
   "note": "same-colour fills closer than this count as neighbours"
  },
  "tuck_under_fill_mm": {
-  "value": 0.4,
-  "source": "excerpt",
-  "note": "earlier fill runs 0.3-0.5 mm under the later one"
+  "value": 0.5,
+  "source": "page",
+  "note": "O2: fill next to fill overlaps 0.5 mm, range 0.3-0.8 (was 0.4)"
  },
  "lap_under_stroke_max_mm": {
   "value": 1.4,
@@ -111,29 +111,24 @@
   "note": "one column below about 70 deg of turn, split above"
  },
  "overlap_small_mm": {
-  "value": 0.25,
+  "value": 0.3,
   "source": "measured",
-  "note": "stopping stroke runs this far into the through stroke, lettering-scale strokes"
+  "note": "J19: stopping stroke ends 0.3 mm inside the through stroke, lettering-scale strokes (was 0.25)"
  },
  "overlap_design_mm": {
   "value": 0.55,
   "source": "measured",
-  "note": "same, strokes of ordinary designs"
+  "note": "J21: 0.5-0.8 mm in ordinary designs"
  },
  "lettering_scale_mm": {
-  "value": 2.5,
+  "value": 3.5,
   "source": "guess",
-  "note": "through strokes narrower than this use the small overlap"
+  "note": "through strokes narrower than this use the lettering overlap; 3.55 mm is the upper quartile of measured font satin widths, using it as the dividing line is my choice (was 2.5)"
  },
  "oblique_below_deg": {
-  "value": 45,
+  "value": 30,
   "source": "measured",
-  "note": "overlap is about doubled at oblique joins (0.57 mm under 30 deg)"
- },
- "oblique_factor": {
-  "value": 2.0,
-  "source": "measured",
-  "note": ""
+  "note": "J20: under 30 degrees (was 45)"
  },
  "attach_touch_fraction": {
   "value": 0.35,
@@ -162,23 +157,13 @@
  },
  "run_bean_repeats": {
   "value": 1,
-  "source": "guess",
-  "note": "runs are sewn three times (bean) so a thin line shows"
+  "source": "page",
+  "note": "S2: a 0.5-1.0 mm line is a triple run"
  },
  "min_stitch_mm": {
   "value": 0.4,
   "source": "page",
   "note": "short-stitch filter 0.4-0.5 mm"
- },
- "collapse_jump_mm": {
-  "value": 3.0,
-  "source": "guess",
-  "note": "a move shorter than this is sewn through instead of jumped"
- },
- "trim_jump_mm": {
-  "value": 3.0,
-  "source": "guess",
-  "note": "scoring: a jump longer than this counts as a trim"
  },
  "seconds_per_trim": {
   "value": 8,
@@ -186,9 +171,9 @@
   "note": "a trim costs roughly 6-10 s (one paper measured 12 s)"
  },
  "machine_spm": {
-  "value": 750,
+  "value": 700,
   "source": "page",
-  "note": "600-700 spm for dense backs, up to 1000"
+  "note": "scorecard 21: 600-700 stitches a minute on large designs (was 750)"
  },
  "density_warn_bbox_cm2": {
   "value": 190,
@@ -220,14 +205,144 @@
   "source": "guess",
   "note": "share of such a piece that must be wider than attach_semi_width_mm"
  },
- "route_keep_my_order": {
-  "value": false,
-  "source": "guess",
-  "note": "false lets Ink/Stitch route each colour's satins freely: about half the trims on a test mascot (79 against 148), but the stopping-stroke-first order is then not enforced"
+ "underlay_none_below_mm": {
+  "value": 0.7,
+  "source": "measured",
+  "note": "U1: satin under 0.7 mm gets no underlay"
  },
- "route_trim_every_gap": {
-  "value": false,
+ "underlay_contour_inset_mm": {
+  "value": 0.5,
+  "source": "page",
+  "note": "U3: edge run 0.4-0.6 mm inside the edge"
+ },
+ "satin_pull_comp_thin_mm": {
+  "value": 0.05,
+  "source": "measured",
+  "note": "C3: satin under 1.5 mm; textbooks say the opposite"
+ },
+ "satin_pull_comp_wide_mm": {
+  "value": 0.3,
   "source": "guess",
-  "note": "false leaves gaps between satins as plain moves, so moves shorter than collapse_jump_mm are sewn through; whether that short connector ends up covered is not checked"
+  "note": "C4: satin of 5 mm and wider; the value is the rulebook's own inference from one paper"
+ },
+ "wide_satin_from_mm": {
+  "value": 5.0,
+  "source": "guess",
+  "note": "C4"
+ },
+ "thin_satin_below_mm": {
+  "value": 1.5,
+  "source": "page",
+  "note": "S3, T16, M5: under 1.5 mm a satin is a thin satin (centre-run underlay, small compensation); also J22"
+ },
+ "satin_min_draw_mm": {
+  "value": 0.6,
+  "source": "measured",
+  "note": "narrowest satin found in real files; with compensation it sews about 1 mm (J7 floor 1.0)"
+ },
+ "overlap_oblique_mm": {
+  "value": 0.6,
+  "source": "measured",
+  "note": "J20: strokes meeting obliquely overlap 0.6 mm"
+ },
+ "loop_overlap_mm": {
+  "value": 1.5,
+  "source": "excerpt",
+  "note": "M21: a closed ring laps its start by 3-5 stitches"
+ },
+ "run_stitch_small_mm": {
+  "value": 1.8,
+  "source": "page",
+  "note": "S12, T7: 1.8 mm or less on tight curves and small lettering"
+ },
+ "word_gap_mm": {
+  "value": 1.5,
+  "source": "guess",
+  "note": "strokes closer than this form one cluster (a word, a small drawing) and get one stitch type (L3)"
+ },
+ "small_letter_warn_mm": {
+  "value": 4.0,
+  "source": "page",
+  "note": "T1: lettering under 4 mm cannot be sewn with 40 wt thread; reported as a warning"
+ },
+ "no_trim_gap_mm": {
+  "value": 3.0,
+  "source": "measured",
+  "note": "Q7, J36: a gap up to 3 mm is crossed without a trim (74 of 84 fonts); also the scoring limit for a jump that counts as a trim"
+ },
+ "touch_gap_mm": {
+  "value": 0.5,
+  "source": "measured",
+  "note": "J35: the next object starts where the last ended (77 % of moves under 0.3 mm); 0.5 allows for the 0.1 mm raster"
+ },
+ "travel_margin_mm": {
+  "value": 2.0,
+  "source": "measured",
+  "note": "J34: a hidden connector runs 2-3 mm inside the edge of what covers it; preferred depth"
+ },
+ "travel_min_margin_mm": {
+  "value": 0.4,
+  "source": "guess",
+  "note": "least depth inside the cover a connector may have, so narrow satins can still carry one along their middle"
+ },
+ "touch_under_mm": {
+  "value": 0.5,
+  "source": "guess",
+  "note": "a stroke within this distance of a fill counts as sitting on or beside it and is sewn after it"
+ },
+ "touch_min_mm2": {
+  "value": 0.3,
+  "source": "guess",
+  "note": "smallest contact that counts for the rule above"
+ },
+ "on_top_thinner_ratio": {
+  "value": 1.2,
+  "source": "guess",
+  "note": "where strokes of two colours touch, the colour whose strokes are thinner by this factor is sewn later (Q1: details, then outlines)"
+ },
+ "seconds_per_color_change": {
+  "value": 8,
+  "source": "page",
+  "note": "scorecard 21: 6-9 s"
+ },
+ "stops_per_colour_warn": {
+  "value": 1.7,
+  "source": "guess",
+  "note": "scorecard 6: colour stops per colour; the rulebook marks the limit as inference"
+ },
+ "run_letter_below_mm": {
+  "value": 6.0,
+  "source": "page",
+  "note": "T2, T3: lettering 4-6 mm high is sewn with a run-stitch font; applied to clusters whose strokes are under 1.5 mm; such 1.0-1.5 mm strokes are drawn as two run lines along their edges, which is my own way of doing S2 (run twice)"
+ },
+ "run_tolerance_mm": {
+  "value": 0.1,
+  "source": "guess",
+  "note": "how far a run stitch may cut a curve; Ink/Stitch default is 0.2"
+ },
+ "hole_fill_below_mm": {
+  "value": 1.0,
+  "source": "excerpt",
+  "note": "M15: a hole under 1 mm wide in a shape is filled and its detail sewn on top; wider openings that show the colour underneath stay open"
+ },
+ "carry_min_ratio": {
+  "value": 0.5,
+  "source": "guess",
+  "note": "a shape carries what lies in its hole only if the shape is at least this wide compared with the hole; a thin outline round a dot is not a base for the dot"
+ },
+ "satin_in_drawing_min_ratio": {
+  "value": 3.0,
+  "source": "guess",
+  "note": "inside a drawing of thin lines a stroke of 1.5 mm or more keeps its satin only if it is at least this many times longer than wide; short thick spots where lines meet stay run lines (L3 one technique per drawing)"
+ },
+ "junction_hole_margin_mm": {
+  "value": 0.4,
+  "source": "guess",
+  "note": "L7: where two satin strokes overlap at a junction the base fill is left out under them, except this margin, so nothing is three deep"
+ },
+ "uniform_thin_factor": {
+  "value": 1.3,
+  "source": "guess",
+  "note": "small thin lettering is drawn with edge run lines only if nine tenths of its stroke length is thinner than this times 1.5 mm; otherwise it keeps satin"
  }
 }

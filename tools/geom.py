@@ -74,8 +74,9 @@ def skeleton_paths(mask, min_mm=1.0):
         for pts, f0, f1 in trace(sk):
             if not (f0 or f1) or (f0 and f1): continue
             ln = np.hypot(*np.diff(pts, axis=0).T).sum()
-            j = pts[-1] if f0 else pts[0]
-            if ln < max(mm(min_mm), 2.6 * dt[int(j[1]), int(j[0])]):
+            j = pts[-1] if f0 else pts[0]; tip = pts[0] if f0 else pts[-1]
+            # a real arm reaches well past the circle that fits in the junction; a corner artefact does not (at most 1.41 x)
+            if ln + dt[int(tip[1]), int(tip[0])] < max(mm(min_mm), 1.7 * dt[int(j[1]), int(j[0])]):
                 body = pts[:-1] if f0 else pts[1:]
                 sk[body[:, 1].astype(int), body[:, 0].astype(int)] = False
         sk = skeletonize(sk)
