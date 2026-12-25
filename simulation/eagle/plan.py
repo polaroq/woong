@@ -221,3 +221,8 @@ for i, p in enumerate(pts, 1):
     tw = cv2.getTextSize(str(i), cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)[0][0]
     cv2.putText(fin, str(i), (p[0] - tw // 2, p[1] + 9), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (26, 34, 48), 2, cv2.LINE_AA)
 cv2.imwrite('figures/19_black_order.png', cv2.cvtColor(fin, cv2.COLOR_RGB2BGR))
+
+# ---- masks for the stitch generator (stitch.py)
+np.savez_compressed('objects.npz', lbl=lbl, panel_of=panel_of, cc=cc, f_tat=f_tat, g_tat=g_tat, f_sat=f_sat, g_sat=g_sat,
+                    f_run=f_run, g_run=g_run, cr_run=cr_run, fbase=fbase, gblk=gblk)
+json.dump({k: dict(kind=v['kind'], angle=v.get('angle'), ids=v['ids']) for k, v in PANELS.items()}, open('panels.json', 'w'))

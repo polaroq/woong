@@ -1,0 +1,62 @@
+{
+ "total": 51160,
+ "trims": 327,
+ "colors": [
+  {
+   "thread": "Evergreen 1903",
+   "hex": "#375946",
+   "stitches": 19811,
+   "trims": 26,
+   "underlay": 4169,
+   "travel": 567
+  },
+  {
+   "thread": "Impala 1723",
+   "hex": "#e2c7a2",
+   "stitches": 2862,
+   "trims": 12,
+   "underlay": 306,
+   "travel": 332
+  },
+  {
+   "thread": "Gold 1771",
+   "hex": "#e1a431",
+   "stitches": 1854,
+   "trims": 3,
+   "underlay": 302,
+   "travel": 48
+  },
+  {
+   "thread": "Chocolate 1856",
+   "hex": "#9a4f35",
+   "stitches": 511,
+   "trims": 1,
+   "underlay": 102,
+   "travel": 2
+  },
+  {
+   "thread": "Black 1800",
+   "hex": "#1f1d20",
+   "stitches": 23693,
+   "trims": 266,
+   "underlay": 3220,
+   "travel": 1010
+  },
+  {
+   "thread": "Dark Grey 1931",
+   "hex": "#3e3c45",
+   "stitches": 2429,
+   "trims": 19,
+   "underlay": 181,
+   "travel": 94
+  }
+ ],
+ "stitch_len_mm": {
+  "median": 2.87,
+  "p95": 4.84,
+  "max": 6.99,
+  "over_7mm": 0,
+  "under_1mm": 2159
+ },
+ "minutes_at_750": 68.2
+}

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>독수리 도복 마스코트 땀 결과물</title>
+<meta name="claude:search" content="도복을 입은 독수리 마스코트 그림에서 자수 바늘점을 실제로 생성해 땀 하나하나가 보이도록 그린 결과물. 전체 모습, 부위별 확대, 밑박기만 따로 본 그림, 바늘점 보기, 색별 침수와 트림 표, DST 초안의 한계를 담은 읽기 전용 문서. 자수 펀칭 자동화 프로그램 검토용.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@700;800&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a run sheet read top to bottom. Each pipeline stage is a
+   numbered section; measured figures sit beside the decision they support,
+   and every decision table ends in a "why" column. Accent marks only the
+   judgment calls and the things that were not actually executed. */
+:root {
+  --ground: #f2f3f0;
+  --surface: #ffffff;
+  --ink: #1a2230;
+  --muted: #5a6472;
+  --line: #d3d8de;
+  --accent: #b0243a;
+  --accent-soft: #f7e4e7;
+  --font-display: "Gothic A1", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #11151b; --surface: #1a2029; --ink: #e7eaee; --muted: #9aa4b1;
+    --line: #2f3845; --accent: #f27c8f; --accent-soft: #3a1d25; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #11151b; --surface: #1a2029; --ink: #e7eaee; --muted: #9aa4b1;
+  --line: #2f3845; --accent: #f27c8f; --accent-soft: #3a1d25; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.65;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+main { max-width: 1040px; margin: 0 auto; padding: 40px 20px 72px; display: flex; flex-direction: column; gap: 48px; }
+h1, h2, h3, h4, p, ol, ul, dl, dd, figure, table { margin: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
+h1 { font-size: clamp(26px, 4.6vw, 38px); font-weight: 800; line-height: 1.2; }
+h2 { font-size: 22px; font-weight: 800; line-height: 1.3; }
+h3 { font-size: 17px; font-weight: 700; line-height: 1.4; }
+p, li { max-width: 70ch; }
+.mm { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.93em; white-space: nowrap; }
+.muted { color: var(--muted); }
+strong, b { font-weight: 600; }
+
+.top { display: flex; flex-direction: column; gap: 14px; }
+.eyebrow { font-size: 13px; font-weight: 600; color: var(--accent); }
+.lede { font-size: 17px; max-width: 64ch; }
+
+section { display: flex; flex-direction: column; gap: 18px; }
+section > header { display: flex; flex-direction: column; gap: 6px; }
+.step-tag { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+.sub { display: flex; flex-direction: column; gap: 12px; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+
+.keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.key { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.key .v { font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.key .l { font-size: 13px; color: var(--muted); line-height: 1.45; }
+
+.call { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; }
+.call b { color: var(--accent); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; border: 1px solid var(--line); color: var(--muted); }
+.tag.did { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+.tag.judged { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-top: 1px dashed var(--line); line-height: 1.55; }
+thead th { border-top: 0; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; background: var(--surface); }
+td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+tr.group td { background: var(--ground); font-weight: 600; border-top: 1px solid var(--line); }
+tr.total td { font-weight: 600; border-top: 1px solid var(--line); }
+td .why { color: var(--muted); }
+.wide { min-width: 880px; }
+.sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); vertical-align: -2px; margin-right: 7px; }
+
+figure { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+figcaption { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+.frames { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.frames figcaption b { color: var(--ink); }
+
+ol.plain, ul.plain { padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; }
+ul.plain { list-style: disc; }
+ol.plain { list-style: decimal; }
+.issues { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.issue { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.issue h3 { font-size: 15.5px; }
+.issue p { font-size: 14px; color: var(--muted); }
+footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; }
+
+@media (max-width: 820px) {
+  .grid2, .issues { grid-template-columns: 1fr; }
+  .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .frames, .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  main { padding: 28px 16px 56px; gap: 40px; }
+}
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.zooms { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.hero img { max-width: 760px; margin: 0 auto; }
+figcaption { font-size: 13.5px; color: var(--muted); max-width: 70ch; }
+figcaption b { color: var(--ink); }
+@media (max-width: 820px) { .pair, .zooms { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+
+<header class="top">
+  <p class="eyebrow">땀 결과물 · 독수리 도복 마스코트</p>
+  <h1>바늘점 51,160개를 실제로 찍어 본 결과입니다</h1>
+  <p class="lede">지난 보고서의 계획대로 바늘점을 하나하나 생성했고, 그 순서대로 실을 그렸습니다. 그림 속 선 하나가 땀 한 개입니다. 기계에 걸어 놓아 본 것은 아니고, 화면에서 본 1차 결과입니다.</p>
+  <div class="keys">
+    <div class="key"><span class="v">51,160</span><span class="l">총 땀 수. 지난번 추정 범위 47,000~58,000 안입니다</span></div>
+    <div class="key"><span class="v">6색</span><span class="l">색 바꿈 5회. 녹색, 크림, 금색, 적갈색, 검정, 차콜 순</span></div>
+    <div class="key"><span class="v">327회</span><span class="l">실 끊기. 이 중 검정이 266회로 너무 많습니다</span></div>
+    <div class="key"><span class="v">약 68분</span><span class="l">분당 750땀으로 돌릴 때. 트림과 색 바꿈 시간 제외</span></div>
+  </div>
+</header>
+
+<section>
+  <header><h2>전체 모습</h2>
+  <p>크기는 세로 <span class="mm">200 mm</span>, 가로 <span class="mm">154 mm</span> 가정입니다. 녹색 도복은 판마다 다다미 각도를 다르게 줘서 빛을 받는 결이 갈립니다.</p></header>
+  <figure class="hero"><img src="full_view.jpg" alt="독수리 도복 마스코트 전체를 실로 놓은 모습. 녹색 도복 면은 다다미, 검정 윤곽과 깃, 띠는 사틴으로 채워져 있다" width="1632" height="2097">
+  <figcaption>생성한 바늘점을 놓는 순서 그대로 이어 그린 그림. 실 굵기는 <span class="mm">0.24 mm</span>로 그렸습니다.</figcaption></figure>
+</section>
+
+<section>
+  <header><h2>가까이 본 땀</h2>
+  <p>각 그림의 실제 크기는 가로 <span class="mm">44~53 mm</span>입니다. 잘된 곳과 어설픈 곳을 같이 적었습니다.</p></header>
+  <div class="zooms">
+    <figure><img src="zoom_face.jpg" alt="얼굴 확대. 부리의 크림 사틴과 검정 윤곽 사틴, 머리의 검정 다다미와 차콜 깃털 사틴" width="1272" height="888">
+    <figcaption><b>얼굴.</b> 부리는 크림 사틴 위에 검정 윤곽이 덮습니다. 머리 검정은 다다미, 차콜 깃털은 그 위에 사틴. 눈 주변은 좁은 사틴이 여러 방향으로 겹쳐 지저분합니다. 사람이 손봐야 하는 곳입니다.</figcaption></figure>
+    <figure><img src="zoom_belt.jpg" alt="띠 매듭 확대. 금색 사틴과 검정 윤곽 사틴, 뒤로 녹색 깃 사틴과 다다미" width="1152" height="840">
+    <figcaption><b>띠 매듭.</b> 금색 사틴이 띠 방향을 따라 돕니다. 급하게 꺾이는 곳에서 땀이 부채처럼 벌어져 틈이 보입니다. 짧은땀 처리를 아직 안 넣어서 그렇습니다. 넓은 띠 가운데 줄은 <span class="mm">7 mm</span> 넘는 땀을 한 줄로 쪼갠 자국입니다.</figcaption></figure>
+    <figure><img src="zoom_sleeve.jpg" alt="왼쪽 소매 확대. 녹색 다다미 위에 검정 주름 사틴" width="1176" height="888">
+    <figcaption><b>왼쪽 소매.</b> 녹색 다다미가 먼저 깔리고, 검정 주름이 그 위에 사틴으로 올라갑니다. 넓은 검정 쐐기는 녹색을 비우고 다다미로 채웠습니다.</figcaption></figure>
+    <figure><img src="zoom_hand.jpg" alt="왼손 확대. 검정 다다미 위에 차콜 사틴 깃털, 크림 발톱" width="1176" height="864">
+    <figcaption><b>왼손.</b> 검정 다다미 바탕에 차콜 사틴이 마지막으로 올라갑니다. 크림 깃 끝은 검정 윤곽에 가장자리가 덮입니다.</figcaption></figure>
+    <figure><img src="zoom_slash.jpg" alt="빗금 두 개 확대. 적갈색 사틴이 끝으로 갈수록 가늘어진다" width="1056" height="888">
+    <figcaption><b>빗금.</b> 윤곽선이 없어 사틴 가장자리가 그대로 드러나는 곳입니다. 끝은 가늘어지며 모이게 했습니다.</figcaption></figure>
+    <figure><img src="underlay_only.jpg" alt="밑박기 땀만 따로 그린 전체 그림. 면에는 가장자리 한 바퀴와 성긴 다다미, 사틴 기둥에는 가운데 줄이나 가장자리 줄, 넓은 띠에는 지그재그가 보인다" width="1942" height="2496">
+    <figcaption><b>밑박기만.</b> 윗땀을 지우고 밑박기만 그렸습니다. 면은 가장자리 한 바퀴와 윗땀에 직각인 성긴 다다미, 좁은 사틴은 가운데 한 줄, 넓은 사틴은 가장자리 두 줄, 띠 끝처럼 <span class="mm">4 mm</span> 넘는 곳은 지그재그가 더 들어갑니다.</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <header><h2>같은 자리, 실 보기와 바늘점 보기</h2>
+  <p>눈 주변 <span class="mm">25 × 15 mm</span>입니다. 오른쪽 그림의 검은 점이 바늘이 내려가는 자리입니다.</p></header>
+  <div class="pair">
+    <figure><img src="thread_eye.jpg" alt="눈 주변을 실로 그린 확대 그림" width="1500" height="900"><figcaption>실 보기</figcaption></figure>
+    <figure><img src="wire_eye.jpg" alt="같은 자리의 바늘점과 땀 선. 윗땀은 실 색, 밑박기는 주황, 이동 땀은 자주색" width="1500" height="900"><figcaption>바늘점 보기. 실 색 선은 윗땀, <b style="color:#d8742a">주황</b>은 밑박기, <b style="color:#c03ca0">자주</b>는 다음 자리로 걸어가는 이동 땀입니다.</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <header><h2>색별 땀 수</h2>
+  <p>이동 땀은 같은 색이나 나중에 덮일 자리 밑으로 걸어가는 땀입니다. 덮일 길이 없으면 실을 끊었습니다.</p></header>
+  <div class="scroll"><table>
+    <thead><tr><th class="num">순서</th><th>색</th><th class="num">전체</th><th class="num">윗땀</th><th class="num">밑박기</th><th class="num">이동</th><th class="num">트림</th></tr></thead>
+    <tbody>
+<tr><td class="num">1</td><td><span class="sw" style="background:#375946"></span>녹색 <span class="muted">Evergreen 1903</span></td><td class="num">19,811</td><td class="num">15,075</td><td class="num">4,169</td><td class="num">567</td><td class="num">26</td></tr>
+<tr><td class="num">2</td><td><span class="sw" style="background:#e2c7a2"></span>크림 <span class="muted">Impala 1723</span></td><td class="num">2,862</td><td class="num">2,224</td><td class="num">306</td><td class="num">332</td><td class="num">12</td></tr>
+<tr><td class="num">3</td><td><span class="sw" style="background:#e1a431"></span>금색 <span class="muted">Gold 1771</span></td><td class="num">1,854</td><td class="num">1,504</td><td class="num">302</td><td class="num">48</td><td class="num">3</td></tr>
+<tr><td class="num">4</td><td><span class="sw" style="background:#9a4f35"></span>적갈색 <span class="muted">Chocolate 1856</span></td><td class="num">511</td><td class="num">407</td><td class="num">102</td><td class="num">2</td><td class="num">1</td></tr>
+<tr><td class="num">5</td><td><span class="sw" style="background:#1f1d20"></span>검정 <span class="muted">Black 1800</span></td><td class="num">23,693</td><td class="num">19,463</td><td class="num">3,220</td><td class="num">1,010</td><td class="num">266</td></tr>
+<tr><td class="num">6</td><td><span class="sw" style="background:#3e3c45"></span>차콜 <span class="muted">Dark Grey 1931</span></td><td class="num">2,429</td><td class="num">2,154</td><td class="num">181</td><td class="num">94</td><td class="num">19</td></tr>
+<tr><td></td><td><b>합계</b></td><td class="num"><b>51,160</b></td><td class="num">40,827</td><td class="num">8,280</td><td class="num">2,053</td><td class="num">327</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">땀 길이는 중앙값 <span class="mm">2.87 mm</span>, 최대 <span class="mm">6.99 mm</span>. <span class="mm">1 mm</span>보다 짧은 땀이 2,159개 있습니다.</p>
+</section>
+
+<section>
+  <header><h2>어떻게 만들었나</h2></header>
+  <div class="scroll"><table>
+    <thead><tr><th>종류</th><th>바늘점을 찍은 방법</th><th>적용한 값</th></tr></thead>
+    <tbody>
+      <tr><td>다다미</td><td>면을 정한 각도로 줄줄이 자르고, 줄을 오가며 찍습니다. 줄마다 바늘 자리를 4분의 1씩 어긋나게 해서 골이 생기지 않게 했습니다.</td><td>줄 간격 <span class="mm">0.2 mm</span>, 땀 길이 <span class="mm">4 mm</span></td></tr>
+      <tr><td>사틴</td><td>모양의 가운데 선을 뽑고, 선을 따라가며 양쪽 가장자리를 번갈아 찍습니다. 가장자리는 당김 보정만큼 밖으로 뺐습니다.</td><td>한 쪽 기준 <span class="mm">0.4 mm</span> 간격, 보정 한쪽 <span class="mm">0.2 mm</span></td></tr>
+      <tr><td>사틴 경로</td><td>가운데 선들이 이어진 곳은 한 번에 돕니다. 밑박기로 걸어 나가서, 그 끝에 달린 가지를 먼저 끝내고, 사틴으로 돌아옵니다. 들어간 자리로 나오니 이어진 모양 안에서는 실을 안 끊습니다.</td><td>폭 <span class="mm">2.5 mm</span> 이하와 다다미 위는 가운데 한 줄, 그보다 넓으면 가장자리 두 줄, <span class="mm">4 mm</span> 이상은 지그재그 추가</td></tr>
+      <tr><td>면 밑박기</td><td>가장자리 안쪽을 한 바퀴 돌고, 윗땀과 직각으로 성긴 다다미를 깝니다.</td><td>안쪽 <span class="mm">0.4 mm</span>, 줄 간격 <span class="mm">1.2 mm</span></td></tr>
+      <tr><td>가는 선</td><td>폭 <span class="mm">1.2 mm</span> 미만은 가운데 선을 세 번 겹쳐 지나가는 런으로 놓았습니다.</td><td>땀 길이 <span class="mm">2.5 mm</span></td></tr>
+      <tr><td>이동과 트림</td><td>다음 자리까지 같은 색이나 나중에 덮일 곳으로만 길을 찾아 걸어갑니다. 길이 없거나, 이미 놓은 땀 위를 <span class="mm">3 mm</span> 넘게 지나야 하거나, <span class="mm">25 mm</span>보다 멀면 끊습니다.</td><td>이동 땀 <span class="mm">2.5 mm</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <header><h2>아직 프로 수준이 아닌 곳</h2></header>
+  <div class="issues">
+    <div class="issue"><h3>검정 트림 266회</h3><p>검정을 폭에 따라 다다미, 사틴, 런으로 쪼갠 뒤 구역별로 놓다 보니 조각이 많아졌습니다. 사람이 짜면 윤곽을 길게 이어 훨씬 적게 끊을 것으로 봅니다. 경로 짜기가 다음에 고칠 첫 번째입니다.</p></div>
+    <div class="issue"><h3>꺾이는 곳의 사틴</h3><p>급한 곡선 안쪽에서 바늘점이 몰리고 바깥쪽은 벌어집니다. 안쪽 땀을 번갈아 짧게 줄이는 처리가 없습니다. 띠 매듭과 부리 끝에서 보입니다.</p></div>
+    <div class="issue"><h3>사틴이 만나는 자리</h3><p>기둥 세 개가 만나는 곳은 서로 겹치거나 작은 틈이 남습니다. 남은 틈은 작은 다다미로 메웠는데, 사람은 한쪽 기둥을 길게 빼서 덮습니다.</p></div>
+    <div class="issue"><h3>눈과 얼굴</h3><p>이 그림에서 가장 중요한 곳인데 자동으로 뽑은 가운데 선이 가장 어지럽습니다. 눈은 사람이 모양을 다시 잡아 주는 단계가 있어야 합니다.</p></div>
+    <div class="issue"><h3>넓은 사틴의 쪼갬 줄</h3><p><span class="mm">7 mm</span> 넘는 땀을 한가운데에서 쪼개 띠 꼬리에 줄이 생겼습니다. 쪼개는 자리를 어긋나게 하거나 그 부분만 다다미로 바꿔야 합니다.</p></div>
+    <div class="issue"><h3>기계에서 확인 안 됨</h3><p>화면 그림은 실이 당겨지거나 원단이 우는 것을 보여 주지 못합니다. 당김 보정 <span class="mm">0.2 mm</span>가 맞는지는 놓아 봐야 압니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <header><h2>파일</h2></header>
+  <div class="scroll"><table>
+    <thead><tr><th>파일</th><th>내용</th></tr></thead>
+    <tbody>
+      <tr><td class="mm">simulation/eagle/out/eagle_draft.dst</td><td>타지마 DST 초안. 묶음땀 포함 54,443땀, 색 바꿈 5회, <span class="mm">153.9 × 199.1 mm</span>. 다시 읽어 땀 수와 크기만 확인했습니다. 자수기나 다른 펀칭 프로그램에서 열어 보지는 않았습니다.</td></tr>
+      <tr><td class="mm">simulation/eagle/out/full_24ppm.jpg</td><td>전체 그림 원본. <span class="mm">3885 × 4992</span> 픽셀, 1 mm가 24픽셀이라 어디든 확대해 땀을 볼 수 있습니다.</td></tr>
+      <tr><td class="mm">simulation/eagle/stitch.py, render.py</td><td>바늘점 생성기와 그림 그리는 코드.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="call"><b>이 DST를 그대로 생산에 쓰지 마세요.</b> 색 순서와 실 번호는 파일에 들어가지 않고, 트림 표시 방식도 자수기 설정에 맞춰 본 적이 없습니다.</p>
+</section>
+
+<footer>
+  <p>크기 세로 200 mm, 등판, 밝은 면 트윌, 40번 실 가정. 수치는 리서치 보고서의 출발값이며 시험 자수로 맞춘 값이 아닙니다.</p>
+</footer>
+
+</main>
+</body>
+</html>

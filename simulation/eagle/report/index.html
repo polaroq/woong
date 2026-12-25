@@ -53,6 +53,7 @@ p, li { max-width: 70ch; }
 .muted { color: var(--muted); }
 strong, b { font-weight: 600; }
 
+a { color: var(--accent); text-underline-offset: 2px; }
 .top { display: flex; flex-direction: column; gap: 14px; }
 .eyebrow { font-size: 13px; font-weight: 600; color: var(--accent); }
 .lede { font-size: 17px; max-width: 64ch; }
@@ -118,7 +119,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
 <header class="top">
   <p class="eyebrow">가상 실행 보고서 · 독수리 도복 마스코트</p>
   <h1>이 그림을 프로세스에 넣으면 이렇게 펀칭합니다</h1>
-  <p class="lede">올려 주신 그림을 열두 단계에 순서대로 통과시켰습니다. 색과 면적, 폭은 그림에서 실제로 쟀고, 레이어와 밑박기, 사틴 경로는 그 측정값에 규칙을 적용해 정했습니다. 스티치 파일은 만들지 않았고 실제로 놓아 보지도 않았습니다.</p>
+  <p class="lede">올려 주신 그림을 열두 단계에 순서대로 통과시켰습니다. 색과 면적, 폭은 그림에서 실제로 쟀고, 레이어와 밑박기, 사틴 경로는 그 측정값에 규칙을 적용해 정했습니다. 이 보고서를 쓸 때는 스티치 파일을 만들지 않았습니다. 그 뒤 바늘점을 실제로 생성한 결과는 <a href="https://claude.ai/artifact/C4HMfgvV2osVnwm8VHBYZ2">땀 결과물</a>에 있습니다. 기계에 놓아 보지는 않았습니다.</p>
   <div class="keys">
     <div class="key"><span class="v">6색</span><span class="l">실 색 수. 색 교체 5회</span></div>
     <div class="key"><span class="v">4.7만~5.8만</span><span class="l">예상 침수 (높이 200 mm 가정)</span></div>
@@ -135,7 +136,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
     <tbody>
       <tr><td><span class="tag did">실제 계산</span></td><td>색 분리, 색별 면적과 조각 수, 조각별 폭, 폭 기준 분류, 녹색 바탕 뚫기, 겹침 층수, 침수 추정, 실 색상표 대조, 미리보기 그림</td></tr>
       <tr><td><span class="tag judged">규칙에 따른 판단</span></td><td>색 순서, 객체별 스티치 종류와 각도, 밑박기, 보정량, 사틴 경로. 앞선 리서치 보고서의 출발값을 적용했습니다.</td></tr>
-      <tr><td><span class="tag">하지 않음</span></td><td>벡터(.ai) 생성, 실제 바늘점 생성, DST 저장, 시험 자수. 미리보기의 실 질감은 방향을 보여 주는 그림이지 실제 스티치가 아닙니다.</td></tr>
+      <tr><td><span class="tag">하지 않음</span></td><td>벡터(.ai) 생성, 시험 자수. 이 보고서의 미리보기 실 질감은 방향을 보여 주는 그림이지 실제 스티치가 아닙니다. 바늘점과 DST 초안은 이후에 만들어 <a href="https://claude.ai/artifact/C4HMfgvV2osVnwm8VHBYZ2">땀 결과물</a>에 따로 정리했습니다.</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -359,7 +360,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
 
 <section>
   <header><span class="step-tag">10단계</span><h2>점검: 침수와 과밀</h2>
-  <p>바늘점을 실제로 만들지 않았으므로 면적과 길이에서 추정한 값입니다. 다다미는 간격 정의가 자료마다 달라 범위로 냈습니다.</p></header>
+  <p>바늘점을 만들기 전에 면적과 길이에서 추정한 값입니다. 이후 실제로 생성한 결과는 51,160땀으로 이 범위 안이었습니다. 다다미는 간격 정의가 자료마다 달라 범위로 냈습니다.</p></header>
   <div class="scroll"><table>
     <thead><tr><th>색</th><th>객체</th><th class="num">예상 침수</th><th>산출 근거</th></tr></thead>
     <tbody>
