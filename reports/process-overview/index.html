@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>자수 펀칭 자동화 프로세스</title>
+<meta name="claude:search" content="사진이나 그림을 자수 펀치 파일(DST)과 AI 벡터 파일로 바꾸는 프로그램의 처리 과정을 한 장으로 정리한 개요 페이지. 다섯 층과 열두 단계를 순서대로 읽고, 각 단계가 프로 펀쳐의 어떤 작업에 해당하는지, 판단 기준 수치와 납품 파일 묶음, 개발 순서를 확인한다. 흐름 띠와 단계 표로 구성된 읽기 전용 문서. 자수 디지타이징 파이프라인, 펀칭 워크플로 요약.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@700;800&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one column that reads top to bottom like a run sheet —
+   a five-block flow strip first, then the same five layers opened into
+   twelve numbered steps on a dashed "running stitch" spine. The accent
+   colour marks only the places where a deliverable file comes out. */
+:root {
+  --ground: #f2f3f0;
+  --surface: #ffffff;
+  --ink: #1a2230;
+  --muted: #5a6472;
+  --line: #d3d8de;
+  --accent: #b0243a;
+  --accent-soft: #f7e4e7;
+  --font-display: "Gothic A1", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #11151b;
+    --surface: #1a2029;
+    --ink: #e7eaee;
+    --muted: #9aa4b1;
+    --line: #2f3845;
+    --accent: #f27c8f;
+    --accent-soft: #3a1d25;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #11151b;
+  --surface: #1a2029;
+  --ink: #e7eaee;
+  --muted: #9aa4b1;
+  --line: #2f3845;
+  --accent: #f27c8f;
+  --accent-soft: #3a1d25;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+main {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 40px 20px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+}
+h1, h2, h3, h4, p, ol, ul, dl, dd, figure { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
+h1 { font-size: clamp(28px, 5vw, 40px); font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; }
+h2 { font-size: 21px; font-weight: 800; line-height: 1.3; }
+h3 { font-size: 17px; font-weight: 700; line-height: 1.35; }
+h4 { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.mm { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.93em; white-space: nowrap; }
+.muted { color: var(--muted); }
+
+/* header */
+.top { display: flex; flex-direction: column; gap: 14px; }
+.eyebrow { font-size: 13px; font-weight: 600; color: var(--accent); letter-spacing: 0.02em; }
+.lede { max-width: 62ch; font-size: 17px; }
+.claim {
+  border-left: 3px solid var(--accent);
+  padding: 2px 0 2px 14px;
+  max-width: 66ch;
+  color: var(--muted);
+}
+.claim strong { color: var(--ink); font-weight: 600; }
+
+/* section scaffolding */
+.block { display: flex; flex-direction: column; gap: 16px; }
+.block > .sub { max-width: 66ch; color: var(--muted); }
+
+/* file tag: the only accented element */
+.file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.file::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+/* flow strip */
+.flow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 26px;
+}
+.flow li {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.flow li:not(:last-child)::after {
+  content: "→";
+  position: absolute;
+  right: -21px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 16px;
+}
+.flow .k { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+.flow h3 { font-size: 16px; }
+.flow p { font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.flow .file { align-self: flex-start; margin-top: 4px; }
+.loop {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 10px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.loop b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+
+/* layers and steps */
+.layers { display: flex; flex-direction: column; gap: 18px; }
+.layer {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 20px 8px;
+}
+.layer > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.layer > header .k { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
+.layer > header p { flex: 1 1 260px; color: var(--muted); font-size: 14px; }
+.cols, .step {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  column-gap: 18px;
+}
+.cols {
+  padding: 10px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.step {
+  padding: 13px 0;
+  border-top: 1px dashed var(--line);
+  align-items: start;
+}
+.steps > .step:first-child { border-top: 0; }
+.step .num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--muted);
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+.step .what { display: flex; flex-direction: column; gap: 3px; }
+.step p { font-size: 14px; line-height: 1.55; }
+.step .what p, .step .how { color: var(--muted); }
+.step .pro { font-weight: 500; }
+.step .note { font-size: 12.5px; }
+
+/* rules */
+.rules { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.ruler { display: flex; height: 26px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
+.ruler span { display: block; }
+.ruler .run { flex: 1.2; background: repeating-linear-gradient(90deg, var(--muted) 0 5px, transparent 5px 8px); opacity: 0.55; }
+.ruler .satin { flex: 5.8; background: repeating-linear-gradient(90deg, var(--ink) 0 1.5px, transparent 1.5px 4px); opacity: 0.75; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+.ruler .tatami { flex: 5.1; background: repeating-linear-gradient(135deg, var(--muted) 0 1.5px, transparent 1.5px 5px); opacity: 0.6; }
+.scale { display: flex; font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.scale span:nth-child(1) { flex: 1.2; }
+.scale span:nth-child(2) { flex: 5.8; }
+.scale span:nth-child(3) { flex: 5.1; display: flex; justify-content: space-between; }
+.kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.kinds dt { font-weight: 600; font-size: 14px; }
+.kinds dd { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.facts { display: flex; flex-direction: column; }
+.facts div {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr);
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px dashed var(--line);
+  font-size: 14px;
+}
+.facts div:first-child { border-top: 0; padding-top: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { line-height: 1.55; }
+
+/* deliverables + build order */
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.list { display: flex; flex-direction: column; }
+.list li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px dashed var(--line);
+  font-size: 14px;
+}
+.list li:first-child { border-top: 0; padding-top: 0; }
+.list .n { font-family: var(--font-mono); font-size: 13px; color: var(--muted); padding-top: 1px; }
+.list b { font-weight: 600; }
+.list span.d { display: block; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+
+footer { font-size: 13px; color: var(--muted); max-width: 70ch; border-top: 1px solid var(--line); padding-top: 16px; }
+
+@media (max-width: 860px) {
+  .flow { grid-template-columns: 1fr; gap: 24px; }
+  .flow li:not(:last-child)::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -24px; transform: translateX(-50%); }
+  .rules, .pair { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  main { padding: 28px 16px 48px; gap: 36px; }
+  .cols { display: none; }
+  .step { grid-template-columns: 34px minmax(0, 1fr); row-gap: 6px; column-gap: 12px; }
+  .step .how, .step .pro { grid-column: 2; }
+  .step .how::before, .step .pro::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+  }
+  .layer { padding: 16px 14px 6px; }
+  .kinds { grid-template-columns: 1fr; gap: 8px; }
+  .facts div { grid-template-columns: 1fr; gap: 2px; }
+  .loop { flex-direction: column; gap: 2px; }
+}
+</style>
+</head>
+<body>
+<main>
+
+  <header class="top">
+    <p class="eyebrow">사진·그림 → AI 파일 + 펀치 파일</p>
+    <h1>자수 펀칭 자동화 프로세스</h1>
+    <p class="lede">프로그램이 그림 한 장을 받아 AI 벡터 파일과 DST 펀치 파일을 내기까지의 과정을 다섯 층, 열두 단계로 정리했습니다.</p>
+    <p class="claim"><strong>프로 펀쳐는 그림을 따라 그리지 않고 실에 맞게 다시 그립니다.</strong> 그래서 프로그램도 이미지를 곧바로 스티치로 바꾸지 않고, 가운데에 판단을 담는 객체 계획 층을 둡니다.</p>
+  </header>
+
+  <section class="block" aria-labelledby="h-flow">
+    <h2 id="h-flow">전체 흐름</h2>
+    <ol class="flow">
+      <li>
+        <span class="k">A · 1단계</span>
+        <h3>작업 지시</h3>
+        <p>크기, 원단, 부착 위치를 먼저 받습니다.</p>
+      </li>
+      <li>
+        <span class="k">B · 2~6단계</span>
+        <h3>이미지 → 벡터</h3>
+        <p>색을 줄이고 형태를 정리해 깔끔한 도안으로 만듭니다.</p>
+        <span class="file">AI 파일</span>
+      </li>
+      <li>
+        <span class="k">C · 7단계</span>
+        <h3>객체 계획</h3>
+        <p>객체마다 스티치 종류, 각도, 보정, 순서를 정합니다.</p>
+      </li>
+      <li>
+        <span class="k">D · 8~11단계</span>
+        <h3>스티치 생성·출력</h3>
+        <p>바늘점을 만들고 경로를 정리해 파일로 내보냅니다.</p>
+        <span class="file">DST 파일</span>
+      </li>
+      <li>
+        <span class="k">E · 12단계</span>
+        <h3>시험 자수 피드백</h3>
+        <p>샘플에서 잰 오차로 해당 객체만 고칩니다.</p>
+      </li>
+    </ol>
+    <p class="loop"><b>되돌아가는 고리</b><span>E에서 잰 틈과 밀림은 C의 객체 계획으로 돌아가 보정값을 바꾸고, D가 스티치를 다시 만듭니다. 도안(B)은 그대로 둡니다.</span></p>
+  </section>
+
+  <section class="block" aria-labelledby="h-steps">
+    <h2 id="h-steps">단계별 상세</h2>
+    <p class="sub">각 단계가 하는 일, 쓰는 기법, 그리고 프로 펀쳐의 어떤 작업을 대신하는지를 나란히 놓았습니다.</p>
+
+    <div class="layers">
+
+      <section class="layer">
+        <header>
+          <span class="k">A</span><h3>입력</h3>
+          <p>같은 그림도 25 mm와 250 mm에서는 다른 디자인입니다. 크기를 모르면 뒤 단계가 시작할 수 없습니다.</p>
+        </header>
+        <div class="cols" aria-hidden="true"><span></span><span>하는 일</span><span>핵심 기법</span><span>프로의 대응 작업</span></div>
+        <ol class="steps">
+          <li class="step">
+            <span class="num">1</span>
+            <div class="what"><h4>작업 지시 받기</h4><p>최종 크기(mm), 부착 위치, 원단, 실 굵기, 색 수 상한, 기계와 파일 형식</p></div>
+            <p class="how" data-label="핵심 기법">필수 입력 폼. 위치와 원단 선택이 뒤 단계의 설정값 묶음을 바꿉니다.</p>
+            <p class="pro" data-label="프로의 대응 작업">접수와 견적</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="layer">
+        <header>
+          <span class="k">B</span><h3>이미지 → 벡터</h3>
+          <p>최종 크기 기준 <span class="mm">10~20 px/mm</span>로 맞춘 뒤 작업해서, 최소 폭 같은 규칙을 실제 치수로 적용합니다.</p>
+          <span class="file">AI 파일</span>
+        </header>
+        <div class="cols" aria-hidden="true"><span></span><span>하는 일</span><span>핵심 기법</span><span>프로의 대응 작업</span></div>
+        <ol class="steps">
+          <li class="step">
+            <span class="num">2</span>
+            <div class="what"><h4>분류와 추출</h4><p>로고인지 선화인지 사진인지 판별하고 배경을 제거합니다.</p></div>
+            <p class="how" data-label="핵심 기법">이미지 통계와 비전 모델, 배경 제거 모델</p>
+            <p class="pro" data-label="프로의 대응 작업">원화 평가</p>
+          </li>
+          <li class="step">
+            <span class="num">3</span>
+            <div class="what"><h4>다시 그리기</h4><p>사진과 손상된 원화만 해당합니다. 굵은 단색 일러스트 후보를 여러 장 만들어 고르게 합니다.</p></div>
+            <p class="how" data-label="핵심 기법">지시 기반 이미지 편집 모델. 색 수와 최소 폭은 모델이 아니라 다음 단계가 보장합니다.</p>
+            <p class="pro" data-label="프로의 대응 작업">도안 재작도</p>
+          </li>
+          <li class="step">
+            <span class="num">4</span>
+            <div class="what"><h4>색 줄이기</h4><p>실제 실 색상표에 있는 색 몇 개로 줄입니다.</p></div>
+            <p class="how" data-label="핵심 기법">Lab 색공간 군집화, 가까운 색 병합, 실 차트에 맞춤</p>
+            <p class="pro" data-label="프로의 대응 작업">실 색 결정</p>
+          </li>
+          <li class="step">
+            <span class="num">5</span>
+            <div class="what"><h4>형태 정리</h4><p>너무 가는 선과 작은 조각을 없애거나 굵게 하고, 가는 부분은 선 경로로 돌립니다.</p></div>
+            <p class="how" data-label="핵심 기법">최소 폭·최소 면적 필터, 뼈대와 폭 측정</p>
+            <p class="pro" data-label="프로의 대응 작업">디테일 생략과 단순화</p>
+          </li>
+          <li class="step">
+            <span class="num">6</span>
+            <div class="what"><h4>벡터화</h4><p>색 경계를 한 번만 따서 이웃한 면이 틈 없이 맞물리게 하고 곡선으로 다듬습니다.</p></div>
+            <p class="how" data-label="핵심 기법">공유 경계 추적, 곡선 맞춤. 납품용(겹침 없음)과 스티치용(아래층이 위층 밑으로 들어감) 두 벌을 만듭니다.</p>
+            <p class="pro" data-label="프로의 대응 작업">아트워크 정리</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="layer">
+        <header>
+          <span class="k">C</span><h3>객체 계획</h3>
+          <p>프로와 자동 펀칭의 품질 차이가 나는 층입니다. 결정마다 어떤 규칙이 정했는지 기록해 사람이 고칠 수 있게 합니다.</p>
+        </header>
+        <div class="cols" aria-hidden="true"><span></span><span>하는 일</span><span>핵심 기법</span><span>프로의 대응 작업</span></div>
+        <ol class="steps">
+          <li class="step">
+            <span class="num">7</span>
+            <div class="what"><h4>객체별 결정</h4><p>스티치 종류, 각도, 언더레이, 당김 보정, 층 순서, 시작점과 끝점</p></div>
+            <p class="how" data-label="핵심 기법">폭 기준 분류, 원단별 규칙 엔진, 의미를 읽는 AI 플래너</p>
+            <p class="pro" data-label="프로의 대응 작업">펀칭 판단</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="layer">
+        <header>
+          <span class="k">D</span><h3>스티치 생성·출력</h3>
+          <p>같은 계획을 넣으면 항상 같은 결과가 나오는 결정적 엔진입니다.</p>
+          <span class="file">DST 파일</span>
+        </header>
+        <div class="cols" aria-hidden="true"><span></span><span>하는 일</span><span>핵심 기법</span><span>프로의 대응 작업</span></div>
+        <ol class="steps">
+          <li class="step">
+            <span class="num">8</span>
+            <div class="what"><h4>스티치 만들기</h4><p>사틴, 다다미, 런닝, 언더레이를 실제 바늘점으로 바꿉니다.</p></div>
+            <p class="how" data-label="핵심 기법">양쪽 레일을 오가는 사틴 생성, 그래프 기반 다다미 채움</p>
+            <p class="pro" data-label="프로의 대응 작업">스티치 놓기</p>
+          </li>
+          <li class="step">
+            <span class="num">9</span>
+            <div class="what"><h4>순서와 경로</h4><p>층 순서를 지키면서 색 교체, 트림, 점프를 줄입니다.</p></div>
+            <p class="how" data-label="핵심 기법">제약 있는 경로 최적화. 이동 스티치는 나중에 덮일 자리 밑에 숨깁니다.</p>
+            <p class="pro" data-label="프로의 대응 작업">패싱</p>
+          </li>
+          <li class="step">
+            <span class="num">10</span>
+            <div class="what"><h4>후처리와 자동 검사</h4><p>긴 땀 분할, 매듭과 트림 삽입, 밀도 지도와 미리보기 렌더</p></div>
+            <p class="how" data-label="핵심 기법">스티치 목록 검사기. 땀 길이, 과밀 구역, 트림 수, 후프 범위를 확인합니다.</p>
+            <p class="pro" data-label="프로의 대응 작업">화면 점검</p>
+          </li>
+          <li class="step">
+            <span class="num">11</span>
+            <div class="what"><h4>내보내기</h4><p>펀치 파일, 작업지시서, 벡터 파일, 편집용 원본을 한 묶음으로 냅니다.</p></div>
+            <p class="how" data-label="핵심 기법">pystitch 라이브러리(MIT)로 DST 작성. 트림당 점프 수는 공장 기계 설정에 맞춥니다.</p>
+            <p class="pro" data-label="프로의 대응 작업">납품</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="layer">
+        <header>
+          <span class="k">E</span><h3>시험 자수 피드백</h3>
+          <p>화면의 디자인은 가설이고, 실제 원단에 놓아 봐야 확정됩니다. 이 단계는 자동화로 없앨 수 없습니다.</p>
+        </header>
+        <div class="cols" aria-hidden="true"><span></span><span>하는 일</span><span>핵심 기법</span><span>프로의 대응 작업</span></div>
+        <ol class="steps">
+          <li class="step">
+            <span class="num">12</span>
+            <div class="what"><h4>측정하고 고치기</h4><p>샘플에서 잰 틈과 밀림(mm)을 입력받아 해당 객체의 보정만 바꿉니다.</p></div>
+            <p class="how" data-label="핵심 기법">원단별 보정 표 갱신. 틈은 밀도보다 당김 보정을 먼저 올려 고칩니다.</p>
+            <p class="pro" data-label="프로의 대응 작업">샘플 검수와 수정</p>
+          </li>
+        </ol>
+      </section>
+
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="h-rules">
+    <h2 id="h-rules">7단계가 쓰는 판단 기준</h2>
+    <p class="sub">아래 수치는 확정값이 아니라 시험 자수로 확인할 출발값입니다.</p>
+    <div class="rules">
+      <div class="panel">
+        <h3>폭이 스티치 종류를 정합니다</h3>
+        <div>
+          <div class="ruler" role="img" aria-label="형태의 폭에 따른 스티치 종류: 1.2 mm 미만 런닝, 1.2에서 7 mm 사틴, 7 mm 초과 다다미">
+            <span class="run"></span><span class="satin"></span><span class="tatami"></span>
+          </div>
+          <div class="scale" aria-hidden="true"><span>0</span><span>1.2</span><span><i style="font-style:normal">7</i><i style="font-style:normal">12.1 mm</i></span></div>
+        </div>
+        <dl class="kinds">
+          <div><dt>런닝</dt><dd><span class="mm">1.2 mm</span> 미만. 선 한 줄로 놓습니다.</dd></div>
+          <div><dt>사틴</dt><dd><span class="mm">1.2~7 mm</span>. 한 땀이 폭을 가로지릅니다.</dd></div>
+          <div><dt>다다미</dt><dd><span class="mm">7 mm</span> 초과. 넓은 면을 채웁니다.</dd></div>
+        </dl>
+        <p class="muted note" style="font-size:13px">경계값은 한 오픈소스 엔진의 기본값입니다. DST는 한 땀이 <span class="mm">12.1 mm</span>를 넘을 수 없습니다.</p>
+      </div>
+      <div class="panel">
+        <h3>원단과 폭이 나머지를 정합니다</h3>
+        <dl class="facts">
+          <div><dt>기준 간격(밀도)</dt><dd>40번사 <span class="mm">0.40 mm</span>, 60번사 <span class="mm">0.35 mm</span></dd></div>
+          <div><dt>당김 보정</dt><dd>면 직물 <span class="mm">0.20</span>, 티셔츠 <span class="mm">0.35</span>, 플리스 <span class="mm">0.40 mm</span></dd></div>
+          <div><dt>사틴 언더레이</dt><dd>좁으면 센터런, 중간은 에지런, <span class="mm">4 mm</span> 이상은 지그재그와 에지런</dd></div>
+          <div><dt>글자 최소 크기</dt><dd>라틴 약 <span class="mm">6 mm</span>. 한글은 <span class="mm">6.5 mm</span> 미만이면 3중 런닝</dd></div>
+          <div><dt>모자</dt><dd>가운데에서 바깥으로, 아래에서 위로 놓습니다.</dd></div>
+          <div><dt>고치는 순서</dt><dd>언더레이, 당김 보정, 밀도 순으로 조정합니다.</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="h-out">
+    <div class="pair">
+      <div class="panel">
+        <h2 id="h-out">11단계에서 나가는 파일</h2>
+        <ol class="list">
+          <li><span class="n">1</span><div><b>DST 펀치 파일</b><span class="d">자수기가 읽는 파일. 색 정보가 들어가지 않습니다.</span></div></li>
+          <li><span class="n">2</span><div><b>작업지시서</b><span class="d">색 순서, 실 코드, 침수, 트림 수, 시작점. DST에 색이 없어서 반드시 함께 보냅니다.</span></div></li>
+          <li><span class="n">3</span><div><b>AI 벡터 파일</b><span class="d">PDF 호환 .ai에 SVG와 EPS를 함께 냅니다. 완전한 네이티브 .ai는 Illustrator를 거쳐야 만들 수 있습니다.</span></div></li>
+          <li><span class="n">4</span><div><b>편집용 원본</b><span class="d">객체 계획을 담은 파일. 크기나 원단이 바뀌면 여기서 다시 만듭니다.</span></div></li>
+        </ol>
+      </div>
+      <div class="panel">
+        <h2>만드는 순서</h2>
+        <ol class="list">
+          <li><span class="n">1</span><div><b>좁은 범위로 끝까지 잇기</b><span class="d">2~8색 로고, 엠블럼, 와펜만 대상으로 1단계부터 11단계까지 연결합니다.</span></div></li>
+          <li><span class="n">2</span><div><b>측정 기반 만들기</b><span class="d">원단별 교정 견본을 놓아 보정값을 재고, 프로 펀쳐의 파일과 나란히 비교합니다.</span></div></li>
+          <li><span class="n">3</span><div><b>범위 넓히기</b><span class="d">사진, 3D 퍼프, 아플리케, 한글 작은 글자는 측정 기반이 생긴 뒤에 다룹니다.</span></div></li>
+        </ol>
+        <p class="muted" style="font-size:13.5px">시제품보다 먼저 숙련 펀쳐 한 사람과 실제 자수기를 확보해야 합니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    수치와 기준은 2026년 12월 리서치 보고서 「자수 펀칭 자동화 프로그램 설계」에서 가져왔습니다. 상당수가 검색 발췌 수준에서 확인한 값이므로, 실제 원단과 기계에서 시험 자수로 검증한 뒤 사용하세요.
+  </footer>
+
+</main>
+</body>
+</html>
