@@ -1,0 +1,54 @@
+{
+ "tight": {
+  "stitches": 70960,
+  "trims": 212,
+  "color_changes": 5,
+  "minutes": 95,
+  "thread_m": 183.8,
+  "long_over_7mm": 187,
+  "gap_mm2": 17.7,
+  "gap_spots": 15,
+  "spill_mm2": 120.9,
+  "dense_cells_pct": 4.0,
+  "needle_p99": 13
+ },
+ "bridge": {
+  "stitches": 70937,
+  "trims": 211,
+  "color_changes": 5,
+  "minutes": 95,
+  "thread_m": 187.4,
+  "long_over_7mm": 187,
+  "gap_mm2": 16.5,
+  "gap_spots": 14,
+  "spill_mm2": 120.9,
+  "dense_cells_pct": 4.1,
+  "needle_p99": 13
+ },
+ "solid": {
+  "stitches": 74013,
+  "trims": 222,
+  "color_changes": 5,
+  "minutes": 99,
+  "thread_m": 205.1,
+  "long_over_7mm": 177,
+  "gap_mm2": 14.7,
+  "gap_spots": 13,
+  "spill_mm2": 120.9,
+  "dense_cells_pct": 4.6,
+  "needle_p99": 14
+ },
+ "five": {
+  "stitches": 66770,
+  "trims": 183,
+  "color_changes": 4,
+  "minutes": 89,
+  "thread_m": 177.8,
+  "long_over_7mm": 186,
+  "gap_mm2": 16.5,
+  "gap_spots": 14,
+  "spill_mm2": 120.9,
+  "dense_cells_pct": 3.7,
+  "needle_p99": 13
+ }
+}
