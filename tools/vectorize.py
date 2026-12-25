@@ -127,8 +127,8 @@ def trace(mask):
         d.append('Z'); one = np.zeros((H, W), np.uint8); cv2.fillPoly(one, [np.round(np.vstack(pts)).astype(np.int32)], 1); ras ^= one
     return ' '.join(d), nodes, ras.astype(bool)
 
-def run(path, out_dir, mm=100, colors=10):
-    t0 = time.time(); os.makedirs(out_dir, exist_ok=True)
+def analyse(path, mm=100, colors=10):
+    """Picture -> flat colour map. Returns dict(lbl, rgb, order, src_ppm, paper_color, enclosed); lbl is -1 where nothing is sewn."""
     bgr, fg, src_ppm, paper = load(path, mm); enclosed = None; bg_hex = None
     if paper is not None:
         strict, bg = paper; bg_hex = '#%02x%02x%02x' % tuple(int(v) for v in cv2.cvtColor(bg[None, None].astype(np.uint8), cv2.COLOR_LAB2RGB)[0, 0])
@@ -149,7 +149,13 @@ def run(path, out_dir, mm=100, colors=10):
             enclosed = ('sewn as a colour', fg & ~strict); lbl, cen = quantize(bgr, fg, colors, src_ppm)
     else: lbl, cen = quantize(bgr, fg, colors, src_ppm)
     lbl = tidy(lbl, len(cen)); order = stack_order(lbl, len(cen))
-    H, W = lbl.shape; rgb = cv2.cvtColor(cen[None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0]
+    rgb = cv2.cvtColor(cen[None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0]
+    return dict(lbl=lbl, rgb=rgb, order=order, src_ppm=src_ppm, paper_color=bg_hex, enclosed=enclosed)
+
+def run(path, out_dir, mm=100, colors=10):
+    t0 = time.time(); os.makedirs(out_dir, exist_ok=True)
+    a = analyse(path, mm, colors); lbl, rgb, order, src_ppm, bg_hex, enclosed = a['lbl'], a['rgb'], a['order'], a['src_ppm'], a['paper_color'], a['enclosed']
+    H, W = lbl.shape; cen = rgb
     r = max(1, round(TUCK_MM * PPM)); ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
     layers, rep = [], []
     for i, (c, area, width) in enumerate(order):

@@ -1,0 +1,233 @@
+{
+ "_about": "Every threshold punch.py uses. source: measured = measured from real hand-digitized files; page = read on a vendor/expert page; excerpt = search excerpt or open-source auto-digitizer code; guess = my own inference, no source.",
+ "run_max_width_mm": {
+  "value": 1.0,
+  "source": "page",
+  "note": "below this a stroke is a run (bean) stitch; three authors give 1 mm as minimum reliable satin"
+ },
+ "satin_max_width_mm": {
+  "value": 7.0,
+  "source": "page",
+  "note": "above this a shape is fill; plain satin to about 7 mm"
+ },
+ "satin_spacing_mm": {
+  "value": 0.4,
+  "source": "page",
+  "note": "40 wt thread: 0.40 mm is the densest that should be used"
+ },
+ "satin_pull_comp_mm": {
+  "value": 0.2,
+  "source": "measured",
+  "note": "modal value in 32 of 85 fonts"
+ },
+ "satin_max_stitch_mm": {
+  "value": 7.0,
+  "source": "measured",
+  "note": "modal max stitch length 7-8 mm; longer stitches are split"
+ },
+ "underlay_center_below_mm": {
+  "value": 1.5,
+  "source": "measured",
+  "note": "centre-walk only under about 1.5 mm, zigzag from 1.5 mm up"
+ },
+ "underlay_contour_from_mm": {
+  "value": 4.0,
+  "source": "excerpt",
+  "note": "edge run added to zigzag for wide columns (code breakpoint 4 mm)"
+ },
+ "fill_row_spacing_mm": {
+  "value": 0.4,
+  "source": "page",
+  "note": "same ceiling as satin; stacked same-angle layers should not sum denser"
+ },
+ "fill_max_stitch_mm": {
+  "value": 3.5,
+  "source": "guess",
+  "note": "tatami stitch length; sources say 3-4 mm"
+ },
+ "fill_expand_mm": {
+  "value": 0.2,
+  "source": "page",
+  "note": "pull compensation for fills, stable fabric 0.17-0.25 mm"
+ },
+ "fill_underlay_spacing_mm": {
+  "value": 3.0,
+  "source": "page",
+  "note": "underlay rows 3-4 mm apart, perpendicular to the top"
+ },
+ "fill_underlay_inset_mm": {
+  "value": 0.4,
+  "source": "page",
+  "note": "inset at least 0.40 mm"
+ },
+ "fill_underlay_min_mm2": {
+  "value": 20,
+  "source": "guess",
+  "note": "fills smaller than this get no underlay"
+ },
+ "fill_min_mm2": {
+  "value": 2.0,
+  "source": "guess",
+  "note": "smaller fill pieces are not made"
+ },
+ "fill_default_angle": {
+  "value": 45,
+  "source": "guess",
+  "note": "for compact shapes with no long axis"
+ },
+ "fill_axis_offset_deg": {
+  "value": 45,
+  "source": "measured",
+  "note": "hand-set angles sit diagonal to the long axis (median 43 deg)"
+ },
+ "fill_elongated_ratio": {
+  "value": 1.5,
+  "source": "guess",
+  "note": "long/short axis ratio above which a shape has a long axis"
+ },
+ "neighbour_angle_step_deg": {
+  "value": 45,
+  "source": "measured",
+  "note": "same-colour neighbour fills differ, median 45 deg"
+ },
+ "neighbour_gap_mm": {
+  "value": 3.0,
+  "source": "guess",
+  "note": "same-colour fills closer than this count as neighbours"
+ },
+ "tuck_under_fill_mm": {
+  "value": 0.4,
+  "source": "excerpt",
+  "note": "earlier fill runs 0.3-0.5 mm under the later one"
+ },
+ "lap_under_stroke_max_mm": {
+  "value": 1.4,
+  "source": "measured",
+  "note": "a satin border laps about 1.4 mm onto the fill beneath; fills meet under the middle of a line"
+ },
+ "junction_turn_max_deg": {
+  "value": 70,
+  "source": "measured",
+  "note": "one column below about 70 deg of turn, split above"
+ },
+ "overlap_small_mm": {
+  "value": 0.25,
+  "source": "measured",
+  "note": "stopping stroke runs this far into the through stroke, lettering-scale strokes"
+ },
+ "overlap_design_mm": {
+  "value": 0.55,
+  "source": "measured",
+  "note": "same, strokes of ordinary designs"
+ },
+ "lettering_scale_mm": {
+  "value": 2.5,
+  "source": "guess",
+  "note": "through strokes narrower than this use the small overlap"
+ },
+ "oblique_below_deg": {
+  "value": 45,
+  "source": "measured",
+  "note": "overlap is about doubled at oblique joins (0.57 mm under 30 deg)"
+ },
+ "oblique_factor": {
+  "value": 2.0,
+  "source": "measured",
+  "note": ""
+ },
+ "attach_touch_fraction": {
+  "value": 0.35,
+  "source": "guess",
+  "note": "a narrow piece whose rim lies this much against its own fill is part of the fill, not a stroke"
+ },
+ "attach_max_ratio": {
+  "value": 2.5,
+  "source": "guess",
+  "note": "a narrow piece shorter than this many widths, touching its own fill, joins the fill"
+ },
+ "min_stroke_len_mm": {
+  "value": 1.0,
+  "source": "guess",
+  "note": "skeleton branches shorter than this are dropped"
+ },
+ "blob_min_mm2": {
+  "value": 0.8,
+  "source": "guess",
+  "note": "narrow leftovers smaller than this are left out"
+ },
+ "run_stitch_mm": {
+  "value": 2.5,
+  "source": "page",
+  "note": "running stitch length; travel runs 2.0-3.0 mm"
+ },
+ "run_bean_repeats": {
+  "value": 1,
+  "source": "guess",
+  "note": "runs are sewn three times (bean) so a thin line shows"
+ },
+ "min_stitch_mm": {
+  "value": 0.4,
+  "source": "page",
+  "note": "short-stitch filter 0.4-0.5 mm"
+ },
+ "collapse_jump_mm": {
+  "value": 3.0,
+  "source": "guess",
+  "note": "a move shorter than this is sewn through instead of jumped"
+ },
+ "trim_jump_mm": {
+  "value": 3.0,
+  "source": "guess",
+  "note": "scoring: a jump longer than this counts as a trim"
+ },
+ "seconds_per_trim": {
+  "value": 8,
+  "source": "page",
+  "note": "a trim costs roughly 6-10 s (one paper measured 12 s)"
+ },
+ "machine_spm": {
+  "value": 750,
+  "source": "page",
+  "note": "600-700 spm for dense backs, up to 1000"
+ },
+ "density_warn_bbox_cm2": {
+  "value": 190,
+  "source": "excerpt",
+  "note": "filled designs of 150 mm and up run 100-191 st/cm2 of bounding box"
+ },
+ "trims_good_per_1000": {
+  "value": 1.0,
+  "source": "excerpt",
+  "note": "0.6-1.0 trims per 1,000 stitches is good"
+ },
+ "trims_poor_per_1000": {
+  "value": 2.4,
+  "source": "excerpt",
+  "note": "2.4 and up is poor"
+ },
+ "max_cover_layers": {
+  "value": 2,
+  "source": "page",
+  "note": "never more than two cover layers on one spot"
+ },
+ "attach_semi_width_mm": {
+  "value": 3.0,
+  "source": "guess",
+  "note": "a narrow piece joining two fill areas of its colour, and mostly wider than this, is background left between other things: part of the fill"
+ },
+ "attach_semi_fraction": {
+  "value": 0.5,
+  "source": "guess",
+  "note": "share of such a piece that must be wider than attach_semi_width_mm"
+ },
+ "route_keep_my_order": {
+  "value": false,
+  "source": "guess",
+  "note": "false lets Ink/Stitch route each colour's satins freely: about half the trims on a test mascot (79 against 148), but the stopping-stroke-first order is then not enforced"
+ },
+ "route_trim_every_gap": {
+  "value": false,
+  "source": "guess",
+  "note": "false leaves gaps between satins as plain moves, so moves shorter than collapse_jump_mm are sewn through; whether that short connector ends up covered is not checked"
+ }
+}
