@@ -14,36 +14,74 @@ import numpy as np, cv2, potrace
 from scipy import ndimage as ndi
 
 PPM = 10                    # px per mm
-TUCK_MM, SPECK_MM2, MERGE_DE, MIN_SHARE = 0.3, 0.6, 12.0, 0.004
+TUCK_MM, SPECK_MM2, MERGE_DE = 0.3, 0.6, 12.0
+MIN_AREA_MM2 = 1.0          # a colour covering less than this cannot be sewn as its own layer
+ACCENT_DE, MIX_PENALTY = 22.0, 4.0
 
 def load(path, mm):
+    """-> picture at 10 px/mm, art mask, how many source pixels one millimetre had, and (pictures without transparency only)
+    the art mask with enclosed background-coloured areas taken out"""
     im = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if im.ndim == 2: im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
     s = mm * PPM / max(im.shape[:2])
     im = cv2.resize(im, None, fx=s, fy=s, interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
     bgr = im[:, :, :3]
-    if im.shape[2] == 4 and (im[:, :, 3] < 128).mean() > 0.02: return bgr, im[:, :, 3] >= 128
+    if im.shape[2] == 4 and (im[:, :, 3] < 128).mean() > 0.02: return bgr, im[:, :, 3] >= 128, PPM / s, None
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
     border = np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]); ref = np.median(border, 0)
     near = np.linalg.norm(lab - ref, axis=2) < 14
     cc, _ = ndi.label(near); edge = np.unique(np.concatenate([cc[0], cc[-1], cc[:, 0], cc[:, -1]]))
-    return bgr, ~np.isin(cc, edge[edge > 0])                       # background = border-connected border colour
+    return bgr, ~np.isin(cc, edge[edge > 0]), PPM / s, (~near, ref)  # background = border-connected border colour;
+                                                                   # last value = (art without any background-coloured pixel, paper colour)
 
-def quantize(bgr, fg, k):
-    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); px = lab[fg]
-    rng = np.random.default_rng(0); sample = px[rng.choice(len(px), min(len(px), 60000), replace=False)]
-    _, _, cen = cv2.kmeans(sample, k, None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 40, 0.5), 3, cv2.KMEANS_PP_CENTERS)
-    assign = lambda c: np.argmin(((px[:, None, :] - c[None]) ** 2).sum(2), 1) if len(px) < 4e5 else np.concatenate(
-        [np.argmin(((ch[:, None, :] - c[None]) ** 2).sum(2), 1) for ch in np.array_split(px, 40)])
-    while True:                                                    # merge look-alike colours, drop tiny ones
-        a = assign(cen); share = np.bincount(a, minlength=len(cen)) / len(a)
+def flat_mask(lab, fg, src_ppm):
+    """Pixels whose surroundings are one colour. Edges are blends of two colours and must not vote for the palette;
+    the blend is wider when the source was small and had to be enlarged."""
+    w = 3 + 2 * int(np.ceil(max(PPM / src_ppm - 1, 0))); ker = np.ones((w, w), np.uint8)
+    rng = np.linalg.norm(cv2.dilate(lab, ker) - cv2.erode(lab, ker), axis=2)
+    return (rng < 8) & (cv2.erode(fg.astype(np.uint8), ker) > 0), w
+
+def nearest(px, cen):
+    f = lambda q: np.argmin(((q[:, None, :] - cen[None]) ** 2).sum(2), 1)
+    return f(px) if len(px) < 4e5 else np.concatenate([f(ch) for ch in np.array_split(px, 40)])
+
+def quantize(bgr, fg, k, src_ppm=PPM):
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); flat, w = flat_mask(lab, fg, src_ppm)
+    if flat.sum() < 0.15 * fg.sum(): flat = fg.copy()              # textured picture: no flat areas to trust
+    px = lab[flat]; rng = np.random.default_rng(0); sample = px[rng.choice(len(px), min(len(px), 60000), replace=False)]
+    _, _, cen = cv2.kmeans(sample, min(k, len(sample)), None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 40, 0.5), 3, cv2.KMEANS_PP_CENTERS)
+    while True:                                                    # merge look-alike colours, drop ones too small to sew
+        a = nearest(px, cen); area = np.bincount(a, minlength=len(cen)) / PPM ** 2
         d = np.linalg.norm(cen[:, None] - cen[None], axis=2) + np.eye(len(cen)) * 1e9
         i, j = np.unravel_index(np.argmin(d), d.shape)
-        if d[i, j] < MERGE_DE and len(cen) > 2:
-            cen[i] = (cen[i] * share[i] + cen[j] * share[j]) / max(share[i] + share[j], 1e-9); cen = np.delete(cen, j, 0); continue
-        if share.min() < MIN_SHARE and len(cen) > 2: cen = np.delete(cen, int(np.argmin(share)), 0); continue
+        if d[i, j] < MERGE_DE and len(cen) > 1:
+            cen[i] = (cen[i] * area[i] + cen[j] * area[j]) / max(area[i] + area[j], 1e-9); cen = np.delete(cen, j, 0); continue
+        if area.min() < MIN_AREA_MM2 and len(cen) > 1: cen = np.delete(cen, int(np.argmin(area)), 0); continue
         break
-    lbl = np.full(fg.shape, -1, np.int32); lbl[fg] = a
+    for _ in range(6):                                             # a small accent colour the clustering passed over still gets its own layer
+        far = np.zeros(fg.shape, bool); far[flat] = np.linalg.norm(px - cen[nearest(px, cen)], axis=1) > ACCENT_DE
+        cc, n = ndi.label(far)
+        if not n: break
+        size = ndi.sum(far, cc, range(1, n + 1)); big = int(np.argmax(size)) + 1
+        if size[big - 1] < MIN_AREA_MM2 * PPM ** 2: break
+        cen = np.vstack([cen, lab[cc == big].mean(0)])
+    # A pixel on an edge or on a hairline is a blend of two colours. Solve it as "colour q that lies next to it, mixed with palette
+    # colour C" and give it whichever of the two it is more of. Plain nearest-colour would paint such pixels a third colour.
+    lbl = np.full(fg.shape, -1, np.int32); core = np.full(fg.shape, -1, np.int32); core[flat] = nearest(px, cen); K = len(cen)
+    ker = np.ones((2 * w + 1, 2 * w + 1), np.uint8)
+    near = np.stack([cv2.dilate((core == c).astype(np.uint8), ker) > 0 for c in range(K)], 2)
+    todo = fg & ~flat; X = lab[todo]; N = near[todo]; out = np.empty(len(X), np.int32)
+    d = cen[None, :, :] - cen[:, None, :]; dd = (d ** 2).sum(2) + 1e-9                     # d[q, C] = C - q
+    for i in range(0, len(X), 60000):
+        x, n = X[i:i + 60000], N[i:i + 60000]
+        v = x[:, None, None, :] - cen[None, :, None, :]                                   # pixel - q
+        t = np.clip((v * d[None]).sum(3) / dd[None], 0, 1); res = np.linalg.norm(v - t[..., None] * d[None], axis=3)
+        cost = res + MIX_PENALTY * ~n[:, None, :] + 1e6 * ~n[:, :, None]                    # q must lie next to the pixel; C preferably too
+        j = cost.reshape(len(x), -1).argmin(1); q, C = j // K, j % K
+        pick = np.where(t.reshape(len(x), -1)[np.arange(len(x)), j] >= 0.45, C, q)
+        lone = ~n.any(1); pick[lone] = nearest(x[lone], cen) if lone.any() else pick[lone]
+        out[i:i + 60000] = pick
+    lbl[flat] = core[flat]; lbl[todo] = out
     return lbl, cen
 
 def tidy(lbl, n):
@@ -91,7 +129,26 @@ def trace(mask):
 
 def run(path, out_dir, mm=100, colors=10):
     t0 = time.time(); os.makedirs(out_dir, exist_ok=True)
-    bgr, fg = load(path, mm); lbl, cen = quantize(bgr, fg, colors); lbl = tidy(lbl, len(cen)); order = stack_order(lbl, len(cen))
+    bgr, fg, src_ppm, paper = load(path, mm); enclosed = None; bg_hex = None
+    if paper is not None:
+        strict, bg = paper; bg_hex = '#%02x%02x%02x' % tuple(int(v) for v in cv2.cvtColor(bg[None, None].astype(np.uint8), cv2.COLOR_LAB2RGB)[0, 0])
+        lbl, cen = quantize(bgr, strict, colors, src_ppm)
+        ink = cen[np.argmax(np.linalg.norm(cen - bg, axis=1))]; d = ink - bg; tt = np.clip((cen - bg) @ d / (d @ d), 0, 1)
+        lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); flat, _ = flat_mask(lab, strict, src_ppm)
+        def solid(c):                                              # does this colour own a real flat area, or is it only edge blend?
+            m = flat & (np.linalg.norm(lab - cen[c], axis=2) < MERGE_DE); cc, n = ndi.label(m)
+            return n > 0 and ndi.sum(m, cc, range(1, n + 1)).max() >= 2.0 * PPM ** 2
+        blends = [c for c in range(len(cen)) if not np.allclose(cen[c], ink) and not solid(c)]
+        if len(blends) == len(cen) - 1 and np.linalg.norm(cen - bg - tt[:, None] * d, axis=1).max() < 8:
+            # every colour found is the paper colour mixed with one ink: a one-colour drawing. Cut it at the half-way mix;
+            # paper-coloured areas closed in by the drawing are holes, not a second colour.
+            t = (lab - bg) @ d / (d @ d)
+            if (fg & ~strict).any(): enclosed = ('left open', fg & ~strict)
+            cen = ink[None]; lbl = np.where(t >= 0.5, 0, -1).astype(np.int32)
+        elif (fg & ~strict).any():                                 # a multi-colour drawing: closed-in paper colour is sewn as a colour
+            enclosed = ('sewn as a colour', fg & ~strict); lbl, cen = quantize(bgr, fg, colors, src_ppm)
+    else: lbl, cen = quantize(bgr, fg, colors, src_ppm)
+    lbl = tidy(lbl, len(cen)); order = stack_order(lbl, len(cen))
     H, W = lbl.shape; rgb = cv2.cvtColor(cen[None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0]
     r = max(1, round(TUCK_MM * PPM)); ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
     layers, rep = [], []
@@ -105,11 +162,12 @@ def run(path, out_dir, mm=100, colors=10):
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="{W/PPM}mm" height="{H/PPM}mm" '
            f'viewBox="0 0 {W/PPM} {H/PPM}">' + ''.join(layers) + '</svg>')
     open(os.path.join(out_dir, 'layers.svg'), 'w').write(svg)
-    vis = np.full((H, W, 3), 255, np.uint8)
-    for c in range(len(cen)): vis[lbl == c] = rgb[c]
-    cv2.imwrite(os.path.join(out_dir, 'labels.png'), cv2.cvtColor(vis, cv2.COLOR_RGB2BGR))
-    total = dict(image=os.path.basename(path), size_mm=[W / PPM, H / PPM], colors=len(order), nodes=sum(x['nodes'] for x in rep),
-                 art_mm2=round(float((lbl >= 0).sum()) / PPM ** 2, 1), misfit_mm2=round(sum(x['misfit_mm2'] for x in rep), 1), seconds=round(time.time() - t0, 1), layers=rep)
+    vis = np.zeros((H, W, 4), np.uint8)
+    for c in range(len(cen)): vis[lbl == c] = (*rgb[c][::-1], 255)
+    cv2.imwrite(os.path.join(out_dir, 'labels.png'), vis)
+    total = dict(image=os.path.basename(path), size_mm=[W / PPM, H / PPM], source_px_per_mm=round(src_ppm, 1), paper_color=bg_hex, colors=len(order), nodes=sum(x['nodes'] for x in rep),
+                 art_mm2=round(float((lbl >= 0).sum()) / PPM ** 2, 1),
+                 enclosed_background=None if enclosed is None else dict(treated=enclosed[0], area_mm2=round(float(enclosed[1].sum()) / PPM ** 2, 1)), misfit_mm2=round(sum(x['misfit_mm2'] for x in rep), 1), seconds=round(time.time() - t0, 1), layers=rep)
     json.dump(total, open(os.path.join(out_dir, 'report.json'), 'w'), indent=1); return total
 
 if __name__ == '__main__':
