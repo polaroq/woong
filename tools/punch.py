@@ -45,7 +45,6 @@ def split_by_width(m):
     wide = (edt(~core) <= r) & m if core.any() else np.zeros_like(m)
     narrow = m & ~wide
     if wide.any() and narrow.any():
-        r2 = R('attach_semi_width_mm') * PPM / 2; core2 = dt > r2; semi = (edt(~core2) <= r2) & m     # where a smaller disc still fits
         cc, n = ndi.label(narrow); near = cv2.dilate(wide.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         for i, sl in enumerate(ndi.find_objects(cc), 1):
             sl = tuple(slice(max(s.start - 1, 0), s.stop + 1) for s in sl); c = cc[sl] == i
@@ -53,53 +52,84 @@ def split_by_width(m):
             touch = (rim & near[sl]).sum()
             if not touch: continue
             half = max(float(dt[sl][c].max()), 1.0); ratio = c.sum() / (2 * half) / (2 * half)   # length in widths
-            contacts = ndi.label(rim & near[sl], np.ones((3, 3)))[1]
-            bridge = contacts >= 2 and (c & semi[sl]).sum() / c.sum() >= R('attach_semi_fraction')   # background left between other things
-            if bridge or touch / max(rim.sum(), 1) > R('attach_touch_fraction') or ratio < R('attach_max_ratio'): wide[sl] |= c
+            if touch / max(rim.sum(), 1) > R('attach_touch_fraction') or ratio < R('attach_max_ratio'): wide[sl] |= c      # a band that only links wide parts stays a band (satin along its contour)
         narrow = m & ~wide
     return wide, narrow
 
 # ------------------------------------------------------------------ 3. base under lines
+def thin_part(m, d_mm):
+    """Where no disc of this diameter fits inside m."""
+    r = d_mm * PPM / 2; core = edt(m) > r
+    return m & ~(edt(~core) <= r) if core.any() else m.copy()
+
+def is_blob(q):
+    """A compact, convex, roughly round piece (dot, bead, scale, stud): judged from its own outline only."""
+    area = int(q.sum())
+    if area < R('blob_min_mm2') * PPM ** 2: return False
+    ys, xs = np.nonzero(q); pts = np.stack([xs, ys], 1).astype(np.int32); hull = cv2.convexHull(pts)
+    hm = np.zeros(q.shape, np.uint8); cv2.fillConvexPoly(hm, hull, 1); (_, (a_, b_), _) = cv2.minAreaRect(pts)
+    return area / max(int(hm.sum()), 1) >= R('blob_solidity') and (max(a_, b_) + 1) / (min(a_, b_) + 1) <= R('blob_max_aspect')
+
 def bases(M, colors):
-    """-> wide[c] (base fill area of colour c, including the line pixels of other colours it runs under), Hc[c] (colour c plus
-    every small shape of another colour that lies on it), share[c].
-    A line-like shape (narrower than the satin/fill limit) of colour b lying between pieces of colour a is covered by a's base
-    when b is the more line-like colour of the two (larger share of its area is narrow). Each such pixel has one owner."""
-    H, W = next(iter(M.values())).shape; r = R('satin_max_width_mm') * PPM / 2
+    """-> wide[c] (fill area of colour c, including the thin lines of other colours it runs under), Hc[c] (colour c plus every
+    small shape of another colour that lies on it), share[c], owner.
+    Lines: a part of colour b thinner than the line limit that crosses or parts pieces of colour a (each at least that thick)
+    is covered by a's base and sewn on top - unless it is the gap between two compact blobs, which stay separate objects.
+    Holes: what lies in a small hole of a shape sits on that shape if the shape is thick enough to carry it; a shape that is
+    only a thin net round three or more such holes is ground - judged with its holes filled, sewn with the holes open."""
+    H, W = next(iter(M.values())).shape; lim = R('line_on_base_max_mm')
     narrow0 = {c: split_by_width(M[c])[1] for c in colors}
     share = {c: float(narrow0[c].sum()) / max(int(M[c].sum()), 1) for c in colors}
-    best = np.full((H, W), np.inf, np.float32); owner = np.full((H, W), -1, np.int16)
+    line = {c: thin_part(M[c], lim) for c in colors}; r = lim * PPM / 2 + 2
+    best = np.full((H, W), np.inf, np.float32); owner = np.full((H, W), -1, np.int16); labs = {}
     for c in colors:
+        labs[c] = lab, n = ndi.label(M[c]); body = M[c] & ~line[c]
+        if not body.any(): continue
         cand = np.zeros((H, W), bool)
         for b in colors:
-            if b != c and share[b] > share[c]: cand |= narrow0[b]
-        if not cand.any() or not M[c].any(): continue
-        d = edt(~M[c]); claim = (edt(d <= r) > r) & cand
+            if b != c: cand |= line[b]
+        d = edt(~body); claim = (edt(d <= r) > r) & cand
+        if n > 1 and claim.any():                                   # a claim that would join two compact blobs is dropped
+            blob = np.array([False] + [is_blob(lab[sl] == j) for j, sl in enumerate(ndi.find_objects(lab), 1)])
+            cl, m = ndi.label(claim, np.ones((3, 3))); near = ndi.grey_dilation(cl, size=(5, 5)); at = (near > 0) & M[c]
+            pairs = np.unique(np.stack([near[at], lab[at]], 1), axis=0)
+            cnt = np.bincount(pairs[:, 0], weights=blob[pairs[:, 1]].astype(float), minlength=m + 1)
+            claim &= ~(cnt >= 2)[cl]
         better = claim & (d < best); best[better] = d[better]; owner[better] = c
     paper = np.ones((H, W), bool)
     for c in colors: paper &= ~M[c]
-    holes = []                                                      # what lies in a small hole of a shape sits on top of that shape (L8, M15)
+    holes = []; net = {c: np.zeros((H, W), bool) for c in colors}
     for c in colors:
-        cc, n = ndi.label(~M[c])
+        cc, n = ndi.label(~M[c]); cand = []; lab = labs[c][0]
         for j, sl in enumerate(ndi.find_objects(cc), 1):
             if sl[0].start == 0 or sl[1].start == 0 or sl[0].stop == H or sl[1].stop == W: continue
             q = cc[sl] == j
             if paper[sl][q].any(): continue
             width = 2 * float(cv2.distanceTransform(np.pad(q, 1).astype(np.uint8), cv2.DIST_L2, 3).max()) / PPM
             if width >= R('satin_max_width_mm'): continue           # a big shape inside: the base is cut out under it instead
+            cand.append((sl, q, width))
+        per_piece = {}
+        for sl, q, width in cand:
             inside = [b for b in colors if b != c and M[b][sl][q].any()]
-            if len(inside) == 1 and width >= R('hole_fill_below_mm') and share[inside[0]] < share[c]: continue   # an opening that shows the colour underneath
-            pad = int(width * PPM) + 2; s2 = tuple(slice(max(a_.start - pad, 0), min(a_.stop + pad, lim)) for a_, lim in zip(sl, (H, W)))
+            pad = int(width * PPM) + 2; s2 = tuple(slice(max(a_.start - pad, 0), min(a_.stop + pad, lim_)) for a_, lim_ in zip(sl, (H, W)))
             q2 = np.zeros((s2[0].stop - s2[0].start, s2[1].stop - s2[1].start), bool)
             q2[sl[0].start - s2[0].start:sl[0].stop - s2[0].start, sl[1].start - s2[1].start:sl[1].stop - s2[1].start] = q
-            near = M[c][s2] & (cv2.distanceTransform((~q2).astype(np.uint8), cv2.DIST_L2, 3) <= width * PPM)      # the shape within one hole-width of the hole
-            lab, _ = ndi.label(near | q2); near &= lab == lab[q2][0]
-            if 2 * float(cv2.distanceTransform(np.pad(near, 1).astype(np.uint8), cv2.DIST_L2, 3).max()) / PPM < R('carry_min_ratio') * width: continue   # a thin outline round a thing does not carry it
-            holes.append((int(q.sum()), c, sl, q))
+            m_ = M[c][s2] & (cv2.distanceTransform((~q2).astype(np.uint8), cv2.DIST_L2, 3) <= width * PPM)      # the shape within one hole-width of the hole
+            lb, _ = ndi.label(m_ | q2); m_ &= lb == lb[q2][0]
+            wall = 2 * float(cv2.distanceTransform(np.pad(m_, 1).astype(np.uint8), cv2.DIST_L2, 3).max()) / PPM
+            if len(inside) == 1 and width >= R('hole_fill_below_mm') and share[inside[0]] < share[c] and wall >= R('run_max_width_mm'): continue   # an opening that shows the colour underneath, in a ring thick enough to sew
+            if wall >= R('carry_min_ratio') * width: holes.append((int(q.sum()), c, sl, q)); continue
+            ring = cv2.dilate(q.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & (lab[sl] > 0)      # a thin wall round the hole: ground, if there are several
+            if ring.any(): per_piece.setdefault(int(lab[sl][ring].max()), []).append((sl, q))
+        for piece, lst in per_piece.items():
+            if len(lst) >= R('net_min_holes'):
+                for sl, q in lst: net[c][sl] |= q
     held = np.zeros((H, W), bool)
     for _, c, sl, q in sorted(holes, key=lambda h: h[0]): owner[sl][q] = c; held[sl][q] = True      # nested shapes: the outermost carries all of it, so nothing is three deep
     wide = {}
-    for c in colors: wide[c] = split_by_width((M[c] | (owner == c)) & ~(held & (owner != c)))[0] & ~(held & (owner != c))   # what a shape carries is not part of another colour's base
+    def wide_of(c, G):
+        out = ~net[c] & ~(held & (owner != c)); return split_by_width((G | net[c]) & ~(held & (owner != c)))[0] & out
+    for c in colors: wide[c] = wide_of(c, M[c] | (owner == c))
     own = np.zeros((H, W), bool)                                    # a piece that joined its own colour's base is nobody's line
     for c in colors: own |= wide[c] & M[c]
     for c in colors:                                                # a thin line of the base colour that reaches its base only across things sewn on top
@@ -113,7 +143,7 @@ def bases(M, colors):
     Hc = {}
     for c in colors:
         Hc[c] = (M[c] | (owner == c)) & ~(own & ~M[c])
-        if (wide[c] & own & ~M[c]).any(): wide[c] = split_by_width(Hc[c])[0] & ~(held & (owner != c))
+        if (wide[c] & own & ~M[c]).any(): wide[c] = wide_of(c, Hc[c])
     return wide, Hc, share, owner
 
 def fill_angle(c):
@@ -419,7 +449,7 @@ def plan_stops(cols, area, sobjs, thick, lum):
     A stroke is sewn in its colour's fill stop when everything under or beside it is already sewn; otherwise in a later stop."""
     sig = {c: {} for c in cols}
     for c in cols:
-        for dF, dS, o in sobjs.get(c, []): sig[c].setdefault((frozenset(dF), frozenset(dS)), []).append(o)
+        for dF, dS, o in sobjs.get(c, []): sig[c].setdefault((frozenset(dF), frozenset(dS), bool(o.get('top'))), []).append(o)
     def simulate(order):
         doneF, doneS, pend, stops = set(), set(c for c in cols if not sig[c]), {c: dict(sig[c]) for c in cols if sig[c]}, []
         for c in order:
@@ -428,10 +458,22 @@ def plan_stops(cols, area, sobjs, thick, lum):
             objs = [o for k in ready for o in pend[c].pop(k)]
             if c in pend and not pend[c]: doneS.add(c)
             if area.get(c, 0) or objs: stops.append([c, bool(area.get(c, 0)), objs])
-        for c in sorted([c for c in pend if pend[c]], key=lambda c: (-thick[c], -lum[c])):      # thick first, thin lines last, dark last
-            objs = [o for k in pend[c] for o in pend[c][k]]
+        rest = sorted([c for c in pend if pend[c]], key=lambda c: (-thick[c], -lum[c]))      # thick first, thin lines last, dark last
+        def emit(c, keys):
+            objs = [o for k in keys for o in pend[c].pop(k)]
+            if not objs: return
             if stops and stops[-1][0] == c: stops[-1][2] += objs
             else: stops.append([c, False, objs])
+            if not pend[c]: doneS.add(c)
+        while any(pend[c] for c in rest):
+            moved = False
+            for c in rest:
+                keys = [k for k in pend[c] if k[1] <= doneS]
+                if keys and len(keys) == len(pend[c]): emit(c, keys); moved = True      # a colour comes back once, when all its waiting strokes can be sewn
+            if moved: continue
+            plain = [(c, [k for k in pend[c] if not k[2]]) for c in rest]                    # a circle: what is not sewn on top of something goes first
+            if not any(ks for _, ks in plain): plain = [(c, list(pend[c])) for c in rest]
+            for c, ks in plain: emit(c, ks)
         return stops
     big_first = sorted(cols, key=lambda c: -area.get(c, 0))
     if len(cols) > 7: return simulate(big_first)
@@ -476,20 +518,20 @@ def order_group(group, pos, done_ids):
         if 'tree' not in cur: cur['tree'] = cKDTree(cur['bpts'])
     return out, out[-1]['bpts'].mean(0)
 
-def connect(seq, lastidx):
+def connect(seq, lastidx, deny=()):
     """For each pair of consecutive objects in one stop: where the first ends, where the next starts, and how the thread gets there.
     touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it).  hop: a bare move no longer than
     the no-trim distance.  trim: everything else."""
     H, W = lastidx.shape; m0, m1 = R('travel_min_margin_mm') * PPM, R('travel_margin_mm') * PPM; hop = R('no_trim_gap_mm') * PPM
     longest = R('seconds_per_trim') * R('machine_spm') / 60 * R('run_stitch_mm') * PPM       # beyond this a trim is quicker than the travel
-    stats = dict(touch=0, travel=0, hop=0, trim=0, travel_mm=0.0); conns = []
+    stats = dict(touch=0, travel=0, hop=0, trim=0, travel_mm=0.0); conns = []; ids = []
     for i in range(len(seq) - 1):
         A, B = seq[i], seq[i + 1]
         if A['stop'] != B['stop']: continue
         ac, bc = A['bpts'], B['bpts']
         d, j = cKDTree(ac).query(bc); jb = int(np.argmin(d)); pb, pa, g = bc[jb], ac[j[jb]], float(d[jb]); how, path = 'trim', None
         if g <= R('touch_gap_mm') * PPM: how = 'touch'
-        elif g <= longest:
+        elif g <= longest and i not in deny:
             pad = int(min(g, 400) + 60); x0, y0 = int(max(min(pa[0], pb[0]) - pad, 0)), int(max(min(pa[1], pb[1]) - pad, 0)); x1, y1 = int(min(max(pa[0], pb[0]) + pad, W)), int(min(max(pa[1], pb[1]) + pad, H))
             depth = cv2.distanceTransform((lastidx[y0:y1, x0:x1] > i).astype(np.uint8), cv2.DIST_L2, 3)
             cost = np.where(depth >= m0, 1 + 3 * np.clip(1 - depth / m1, 0, 1), 200.0)
@@ -511,8 +553,8 @@ def connect(seq, lastidx):
         if B['kind'] == 'net': B['root'] = int(np.argmin(np.hypot(*(B['nodes'] - pb).T))); B['entry'] = B['nodes'][B['root']]
         if how == 'travel':
             path = cv2.approxPolyDP(path.astype(np.float32)[:, None, :], 1.2, False)[:, 0, :].astype(float); path[0], path[-1] = A['exit'], B['entry']
-            A['travel'] = path; conns.append(path); stats['travel_mm'] += arc(path) / PPM
-    stats['travel_mm'] = round(stats['travel_mm'], 1)
+            A['travel'] = path; conns.append(path); ids.append(i); stats['travel_mm'] += arc(path) / PPM
+    stats['travel_mm'] = round(stats['travel_mm'], 1); stats['connector_ids'] = ids
     return stats, conns
 
 # ------------------------------------------------------------------ SVG pieces
@@ -555,7 +597,7 @@ class Doc:
         for pts, bean in net_tour(o, root, last): self.run(pts, color, ln, R('run_bean_repeats') if bean else 0)
 
 # ------------------------------------------------------------------ plan and build
-def build(path, out_dir, size_mm):
+def build(path, out_dir, size_mm, deny=()):
     a = V.analyse(path, size_mm); lbl, rgb = a['lbl'], a['rgb']; H, W = lbl.shape; geom.init(H, W)
     colors = [c for c, _, _ in a['order']]; art = lbl >= 0; M = {c: lbl == c for c in colors}
     wide, Hc, share, owner = bases(M, colors)
@@ -573,10 +615,41 @@ def build(path, out_dir, size_mm):
     plan = dict(image=os.path.basename(path), size_mm=[W / PPM, H / PPM], paper_color=a['paper_color'], colors=len(colors), stops=[], warnings=[])
     slay = np.zeros((H, W), np.uint8); layers = np.zeros((H, W), np.uint8); kinds = np.zeros((H, W), np.uint8)      # every sewn layer / layers of different objects kinds (colour strokes, fills)
     # strokes of every colour, and what each one sits on
-    sobjs, sinfo = {}, {}; grow_k = geom.ell(2 * R('touch_under_mm'))
+    sobjs, sinfo = {}, {}; grow_k = geom.ell(2 * R('touch_under_mm')); blob_all = np.zeros((H, W), bool)
+    for c in colors:
+        lb, nb = ndi.label(strokeG[c])
+        for j, sl in enumerate(ndi.find_objects(lb), 1):
+            q = lb[sl] == j
+            if is_blob(q): blob_all[sl] |= q
     for c in colors:
         if not strokeG[c].any(): continue
-        objs, rest, covered, info, as_run = stroke_objects(strokeG[c]); cc, n = ndi.label(rest); dots = pockets = left_out = 0; run_area |= as_run
+        pre, blob_m, enlarged, dropped = [], np.zeros((H, W), bool), 0, 0; lb, nb = ndi.label(strokeG[c]); rr = R('run_max_width_mm') * PPM / 2
+        for j, sl in enumerate(ndi.find_objects(lb), 1):               # compact blobs are one satin each, across the short axis; tiny dots are sewn at the smallest sewable size
+            q = lb[sl] == j; a2 = q.sum() / PPM ** 2
+            ys, xs = np.nonzero(q)
+            if a2 >= R('blob_min_mm2'):
+                if not is_blob(q): continue
+                full = np.zeros((H, W), bool); full[sl] = q; col = blob_column(full, strokeG[c])
+                if col is not None: col['top'] = col['blob'] = True; pre.append(col); blob_m[sl] |= q; continue
+            else:
+                (_, (ra, rb), _) = cv2.minAreaRect(np.stack([xs, ys], 1).astype(np.float32))
+                if (max(ra, rb) + 1) / (min(ra, rb) + 1) > R('blob_max_aspect'): continue  # a short thin line: left to the line logic
+            blob_m[sl] |= q
+            if a2 < R('speck_max_mm2') or not (M[c][sl] & q).any(): continue               # tracing noise
+            (rc, (ra, rb), ang) = cv2.minAreaRect(np.stack([xs, ys], 1).astype(np.float32)); cx, cy = rc[0] + sl[1].start, rc[1] + sl[0].start
+            if ra < rb: ra, rb, ang = rb, ra, ang + 90
+            u = np.array([math.cos(math.radians(ang)), math.sin(math.radians(ang))]); v = np.array([-u[1], u[0]]); hl, hw = max((ra + 1) / 2, rr), max((rb + 1) / 2, rr)
+            if hl > (ra + 1) / 2 or hw > (rb + 1) / 2:              # smaller than the smallest sewable dot: enlarged, unless that closes the gap to its neighbour
+                y0, y1, x0, x1 = int(max(cy - rr - 3, 0)), int(cy + rr + 4), int(max(cx - rr - 3, 0)), int(cx + rr + 4)
+                yy, xx = np.mgrid[y0:min(y1, H), x0:min(x1, W)]; disc = np.hypot(xx - cx, yy - cy) <= rr + 2
+                if (M[c][y0:y1, x0:x1] & disc & ~(lb[y0:y1, x0:x1] == j)).any(): dropped += 1; continue
+                enlarged += 1
+            t_ = np.array([-1.0, -0.6, 0.0, 0.6, 1.0]); cl_ = np.array([cx, cy]) + t_[:, None] * hl * u; hh = (hw * np.sqrt(np.maximum(1 - (0.9 * t_) ** 2, 0)))[:, None] * v
+            pre.append(dict(kind='satin', top=True, blob=True, c=cl_, L=cl_ - hh, R=cl_ + hh, width=2 * hw / PPM, length=2 * hl / PPM, chain=-1, poly=np.vstack([cl_ - hh, (cl_ + hh)[::-1]]).round().astype(np.int32), deps=set()))
+        objs, rest, covered, info, as_run = stroke_objects(strokeG[c] & ~blob_m); cc, n = ndi.label(rest); dots = pockets = left_out = 0; run_area |= as_run
+        for o in pre: one = np.zeros((H, W), np.uint8); cv2.fillPoly(one, [o['poly']], 1); covered += one
+        objs = objs + pre; info.update(blobs=len(pre) - enlarged, enlarged=enlarged, dropped=dropped)
+        if dropped: plan['warnings'].append(f'{hexof(rgb[c])}: {dropped} dot(s) too small to sew and too close to a neighbour to enlarge - dropped')
         for j, sl in enumerate(ndi.find_objects(cc), 1):
             comp = cc[sl] == j; area = comp.sum() / PPM ** 2
             if area < R('blob_min_mm2'): left_out += 1; continue
@@ -599,25 +672,26 @@ def build(path, out_dir, size_mm):
             g = np.zeros((s2[0].stop - s2[0].start, s2[1].stop - s2[1].start), np.uint8)
             g[sl[0].start - s2[0].start:sl[0].stop - s2[0].start, sl[1].start - s2[1].start:sl[1].stop - s2[1].start] = m
             g = cv2.dilate(g, grow_k) > 0; few = R('touch_min_mm2') * PPM ** 2
-            bF = np.bincount(base_of[s2][g] + 1, minlength=len(rgb) + 1)[1:]; bS = np.bincount(stroke_of[s2][g & (under_of[s2] != c)] + 1, minlength=len(rgb) + 1)[1:]
+            bF = np.bincount(base_of[s2][g] + 1, minlength=len(rgb) + 1)[1:]; bS = np.bincount(stroke_of[s2][g & (under_of[s2] != c) & ~blob_all[s2]] + 1, minlength=len(rgb) + 1)[1:]
             bU = np.bincount(under_of[s2][g & (stroke_of[s2] == c)] + 1, minlength=len(rgb) + 1)[1:]      # strokes this one lies on
             dF = {int(k) for k in np.nonzero(bF >= few)[0] if k != c}
             on = {int(k) for k in np.nonzero(bU >= few)[0] if k != c}
             dS = on | {int(k) for k in np.nonzero(bS >= few)[0] if k != c and thick.get(int(k), 0) > thick[c] * R('on_top_thinner_ratio') and k not in on}
+            o['top'] = bool(on)                                     # what lies on another stroke is sewn after it
             lst.append((dF, dS, o))
         sobjs[c] = lst
     area = {c: int(wide[c].sum()) for c in colors}
     stops = plan_stops([c for c in colors if area[c] or sobjs.get(c)], area, sobjs, thick, lum)
     # fills: each base runs to the middle of the lines that border it, and a little under the fills sewn after it
     lap = R('lap_under_stroke_max_mm') * PPM; tuck = R('tuck_under_fill_mm') * PPM; placed = []
-    dtN = edt(strokes_all); fill_seq = [c for c, f, _ in stops if f]; seq = []
+    dtN = edt(strokes_all); fill_seq = [c for c, f, _ in stops if f]; seq = []; early = np.zeros((H, W), np.uint8)
     twice = cv2.morphologyEx(cv2.erode((slay >= 2).astype(np.uint8), geom.ell(2 * R('junction_hole_margin_mm'))), cv2.MORPH_OPEN, geom.ell(1.0)).astype(bool)   # where two strokes already lie on each other no base goes under (L7)
     for k, (c, has_fill, sob) in enumerate(stops):
         s = dict(color=hexof(rgb[c]), fills=0, fill_area_mm2=0.0, angles=[], under_lines_mm2=0.0, strokes=len(sob)); plan['stops'].append(s); fobjs = []
         if has_fill:
             F = wide[c]; dF = edt(~F); later = np.zeros((H, W), bool)
             for c2 in fill_seq[fill_seq.index(c) + 1:]: later |= wide[c2] & M[c2]
-            ext = (F | (later & (dF <= tuck)) | (strokes_all & ~under_any & (dF <= lap) & (dF <= dtN + 0.5))) & ~twice
+            ext = (F | (later & (dF <= tuck)) | (strokes_all & ~under_any & (early == 0) & (dF <= np.where(blob_all, tuck, lap)) & (dF <= dtN + 0.5))) & ~twice
             cc, n = ndi.label(ext); sizes = np.atleast_1d(ndi.sum(ext, cc, range(1, n + 1))) if n else []; objs_sl = ndi.find_objects(cc)
             for j in sorted(range(n), key=lambda j: -sizes[j]):
                 if sizes[j] < R('fill_min_mm2') * PPM ** 2: continue
@@ -635,11 +709,13 @@ def build(path, out_dir, size_mm):
         pos = seq[-1]['bpts'].mean(0) if seq else np.array([W / 2, H / 2]); done_ids = set()
         o1, pos = order_group(fobjs, pos, done_ids); o2, pos = order_group(sob, pos, done_ids)
         for o in o1 + o2: o['stop'] = k; o['color'] = c; seq.append(o)
+        for o in sob:
+            if 'poly' in o: cv2.fillPoly(early, [o['poly']], 1)
     for c, info in sinfo.items(): plan.setdefault('strokes', {})[hexof(rgb[c])] = info
     lastidx = np.full((H, W), -1, np.int32)
     for i, o in enumerate(seq):
         if o['kind'] != 'net': lastidx[o['sl']][o['m']] = i
-    route, conns = connect(seq, lastidx)
+    route, conns = connect(seq, lastidx, deny)
     ys, xs = np.nonzero(art); origin = ((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2)
     doc = Doc(); cur = None; stops_rgb = []
     for o in seq:
@@ -716,7 +792,7 @@ def score(out_dir, art, stops_rgb, plan):
             if len(b_): hit = (int(a_), int(a_ + b_[0])); break
         found.append(hit)
         if hit: t = hit[1]
-    after = np.zeros((H, W), np.uint8); cur = len(segs) - 1; bare_mm = 0.0; bare_n = 0
+    after = np.zeros((H, W), np.uint8); cur = len(segs) - 1; bare_mm = 0.0; bare_n = 0; bare_ids = []; cids = plan['route'].get('connector_ids', [])
     for k in range(len(conns) - 1, -1, -1):
         if not found[k]: continue
         while cur > found[k][1]:
@@ -725,6 +801,7 @@ def score(out_dir, art, stops_rgb, plan):
         q = geom.resample(conns[k], 1.0)[4:-4].round().astype(int)
         if len(q):
             q = q[(q[:, 0] >= 0) & (q[:, 0] < W) & (q[:, 1] >= 0) & (q[:, 1] < H)]; b = int((after[q[:, 1], q[:, 0]] == 0).sum()); bare_mm += b / PPM; bare_n += b > 10
+            if b > 10 and k < len(cids): bare_ids.append(cids[k])
     lens = np.array(lens); art_cm2 = art.sum() / PPM ** 2 / 100; ext = pts.max(0) - pts.min(0); bbox_cm2 = ext[0] * ext[1] / PPM ** 2 / 100
     as_run = np.load(os.path.join(out_dir, 'runs.npy'))             # strokes drawn as a run line are not expected to be covered edge to edge
     gap = cv2.morphologyEx((art & ~as_run & (cov == 0)).astype(np.uint8), cv2.MORPH_OPEN, geom.ell(0.4)).astype(bool)
@@ -735,21 +812,31 @@ def score(out_dir, art, stops_rgb, plan):
     if per1000 >= R('trims_poor_per_1000'): flags.append('too many trims')
     if ci + 1 != len(stops_rgb): flags.append(f'colour stops in file ({ci + 1}) differ from plan ({len(stops_rgb)})')
     if gap.sum() / max(art.sum(), 1) > 0.02: flags.append('uncovered areas')
-    if bare_n: flags.append(f'{bare_n} connector(s) left partly bare')
+    if bare_n: flags.append(f'FAIL: {bare_n} connector(s) left partly bare')
     if (ci + 1) / max(plan['colors'], 1) > R('stops_per_colour_warn'): flags.append('more colour stops than the colours need')
     return dict(stitches=n, width_mm=round(ext[0] / PPM, 1), height_mm=round(ext[1] / PPM, 1), st_per_cm2_art=round(n / max(art_cm2, 1e-6), 1),
                 st_per_cm2_bbox=round(n / max(bbox_cm2, 1e-6), 1), trims=trims, trims_per_1000=round(per1000, 2), color_stops=ci + 1, stops_per_colour=round((ci + 1) / max(plan['colors'], 1), 2),
                 longest_stitch_mm=round(float(lens.max()), 1), over_7mm=int((lens > 7.05).sum()), under_0_5mm=int((lens < 0.5).sum()),
                 uncovered_mm2=round(float(gap.sum()) / PPM ** 2, 1), uncovered_pct=round(float(gap.sum()) / max(art.sum(), 1) * 100, 2),
                 spill_mm2=round(float(spill.sum()) / PPM ** 2, 1), minutes=round(minutes, 1), thread_m=round(float(lens.sum()) / 1000, 1),
-                connectors=len(conns), connectors_found=sum(1 for f in found if f), connectors_bare=bare_n, connectors_bare_mm=round(bare_mm, 1), flags=flags)
+                connectors=len(conns), connectors_found=sum(1 for f in found if f), connectors_bare=bare_n, connectors_bare_mm=round(bare_mm, 1), bare_ids=bare_ids, flags=flags)
 
 def punch(path, out_dir, size_mm=100, do_sew=True):
-    t0 = time.time(); os.makedirs(out_dir, exist_ok=True)
-    plan, art, stops_rgb = build(path, out_dir, size_mm); plan['build_seconds'] = round(time.time() - t0, 1); result = dict(plan=plan, score=None, sew=None)
-    if do_sew:
+    t0 = time.time(); os.makedirs(out_dir, exist_ok=True); deny = set(); passes = 0
+    while True:
+        plan, art, stops_rgb = build(path, out_dir, size_mm, deny); plan['build_seconds'] = round(time.time() - t0, 1); result = dict(plan=plan, score=None, sew=None); passes += 1
+        if not do_sew: break
         ok, log = sew(out_dir); result['sew'] = log; plan['sew_seconds'] = sum(x['seconds'] for x in log)
-        if ok: result['score'] = score(out_dir, art, stops_rgb, plan)
+        if not ok: break
+        result['score'] = score(out_dir, art, stops_rgb, plan)
+        bad = set(result['score']['bare_ids']) - deny                # a connector the later stitching did not cover becomes a trim, and the design is sewn again
+        if not bad or passes >= 3: break
+        deny |= bad
+    plan['passes'] = passes; plan['denied_connectors'] = len(deny)
+    if result['score']:
+        try:
+            import stitch_measure; result['score'].update(stitch_measure.measure(path, out_dir, size_mm, plan))
+        except Exception as e: result['score']['measure_error'] = str(e)
     json.dump(plan, open(os.path.join(out_dir, 'plan.json'), 'w'), indent=1); json.dump(result, open(os.path.join(out_dir, 'score.json'), 'w'), indent=1)
     return result
 

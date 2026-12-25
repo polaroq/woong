@@ -195,16 +195,6 @@
   "source": "page",
   "note": "never more than two cover layers on one spot"
  },
- "attach_semi_width_mm": {
-  "value": 3.0,
-  "source": "guess",
-  "note": "a narrow piece joining two fill areas of its colour, and mostly wider than this, is background left between other things: part of the fill"
- },
- "attach_semi_fraction": {
-  "value": 0.5,
-  "source": "guess",
-  "note": "share of such a piece that must be wider than attach_semi_width_mm"
- },
  "underlay_none_below_mm": {
   "value": 0.7,
   "source": "measured",
@@ -344,5 +334,30 @@
   "value": 1.3,
   "source": "guess",
   "note": "small thin lettering is drawn with edge run lines only if nine tenths of its stroke length is thinner than this times 1.5 mm; otherwise it keeps satin"
+ },
+ "line_on_base_max_mm": {
+  "value": 2.0,
+  "source": "guess",
+  "note": "a part of another colour thinner than this, lying on or between pieces of one colour, is a line sewn on top of the merged base of that colour; from 2 mm up it is a band with its own satin and the fills lap under its edges"
+ },
+ "blob_solidity": {
+  "value": 0.88,
+  "source": "guess",
+  "note": "area / convex hull area from which a piece counts as a compact blob (dot, bead, scale)"
+ },
+ "blob_max_aspect": {
+  "value": 3.0,
+  "source": "guess",
+  "note": "longest/shortest side up to which a convex piece counts as a compact blob"
+ },
+ "net_min_holes": {
+  "value": 3,
+  "source": "guess",
+  "note": "a shape that is only a thin wall round at least this many small holes is ground: judged for fill or satin with the holes filled, sewn with the holes open and lapping under what lies in them"
+ },
+ "speck_max_mm2": {
+  "value": 0.15,
+  "source": "guess",
+  "note": "a compact piece smaller than this is tracing noise; from here up to the smallest sewable dot it is enlarged to a 1 mm satin dot or reported as dropped"
  }
 }
