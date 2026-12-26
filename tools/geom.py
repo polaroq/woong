@@ -14,7 +14,6 @@ def mm(v): return v * PPM
 def ell(d_mm):
     r = max(1, int(round(d_mm * PPM / 2))); return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
 def grow(m, d): return cv2.dilate(m.astype(np.uint8), ell(2 * d)).astype(bool)
-def shrink(m, d): return cv2.erode(m.astype(np.uint8), ell(2 * d)).astype(bool)
 
 def resample(pts, step):
     pts = np.asarray(pts, float)

@@ -20,7 +20,6 @@ def run(tool, src, dst, ids=(), limit=600, **opts):
 
 def export(src, dst): return run('output', src, dst, format=os.path.splitext(dst)[1][1:])
 def picture(src, dst, realistic=True): return run('png_realistic' if realistic else 'png_simple', src, dst)
-def read_stitch_file(src, dst): return run('input', src, dst)      # a dst/pes/... file -> SVG with its stitches as paths
 
 def check(src, tmp=None):
     """Ink/Stitch's own check of a file. -> {message: how many objects} (errors and warnings together)"""

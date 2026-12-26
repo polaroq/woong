@@ -1,6 +1,11 @@
 """Any flat-colour picture -> embroidery stitch file (DST), with no setting that depends on what the picture shows.
 
-usage: python punch.py <image> <out_dir> [--mm 100] [--no-sew] [--plan object_plan.json]
+usage: python punch.py <image> <out_dir> [--mm 100] [--no-sew] [--plan object_plan.json] [--engine layers|classic]
+
+The judgement and the layers are made by layers.py (the default engine: things first, one technique per thing; see there),
+the line work is read by strokes.py. This file holds what both engines share - the colour map, the route inside a stop,
+the SVG for Ink/Stitch, the export and the scorecard (steps 1 and 5-8 below) - and the earlier engine, kept for
+comparison (--engine classic: steps 2-4 below).
   1. vectorize.analyse  : picture -> flat colour map
   2. roles              : the line colour (the darkest colour, if most other colours border it and it is thinner than they are;
                           a picture may have none) is split into standalone pieces, solid dark areas and line work
@@ -43,9 +48,6 @@ def edt(m): return ndi.distance_transform_edt(m)
 def hexof(rgb): return '#%02x%02x%02x' % tuple(int(v) for v in rgb)
 def P(x, y): return f'{x / PPM:.2f},{y / PPM:.2f}'
 def arc(p): return float(np.hypot(*np.diff(p, axis=0).T).sum()) if len(p) > 1 else 0.0
-def disc_close(m, r):
-    """Morphological closing by a disc of radius r px."""
-    return edt(edt(~m) <= r) > r
 
 # ------------------------------------------------------------------ 2. width split
 def split_by_width(m):
@@ -71,11 +73,6 @@ def attach_stubs(m, wide, dt=None):
     return wide, narrow
 
 # ------------------------------------------------------------------ 3. base under lines
-def thin_part(m, d_mm):
-    """Where no disc of this diameter fits inside m."""
-    r = d_mm * PPM / 2; core = edt(m) > r
-    return m & ~(edt(~core) <= r) if core.any() else m.copy()
-
 def is_blob(q):
     """A compact, convex, roughly round piece without holes (dot, bead, scale, stud): judged from its own shape only.
     A piece with a hole in it (a bold letter with its counters) is not a dot: one satin across it would break at the hole."""
@@ -737,17 +734,27 @@ def crop_of(o, H, W):
     return (slice(lo[1], hi[1]), slice(lo[0], hi[0])), m
 
 def order_group(group, pos, done_ids):
-    """Nearest neighbour from `pos`; an object waits for the objects it depends on if they are in the same group."""
+    """Nearest neighbour from `pos`. An object waits for the objects it depends on if they are in the same group, and an
+    object marked late (o['late']) waits while anything that is not late can still be sewn.
+    The run line to the tip of a satin (o['tip']) is sewn with its satin: it waits until the satin waits for nothing else,
+    and once it is sewn the satin (and the run line to its other tip) comes next - so it costs no trim of its own."""
     if not group: return [], pos
     ids = {id(o) for o in group}; starts = np.cumsum([0] + [len(o['bpts']) for o in group])[:-1]; allp = np.vstack([o['bpts'] for o in group])
-    done = np.zeros(len(group), bool); out = []; cur = None
+    owner = {id(x): o for o in group for x in o.get('dep_objs', ()) if x.get('tip') and id(x) in ids}; at = {id(o): i for i, o in enumerate(group)}
+    done = np.zeros(len(group), bool); out = []; cur = None; want = set()
+    late = np.array([bool(o.get('late') or (id(o) in owner and owner[id(o)].get('late'))) for o in group])
+    def waits(o, tips=True): return any(id(x) in ids and id(x) not in done_ids and (tips or not x.get('tip')) for x in o.get('dep_objs', ()))
     while not done.all():
         d = cur['tree'].query(allp)[0] if cur is not None else np.hypot(*(allp - pos).T)
         dm = np.minimum.reduceat(d, starts); dm[done] = np.inf
-        for i, o in enumerate(group):
-            if not done[i] and any(id(x) in ids and id(x) not in done_ids for x in o.get('dep_objs', ())): dm[i] += 1e6
+        held = np.array([not done[i] and (waits(o) or (id(o) in owner and waits(owner[id(o)], False))) for i, o in enumerate(group)])
+        dm[held] += 1e6
+        if (~done & ~held & ~late).any(): dm[late & ~done] += 1e5
+        for k in want:
+            if not done[k] and not held[k]: dm[k] -= 1e4
         i = int(np.argmin(dm)); cur = group[i]; done[i] = True; done_ids.add(id(cur)); out.append(cur)
         if 'tree' not in cur: cur['tree'] = cKDTree(cur['bpts'])
+        own = owner.get(id(cur)); want = ({at[id(own)]} | {at[id(x)] for x in own.get('dep_objs', ()) if x.get('tip') and id(x) in ids}) if own is not None else set()
     return out, out[-1]['bpts'].mean(0)
 
 def connect(seq, lastidx, deny=(), tcol=None):
@@ -1507,7 +1514,7 @@ def sew(out_dir, limit=2400):
     err = os.path.join(out_dir, 'ink_err.txt'); src = os.path.join(out_dir, 'design.svg'); dst = os.path.join(out_dir, 'design.dst'); t = time.time()
     with open(dst, 'wb') as fo, open(err, 'wb') as fe:
         r = subprocess.run(['timeout', str(limit), 'xvfb-run', '-a', INK_PY, INK + '/inkstitch.py', '--extension=output', '--format=dst', src], stdout=fo, stderr=fe, cwd=INK)
-    ok = r.returncode == 0 and os.path.getsize(dst) > 600
+    ok = r.returncode == 0 and os.path.getsize(dst) > 600 and open(dst, 'rb').read(3) == b'LA:'      # a Tajima file begins with its label field; anything else on stdout is not a design
     return ok, [dict(step='export dst', rc=r.returncode, seconds=round(time.time() - t), ok=ok)]
 
 # ------------------------------------------------------------------ 8. score and render
@@ -1581,7 +1588,7 @@ def score(out_dir, art, stops_rgb, plan):
                 spill_mm2=round(float(spill.sum()) / PPM ** 2, 1), minutes=round(minutes, 1), thread_m=round(float(lens.sum()) / 1000, 1),
                 connectors=len(conns), connectors_found=sum(1 for f in found if f), connectors_bare=bare_n, connectors_bare_mm=round(bare_mm, 1), bare_ids=bare_ids, flags=flags)
 
-def punch(path, out_dir, size_mm=100, do_sew=True, plan_path=None, engine='classic'):
+def punch(path, out_dir, size_mm=100, do_sew=True, plan_path=None, engine='layers'):
     t0 = time.time(); os.makedirs(out_dir, exist_ok=True); deny = set(); passes = 0; make = build
     if engine == 'layers': import layers; make = layers.build      # things first, one technique per thing, whole silhouettes (see layers.py)
     while True:
@@ -1605,7 +1612,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('image'); ap.add_argument('out_dir'); ap.add_argument('--mm', type=float, default=100); ap.add_argument('--no-sew', action='store_true')
     ap.add_argument('--satin', choices=('own', 'ins'), help="who makes the satin columns of line work: own, or ins = Ink/Stitch's Fill to Satin")
     ap.add_argument('--plan', help='object plan (json) for this picture at this size; without it, object_plan.json in out_dir if there is one, else the defaults')
-    ap.add_argument('--engine', choices=('classic', 'layers'), default='classic', help='layers: the redesigned judgement and layer splitting (layers.py)')
+    ap.add_argument('--engine', choices=('classic', 'layers'), default='layers', help='layers: things first, one technique per thing (layers.py); classic: the earlier engine, kept for comparison')
     a = ap.parse_args()
     if a.satin: SATIN_BY = a.satin; os.environ['SATIN_BY'] = a.satin      # layers.py loads this file again as a module and reads the choice there
     r = punch(a.image, a.out_dir, a.mm, not a.no_sew, a.plan, a.engine)

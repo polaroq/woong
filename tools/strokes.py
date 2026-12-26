@@ -1,0 +1,1093 @@
+"""Strokes: a shape of one colour read as strokes, and the strokes cut into satin columns the way a digitizer cuts them.
+
+    decompose(mask, near=None, ground=None, all_run=False) -> (objects, rest, covered, info, as_run)
+
+The shape is not cut by distance or by width. It is read as what drew it: strokes, each a centre line with a width, that
+meet in hubs.
+  1. graph      the skeleton of the shape, the spurs into corners pruned (prune_spur_ratio), as branches between junctions
+                and tips.
+  2. clean      a branch is a clean ribbon where the chord across it, at right angles to its path, is as long as the circle
+                that fits there is wide (zone_chord_tol). Near a junction it is not: the chord runs out into whatever joins
+                there, and neither the middle nor the width of the skeleton is the stroke's own. That stretch is the zone of
+                the branch. A taper is clean: a wedge is measured up to its mouth.
+  3. hubs       junctions joined by a branch that is nowhere clean and shorter than their two circles (hub_merge_factor) are
+                one hub: the skeleton splits one meeting place into several.
+  4. pairing    at a hub the two branches that continue each other best (turn, width, and - if `near` says what lies on
+                either side - an outline with an outline, a mark with a mark) are one stroke running through, if they turn
+                less than junction_turn_max_deg. Two branches joined by an edge of the shape that runs on smoothly from
+                the one into the other (edge_real_tol) turn by their directions alone: strokes that merge side by side into
+                a wider one continue each other although their middles are offset.
+                One stroke runs through a hub; every other branch stops there.
+                With no such pair the widest branch runs out across the hub and the others stop at it.
+                A hub far wider than every stroke that meets in it (blob_hub_ratio) is a thing of its own, a dot: every
+                branch stops at it.
+  5. strokes    a through stroke is carried across the hub by its own model: each of its two rails a smooth curve from
+                where it was last clean to where it is clean again, its middle between them. A stopping stroke goes on
+                straight from where it was last clean, with its own taper.
+                Rails are the real edge of the shape wherever the edge lies where the model expects it (rail_open_factor);
+                where it does not - the mouth of a branch - the rail is the model's: opposite an edge that is there, exactly
+                one stroke width from it. So an outline keeps its width past a fold that hangs on it.
+  6. ends       a stopping stroke goes under the one it stops at by the rulebook overlap, never past half its width, each
+                rail ending where it is deep enough and the last rungs turning into that mitre; it is sewn before the stroke
+                it stops at. A tip runs out to the end of the shape. A ring laps its own start.
+  7. corners    a stroke that turns more than junction_turn_max_deg within about its own width is cut there: the wider leg
+                runs out to the outer edge, the other stops under it.
+Every hub is crossed by a stroke or is a dot, so nothing is left to patch: what no column covers is reported (rest), not
+filled in. Strokes under run_max_width_mm and small thin lettering are run drawings.
+Raster is 10 px/mm; a half width h is the distance from the middle to the edge of the shape (distance transform - 0.5)."""
+import json, math, os
+import numpy as np, cv2
+from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
+from skimage.morphology import skeletonize
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RULES = json.load(open(os.path.join(HERE, 'rules.json')))
+def R(k): return RULES[k]['value']
+PPM = 10.0
+STEP = 2.0                                                          # px between samples along a stroke
+REL, ZONE, BRIDGE, TIP = 0, 1, 2, 3                                 # measured | run on straight towards a hub | carried across a hub | run out beyond a tip
+
+def arc(p): return float(np.hypot(*np.diff(np.asarray(p, float), axis=0).T).sum()) if len(p) > 1 else 0.0
+def unit(v):
+    n = float(np.hypot(*v)); return (np.asarray(v, float) / n) if n > 1e-9 else np.array([1.0, 0.0])
+def angle(a, b): return math.degrees(math.acos(float(np.clip(unit(a) @ unit(b), -1, 1))))
+def resample(pts, step, *vals):
+    """Polyline -> points every `step` px along it; vals: per-point arrays carried along (floats interpolated, others nearest)."""
+    pts = np.asarray(pts, float); seg = np.hypot(*np.diff(pts, axis=0).T) if len(pts) > 1 else np.zeros(0); s = np.concatenate([[0], np.cumsum(seg)])
+    if len(pts) < 2 or s[-1] < 1e-6: return (pts[:1],) + tuple(np.asarray(v)[:1] for v in vals)
+    n = max(1, int(round(s[-1] / step))); t = np.linspace(0, s[-1], n + 1)
+    out = [np.stack([np.interp(t, s, pts[:, 0]), np.interp(t, s, pts[:, 1])], 1)]
+    for v in vals:
+        v = np.asarray(v)
+        out.append(np.interp(t, s, v) if v.dtype.kind == 'f' else v[np.clip(np.searchsorted(s, t), 0, len(v) - 1)])
+    return tuple(out)
+def resample_n(p, k):
+    """Polyline -> k points evenly along it, its two ends included."""
+    p = np.asarray(p, float).reshape(-1, 2)
+    if len(p) < 2 or arc(p) < 1e-6: return np.repeat(p[:1], k, 0)
+    s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))]); t = np.linspace(0, s[-1], k)
+    return np.stack([np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])], 1)
+
+# ------------------------------------------------------------------ 1. graph
+D8 = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
+def trace(sk):
+    """A skeleton as a graph. Two pixels are joined if they are 4-neighbours, or diagonal neighbours that no 4-neighbour
+    links (so a staircase is a path, not a row of junctions).
+    -> xy (n,2 int), nodes [dict(kind 'end'|'junc', pix [pixel index])], branches [dict(pix [pixel index], a, b node ids; -1, -1 for a ring)]"""
+    H, W = sk.shape; ys, xs = np.nonzero(sk); n = len(ys)
+    if n == 0: return np.zeros((0, 2), int), [], []
+    idx = -np.ones((H + 2, W + 2), np.int32); idx[ys + 1, xs + 1] = np.arange(n); nb = np.full((n, 8), -1, np.int32)
+    for k, (dy, dx) in enumerate(D8):
+        v = idx[ys + 1 + dy, xs + 1 + dx]
+        if k >= 4: v = np.where((idx[ys + 1 + dy, xs + 1] >= 0) | (idx[ys + 1, xs + 1 + dx] >= 0), -1, v)
+        nb[:, k] = v
+    deg = (nb >= 0).sum(1); nbl = [[int(v) for v in row if v >= 0] for row in nb]
+    node_of = -np.ones(n, np.int32); nodes = []
+    for i in np.nonzero(deg >= 3)[0]:                               # junction pixels that touch are one node
+        if node_of[i] >= 0: continue
+        st = [int(i)]; node_of[i] = len(nodes); pix = []
+        while st:
+            u = st.pop(); pix.append(u)
+            for v in nbl[u]:
+                if deg[v] >= 3 and node_of[v] < 0: node_of[v] = len(nodes); st.append(v)
+        nodes.append(dict(kind='junc', pix=pix))
+    for i in np.nonzero(deg <= 1)[0]: node_of[i] = len(nodes); nodes.append(dict(kind='end', pix=[int(i)]))
+    branches = []; seen = set()
+    for i in np.nonzero(node_of >= 0)[0]:
+        for v in nbl[i]:
+            if node_of[v] == node_of[i] or (int(i), v) in seen: continue
+            path = [int(i), v]; prev, cur = int(i), v
+            while node_of[cur] < 0:
+                nx = [q for q in nbl[cur] if q != prev]
+                if not nx: break
+                prev, cur = cur, nx[0]; path.append(cur)
+            seen.add((path[0], path[1])); seen.add((path[-1], path[-2]))
+            branches.append(dict(pix=path, a=int(node_of[path[0]]), b=int(node_of[path[-1]])))
+    used = np.zeros(n, bool)
+    for b in branches: used[b['pix']] = True
+    for i in np.nonzero((node_of < 0) & ~used)[0]:                  # rings without a node
+        if used[i]: continue
+        path = [int(i)]; used[i] = True; prev, cur = -1, int(i)
+        while True:
+            nx = [q for q in nbl[cur] if q != prev and not used[q]]
+            if not nx: break
+            prev, cur = cur, nx[0]; used[cur] = True; path.append(cur)
+        if len(path) >= 4: branches.append(dict(pix=path + [path[0]], a=-1, b=-1))
+    return np.stack([xs, ys], 1), nodes, branches
+
+def path_tangents(xy, h, ring=False):
+    """Unit tangents of a pixel path, each taken over a stretch that grows with the half width there."""
+    n = len(xy); k = np.clip(np.round(0.5 * h).astype(int), 2, 12); i = np.arange(n)
+    if ring and n > 8: a, b = (i - k) % (n - 1), (i + k) % (n - 1)
+    else: a, b = np.clip(i - k, 0, n - 1), np.clip(i + k, 0, n - 1)
+    t = xy[b] - xy[a]; return t / np.maximum(np.hypot(t[:, 0], t[:, 1]), 1e-6)[:, None]
+
+def clean_flags(mask, raw):
+    """b['clean']: where the chord across the branch is as long as the circle that fits there is wide; b['runs']: the
+    stretches of it that are long enough to be measured, [(first, last)]."""
+    if not raw: return
+    H, W = mask.shape; tol = R('zone_chord_tol')
+    P_ = np.vstack([b['xy'] for b in raw]); h_ = np.concatenate([b['h'] for b in raw]); T_ = np.vstack([path_tangents(b['xy'], b['h'], b['a'] < 0) for b in raw])
+    N_ = np.stack([-T_[:, 1], T_[:, 0]], 1); lim = (1 + tol) * 2 * h_ + 1.5; chord = np.ones(len(P_))
+    for sign in (1, -1):
+        d = np.zeros(len(P_)); alive = np.ones(len(P_), bool)
+        for j in range(1, int(lim.max()) + 2):
+            q = (P_ + sign * N_ * j).round().astype(int); g = alive & (j <= lim) & (q[:, 0] >= 0) & (q[:, 0] < W) & (q[:, 1] >= 0) & (q[:, 1] < H)
+            g[g] = mask[q[g, 1], q[g, 0]]; alive = g; d[alive] = j
+            if not alive.any(): break
+        chord += d
+    clean = chord <= lim; at = 0
+    for b in raw: n = len(b['xy']); b['clean'] = clean[at:at + n]; at += n; b['runs'] = runs_of(b['clean'], b['s'], b['h'])
+
+def runs_of(clean, s, h):
+    """The stretches of a branch that are clean and long enough to be measured (at least three quarters of their own width)."""
+    e = np.flatnonzero(np.diff(np.concatenate([[0], np.asarray(clean).astype(int), [0]])))
+    return [(int(a_), int(z_ - 1)) for a_, z_ in zip(e[::2], e[1::2]) if s[z_ - 1] - s[a_] >= max(4.0, 1.5 * float(h[a_:z_].mean()))]
+
+def build_graph(mask, dt):
+    """-> branches [dict(xy (n,2), h (n,) half width, s (n,) arc, ends [(kind, id), (kind, id)], clean, runs)], hubs [dict(c, r, pix)], tips [xy]
+       kind: 'hub' | 'tip' | 'ring' (and 'gnd' after cut_rims: it ends where the rim of the ground begins)"""
+    sk = skeletonize(mask); ratio = R('prune_spur_ratio'); lo = R('min_stroke_len_mm') * PPM * 0.3
+    for _ in range(4):
+        xy, nodes, br = trace(sk); kill = False
+        for b in br:
+            if b['a'] < 0: continue
+            ka, kb = nodes[b['a']]['kind'], nodes[b['b']]['kind']
+            if (ka == 'end') == (kb == 'end'): continue
+            p = xy[b['pix']]; ln = arc(p); tip, j = (p[0], b['b']) if ka == 'end' else (p[-1], b['a'])
+            rj = float(dt[xy[nodes[j]['pix'], 1], xy[nodes[j]['pix'], 0]].max())
+            if ln + float(dt[tip[1], tip[0]]) < max(lo, ratio * rj):      # a real arm reaches well past the circle that fits in the junction; the spur into a corner does not
+                body = p[:-1] if ka == 'end' else p[1:]; sk[body[:, 1], body[:, 0]] = False; kill = True
+        if not kill: break
+        sk = skeletonize(sk)
+    xy, nodes, br = trace(sk)
+    for nd in nodes: q = xy[nd['pix']]; d = dt[q[:, 1], q[:, 0]]; nd['c'] = q[int(np.argmax(d))].astype(float); nd['r'] = float(d.max()) - 0.5
+    raw = []
+    for b in br:
+        p = xy[b['pix']].astype(float); raw.append(dict(xy=p, h=dt[xy[b['pix'], 1], xy[b['pix'], 0]].astype(float) - 0.5, a=b['a'], b=b['b'],
+                                                        s=np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])))
+    clean_flags(mask, raw); par = list(range(len(nodes))); merge = R('hub_merge_factor')
+    def find(a):
+        while par[a] != a: par[a] = par[par[a]]; a = par[a]
+        return a
+    for b in raw:                                                    # a branch between two junctions that is nowhere a clean ribbon and no longer than their circles: one meeting place
+        b['art'] = False
+        if b['a'] < 0 or b['runs']: continue
+        na, nb_ = nodes[b['a']], nodes[b['b']]
+        if na['kind'] != 'junc' or nb_['kind'] != 'junc': continue
+        if b['a'] == b['b']: b['art'] = b['s'][-1] < 2.5 * (na['r'] + 0.5)
+        elif b['s'][-1] < merge * (na['r'] + nb_['r'] + 1): b['art'] = True; par[find(b['a'])] = find(b['b'])
+    hubs, hub_of, tips, tip_of = [], {}, [], {}
+    for i, nd in enumerate(nodes):
+        if nd['kind'] == 'end': tip_of[i] = len(tips); tips.append(nd['c']); continue
+        r = find(i)
+        if r not in hub_of: hub_of[r] = len(hubs); hubs.append(dict(pix=[], r=-1.0, c=None))
+        h = hubs[hub_of[r]]; h['pix'].append(xy[nd['pix']])
+        if nd['r'] > h['r']: h['r'] = nd['r']; h['c'] = nd['c']
+    out = []
+    for b in raw:
+        if b['a'] < 0: ends = [('ring', -1), ('ring', -1)]
+        else: ends = [('tip', tip_of[e]) if nodes[e]['kind'] == 'end' else ('hub', hub_of[find(e)]) for e in (b['a'], b['b'])]
+        if b['art']: hubs[ends[0][1]]['pix'].append(b['xy'].astype(int)); continue
+        out.append(dict(xy=b['xy'], h=b['h'], s=b['s'], ends=ends, clean=b['clean'], runs=b['runs']))
+    for h in hubs: h['pix'] = np.vstack(h['pix'])
+    return out, hubs, tips
+
+def cut_rims(B, tips, mask, ground):
+    """Ink with no edge of its own on one side is no stroke. `ground` is a solid area of the same ink that is sewn before
+    the strokes: the line between it and the line work is drawn nowhere, it is only where the area stops being wide.
+    The circle that fits at a place of a branch touches what the ink lies between there. A stroke lies between two edges
+    of the shape - also where it ends at the ground: its two edges, and the ground ahead. Where the circle touches the
+    ground and no more than one edge, the ink lies between that area and one real edge, or inside the area. It is the rim
+    of the area: a corner the wide part does not reach into, the horn where an outline leaves it.
+    A branch is cut where that begins or ends; what is left of it ends there on the ground (end kind 'gnd').
+    -> branches, rim (the ink of those places: in their circles and in no circle of a place that stays)"""
+    H, W = mask.shape; out = []; Dr = np.zeros((H, W), np.uint8); Dk = np.zeros((H, W), np.uint8); K = 48; a_ = np.arange(K) * (2 * math.pi / K); dirs = np.stack([np.cos(a_), np.sin(a_)], 1)
+    def discs(D, xy, hd, add):
+        for (x, y), r in zip(xy.astype(int), hd): cv2.circle(D, (int(x), int(y)), max(int(r + add), 1), 1, -1)
+    for b in B:
+        xy, h, s = b['xy'], b['h'], b['s']; n = len(xy); hd = h + 0.5; ring = b['ends'][0][0] == 'ring'
+        q = (xy[:, None, :] + (hd + 1.5)[:, None, None] * dirs[None]).round().astype(int); inb = (q[..., 0] >= 0) & (q[..., 0] < W) & (q[..., 1] >= 0) & (q[..., 1] < H); x, y = q[..., 0].clip(0, W - 1), q[..., 1].clip(0, H - 1)
+        ink = inb & mask[y, x]; gr = inb & ~ink & ground[y, x]; real = ~ink & ~gr; real |= np.roll(real, 1, 1) & np.roll(real, -1, 1)      # around the circle: ink, ground, or an edge of the shape
+        rim = (gr.sum(1) >= 2) & ((real & ~np.roll(real, 1, 1)).sum(1) <= 1)
+        def stretches(v):
+            e = np.flatnonzero(np.diff(np.concatenate([[0], v.astype(int), [0]]))); return [(int(a_), int(z_ - 1)) for a_, z_ in zip(e[::2], e[1::2])]
+        short = lambda a_, z_: s[z_] - s[a_] < max(4.0, 2 * float(h[a_:z_ + 1].mean()))
+        for a_, z_ in stretches(rim):                               # a place or two by chance is nothing: a rim is at least as long as it is wide
+            if short(a_, z_) and not (a_ == 0 and z_ == n - 1): rim[a_:z_ + 1] = False
+        if rim.any():
+            for a_, z_ in stretches(~rim):                          # and what is left between rims, or between a rim and the end, is a stroke only if it is as long as it is wide
+                if short(a_, z_): rim[a_:z_ + 1] = True
+        if not rim.any(): out.append(b); discs(Dk, xy, hd, 0); continue
+        discs(Dr, xy[rim], hd[rim], 1.5)
+        if rim.all(): continue
+        discs(Dk, xy[~rim], hd[~rim], 0); clean = np.asarray(b['clean'])
+        if ring:                                                     # a ring is opened where a rim begins
+            k0 = int(np.flatnonzero(rim)[0]); xy, h, clean, rim = (np.roll(v[:-1], -k0, 0) for v in (xy, h, clean, rim)); n = len(xy); s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
+        for a_, z_ in stretches(~rim):
+            if z_ - a_ < 2: continue
+            ends = []
+            for at_, e in ((a_, 0), (z_, 1)):
+                if not ring and at_ == (0 if e == 0 else n - 1): ends.append(b['ends'][e])
+                else: ends.append(('gnd', len(tips))); tips.append(xy[at_].copy())
+            nb = dict(xy=xy[a_:z_ + 1].copy(), h=h[a_:z_ + 1].copy(), s=s[a_:z_ + 1] - s[a_], ends=ends, clean=clean[a_:z_ + 1].copy()); nb['runs'] = runs_of(nb['clean'], nb['s'], nb['h']); out.append(nb)
+    rim = (Dr > 0) & (Dk == 0) & mask                                # what the fitting circles of the rim cover and those of the strokes do not
+    if rim.any():                                                    # ... and hangs on the ground: a crumb between the circles that does not stays with the strokes
+        lab, k = ndi.label(rim, np.ones((3, 3))); on = np.zeros(k + 1, bool); on[np.unique(lab[rim & (cv2.dilate(ground.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)])] = True; on[0] = False; rim = on[lab]
+    return out, rim
+
+# ------------------------------------------------------------------ 2. where a branch is measured, and its state where that begins
+def measure(b):
+    rel = b['rel']; b['w'] = 2 * float(np.median(b['h'][rel[0]:rel[1] + 1])); b['zone'] = [float(b['s'][rel[0]]), float(b['s'][-1] - b['s'][rel[1]])]
+
+def state(b, e, hubs, mask):
+    """Branch b where its measured stretch begins at its end e (at a hub): p (the place), t (unit vector into the branch,
+    away from the hub), w (width there), k (how the width grows towards the hub, px per px), wh (the width its own taper
+    gives it at the hub), a and b (the two ends of its rung there, on the edge of the shape: a to the left of t)."""
+    s = b['s']; rel = b['rel']; hub = hubs[b['ends'][e][1]]; i = rel[e]; sgn = 1 if e == 0 else -1; p = b['xy'][i]
+    def reach(span):
+        j = i
+        while rel[0] <= j + sgn <= rel[1] and abs(s[j + sgn] - s[i]) <= span: j += sgn
+        return j
+    j = reach(3.0); w = 2 * float(np.median(b['h'][min(i, j):max(i, j) + 1])); j = reach(max(1.2 * w, 12.0)); t = None
+    if abs(s[j] - s[i]) >= 4:
+        seg = b['xy'][min(i, j):max(i, j) + 1]; t = np.linalg.svd(seg - seg.mean(0))[2][0]
+        if t @ (b['xy'][j] - p) < 0: t = -t
+    if t is None:
+        o = b['ends'][1 - e]; q = hubs[o[1]]['c'] if o[0] == 'hub' and o[1] != b['ends'][e][1] else b['xy'][-1 if e == 0 else 0]
+        t = unit(q - hub['c']) if np.hypot(*(q - hub['c'])) > 2 else unit(p - hub['c'])
+    j = reach(max(2.0 * w, 20.0)); k = 0.0
+    if abs(s[j] - s[i]) >= 6:
+        ii = np.arange(min(i, j), max(i, j) + 1); k = -float(np.polyfit(np.abs(s[ii] - s[i]), 2 * b['h'][ii], 1)[0])
+    k = float(np.clip(k, -0.7, 0.7)); n = np.array([-t[1], t[0]]); H, W = mask.shape; far = int(0.75 * w) + 3
+    def edge(sgn):                                                   # along the rung to the edge of the shape; an open side keeps the half width
+        for j in range(1, far + 1):
+            q = p + sgn * n * j; x, y = int(round(q[0])), int(round(q[1]))
+            if not (0 <= x < W and 0 <= y < H and mask[y, x]): return p + sgn * n * (j - 0.5)
+        return p + sgn * n * w / 2
+    return dict(p=p, t=t, w=w, k=k, wh=float(np.clip(w + k * b['zone'][e], 0.5 * w, 2.5 * w)), i=i, a=edge(1), b=edge(-1))
+
+def zones(B, hubs, mask):
+    """b['rel'] = [first, last] index of the measured stretch; b['zone'] = how far from each end it begins; b['w'] its width;
+    b['st'][e] its state where the measured stretch begins, for an end at a hub."""
+    for b in B:
+        n = len(b['xy']); k0, k1 = b['ends'][0][0], b['ends'][1][0]; runs = b['runs']
+        if k0 != 'hub' and k1 != 'hub': rel = [0, n - 1]
+        elif runs: rel = [runs[0][0] if k0 == 'hub' else 0, runs[-1][1] if k1 == 'hub' else n - 1]
+        elif k0 == 'hub' and k1 == 'hub': k = int(np.argmin(b['h'])); rel = [k, k]       # between two hubs and nowhere clean: its narrowest place stands for it
+        else:                                                        # a stub from a hub to a tip that is nowhere clean (a blunt spike): measured as it is, from where it leaves the hub's circle
+            e = 0 if k0 == 'hub' else 1; hub = hubs[b['ends'][e][1]]; far = np.flatnonzero(np.hypot(*(b['xy'] - hub['c']).T) >= 0.9 * hub['r'])
+            i = int(far[0] if e == 0 else far[-1]) if len(far) else n // 2; rel = [i, n - 1] if e == 0 else [0, i]
+        b['rel'] = rel; measure(b); b['st'] = [None, None]; b['bent'] = [False, False]
+        for e in (0, 1):
+            if b['ends'][e][0] != 'hub': continue
+            st = b['st'][e] = state(b, e, hubs, mask); hub = hubs[b['ends'][e][1]]; v = hub['c'] - st['p']; d = -st['t']
+            if b['zone'][e] > hub['r'] + 2 and (float(v @ d) <= 0 or abs(float(v[0] * d[1] - v[1] * d[0])) > max(hub['r'], st['w'] / 2) + 2):
+                far = np.flatnonzero(np.hypot(*(b['xy'] - hub['c']).T) >= hub['r'] + 1)      # run on straight it would never come to the hub: the stroke bends before it, and up to the hub's circle its skeleton is its middle
+                if len(far):
+                    i = int(far[0] if e == 0 else far[-1])
+                    if (i < rel[0]) if e == 0 else (i > rel[1]): rel[e] = i; b['bent'][e] = True
+        if any(b['bent']):
+            measure(b)
+            for e in (0, 1):
+                if b['ends'][e][0] == 'hub': b['st'][e] = state(b, e, hubs, mask)
+    return B
+
+def side_labels(B, near, H, W):
+    """What lies on either side of every branch (near: for every pixel the label of the nearest pixel outside the shape).
+    b['sides'] = (left, right); b['outline'] = they differ."""
+    for b in B:
+        i0, i1 = b['rel']; ii = np.unique(np.linspace(i0, i1, max(1, min(40, (i1 - i0) // 4 + 1))).astype(int)); xy = b['xy']
+        t = np.array([unit(xy[min(i + 3, len(xy) - 1)] - xy[max(i - 3, 0)]) for i in ii]); nrm = np.stack([-t[:, 1], t[:, 0]], 1)
+        off = np.maximum(0.6 * b['h'][ii], 1.5)[:, None]; lab = []
+        for sgn in (1, -1):
+            q = (xy[ii] + sgn * nrm * off).round().astype(int); v = near[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)]; v = v[v > 0]
+            lab.append(int(np.bincount(v).argmax()) if len(v) else 0)
+        b['sides'] = tuple(lab); b['outline'] = lab[0] != lab[1]
+    return B
+
+# ------------------------------------------------------------------ 3. pairing at the hubs
+def hermite(p0, t0, p1, t1, n):
+    L = float(np.hypot(*(p1 - p0))); u = np.linspace(0, 1, n + 2)[1:-1, None]
+    return (2 * u ** 3 - 3 * u ** 2 + 1) * p0 + (u ** 3 - 2 * u ** 2 + u) * t0 * L + (-2 * u ** 3 + 3 * u ** 2) * p1 + (u ** 3 - u ** 2) * t1 * L
+
+def rung_of(st, into_hub):
+    """The rung of a branch where its measured stretch begins: (left end, right end, direction), seen the way a stroke runs
+    that comes through this branch into the hub, or leaves the hub through it."""
+    return (st['b'], st['a'], -st['t']) if into_hub else (st['a'], st['b'], st['t'])
+
+def pair(B, hubs, labelled, off_edge, keep=(), inside=None):
+    """-> link {(b, e): (b, e)} through partners; stop {(b, e): dict(hub, onto=(b, e) | 'blob' | None, main=bool)}
+    off_edge(pts): how far the points are from the edge of the shape at most.  keep: branches that are strokes whatever
+    their length (what the strokes around them left uncovered showed that they are no spurs)."""
+    tmax = R('junction_turn_max_deg'); run = R('run_max_width_mm') * PPM; at = {}
+    for i, b in enumerate(B):
+        b['spur'] = False
+        for e in (0, 1):
+            if b['ends'][e][0] == 'hub': at.setdefault(b['ends'][e][1], []).append((i, e))
+    link, stop = {}, {}
+    def enter(p0, t, q0, q1, half, far):
+        """How far along the ray p0 + k t it comes within `half` of the stretch q0-q1 (inf: not within `far`, or not without leaving the shape)"""
+        v = q1 - q0; L2 = max(float(v @ v), 1e-9)
+        for k in range(int(far)):
+            q = p0 + t * k
+            if inside is not None and k > 2 and not inside(q): break
+            if np.hypot(*(q - q0 - min(max(float((q - q0) @ v) / L2, 0.0), 1.0) * v)) <= half: return k
+        return math.inf
+    def spur_like(i, e):
+        """A branch that ends in a tip and is nowhere measured over the length of a stroke: the skeleton's way into a corner"""
+        b = B[i]; return i not in keep and b['ends'][1 - e][0] in ('tip', 'gnd') and (not b['runs'] or b['s'][b['rel'][1]] - b['s'][b['rel'][0]] < R('min_stroke_len_mm') * PPM)
+    for h, ends in at.items():
+        hub = hubs[h]; S = [B[i]['st'][e] for i, e in ends]; hub['ends'] = ends; hub['blob'] = False
+        if len(ends) == 1: stop[ends[0]] = dict(hub=h, onto=None, main=True); hub['through'] = (ends[0],); continue
+        live = [x for x in range(len(ends)) if not spur_like(*ends[x])]      # what meets here is counted without those: a line that turns back on itself in a cusp is a corner, not a meeting of three
+        if len(live) < 2: live = list(range(len(ends)))
+        if len(live) >= 3 and hub['r'] > R('blob_hub_ratio') * max(S[x]['wh'] for x in live) / 2 and 2 * hub['r'] >= run:      # far wider than what meets in it: a thing of its own
+            hub['blob'] = True
+            for x in ends: stop[x] = dict(hub=h, onto='blob', main=False)
+            continue
+        cand = []
+        for x in live:
+            for y in live:
+                if y <= x: continue
+                (i, e), (j, f) = ends[x], ends[y]
+                if i == j and B[i]['s'][-1] < 6 * hub['r']: continue
+                if (S[x]['w'] < run) != (S[y]['w'] < run): continue                 # a run line does not carry on as a satin
+                if max(S[x]['w'], S[y]['w']) >= R('pair_width_max_ratio') * max(min(S[x]['w'], S[y]['w']), 1.0): continue      # nor a thin stroke as one several times as wide
+                ch = S[y]['p'] - S[x]['p']; (la, ra, da), (lz, rz, dz) = rung_of(S[x], True), rung_of(S[y], False); m_ = max(2, int(max(np.hypot(*(lz - la)), np.hypot(*(rz - ra))) / 2))
+                real = min(off_edge(hermite(la, da, lz, dz, m_)), off_edge(hermite(ra, da, rz, dz, m_))) <= max(2.5, R('edge_real_tol') * min(S[x]['w'], S[y]['w']))
+                # an edge of the shape that runs on from the one into the other: they continue each other by their directions,
+                # however their middles are offset (two strokes that merge side by side into a wider one). With no such edge
+                # the way from middle to middle counts.
+                turn = angle(-S[x]['t'], S[y]['t']) if (real or np.hypot(*ch) < 3) else angle(-S[x]['t'], ch) + angle(ch, S[y]['t'])
+                if turn >= tmax: continue
+                cost = turn / tmax + R('pair_width_weight') * abs(math.log(max(S[x]['w'], 1.0) / max(S[y]['w'], 1.0)))
+                if labelled and B[i]['outline'] != B[j]['outline']: cost += R('pair_label_penalty')
+                cand.append((cost, turn, x, y, real, (S[x]['w'] + S[y]['w']) / 2))
+        cand.sort()
+        if cand and not cand[0][4]:                                  # two strokes that cross: the one several times as wide is kept whole and the thin one stops at it from either side - unless the thin one runs along an edge of the shape
+            for c in cand[1:]:
+                if not ({c[2], c[3]} & {cand[0][2], cand[0][3]}) and c[5] >= R('pair_width_max_ratio') * cand[0][5]: cand.remove(c); cand.insert(0, c); break
+        taken = set(); first = True
+        for cost, turn, x, y, _, _ in cand:
+            if x in taken or y in taken: continue
+            if not first and not (S[x]['w'] < run and S[y]['w'] < run): continue      # one stroke runs through a hub; only run lines may cross
+            link[ends[x]] = ends[y]; link[ends[y]] = ends[x]; taken |= {x, y}
+            if first: hub['through'] = (ends[x], ends[y])
+            first = False
+        rest = [x for x in range(len(ends)) if x not in taken]
+        if not taken:                                                # nothing runs through: the widest runs out across the hub, the others stop at it
+            m = max([x for x in rest if x in live], key=lambda x: (S[x]['w'], B[ends[x][0]]['s'][-1])); stop[ends[m]] = dict(hub=h, onto=None, main=True); hub['through'] = (ends[m],)
+            for x in rest:
+                if x == m: continue
+                stop[ends[x]] = dict(hub=h, onto=ends[m], main=False)
+                if spur_like(*ends[x]): B[ends[x][0]]['spur'] = True        # the skeleton's way into a corner of the end of that stroke (an end cut off at a slant has two): no stroke
+        else:
+            for x in rest:
+                stop[ends[x]] = dict(hub=h, onto=hub['through'][0], main=False)
+                if x not in live: B[ends[x][0]]['spur'] = True
+            rest = [x for x in rest if x in live]
+            if len(rest) > 1:                                        # several stop here: one that runs into a clearly wider one of them before it reaches the stroke that runs through, stops under that one
+                ta, tz = (S[ends.index(v)] for v in hub['through']) if len(hub['through']) == 2 else (S[ends.index(hub['through'][0])],) * 2; far = 3 * hub['r'] + 30
+                order = sorted(rest, key=lambda x: -S[x]['w']); thr = lambda p0, t: enter(p0, t, ta['p'], tz['p'], (ta['w'] + tz['w']) / 4, far)
+                for n, x in enumerate(order[1:], 1):
+                    p0, t = S[x]['p'], -S[x]['t']; best = (thr(p0, t), None)
+                    for y in order[:n]:
+                        if S[y]['w'] < R('stop_under_wider_ratio') * S[x]['w']: continue
+                        ky = thr(S[y]['p'], -S[y]['t'])               # the wider one lies only as far as it goes itself: up to the stroke that runs through
+                        k = enter(p0, t, S[y]['p'], S[y]['p'] - S[y]['t'] * min(2 * hub['r'] + S[y]['w'], ky + 6), S[y]['w'] / 2, far)
+                        if k < best[0]: best = (k, y)
+                    if best[1] is not None: stop[ends[x]]['onto'] = ends[best[1]]
+    return link, stop
+
+def chain_up(B, link):
+    """Branches joined through their links -> chains [[(branch, e_in)]] (e_in: the end it is entered by), closed flags"""
+    used, chains, closed = set(), [], []
+    for s in range(len(B)):
+        if s in used: continue
+        cur, port, seen, ring = s, 0, {s}, False                    # walk back from end 0 to the start of the chain
+        while (cur, port) in link:
+            j, f = link[(cur, port)]
+            if j == s and (j, f) == (s, 1): ring = True; break
+            if j in seen: break
+            seen.add(j); cur, port = j, 1 - f
+        if ring: cur, port = s, 0
+        seq, c, p = [], cur, port
+        while True:
+            used.add(c); seq.append((c, p)); out = (c, 1 - p)
+            if out not in link: break
+            j, f = link[out]
+            if j in used: break
+            c, p = j, f
+        chains.append(seq); closed.append(ring or B[s]['ends'][0][0] == 'ring')
+    return chains, closed
+
+# ------------------------------------------------------------------ 4. the middle and the model width of a whole stroke
+def run_out(p, t, inside, far):
+    """Points from p along t, one px apart, while the shape lasts (at most `far` px)."""
+    out = []
+    for k in range(1, int(far) + 1):
+        q = p + t * k
+        if not inside(q): break
+        out.append(q)
+    return np.array(out).reshape(-1, 2)
+
+def middle(seq, B, hubs, stop, inside, closed, ov, off_edge):
+    """The centre line of a chain with its model width and what each point is (REL measured, ZONE run on straight towards a
+    hub, BRIDGE carried across a hub, TIP run out beyond the skeleton).
+    An end on the ground (the rim of a solid area begins there) runs on by the overlap and is cut off square.
+    -> pts, w, flag, [kind of start, kind of end], rung (the direction of the rung from right to left where the model
+       gives it - across a hub - and nan elsewhere)"""
+    P, Wm, F, N = [], [], [], []
+    def add(p, w, f, n=None):
+        p = np.asarray(p, float).reshape(-1, 2)
+        if len(p): P.append(p); Wm.append(np.broadcast_to(np.asarray(w, float), (len(p),)).copy()); F.append(np.full(len(p), f, np.int8)); N.append(np.full((len(p), 2), np.nan) if n is None else n)
+    def across(a, da, z, dz, m):
+        """A rail across a hub, from where it was last measured to where it is measured again: the smooth curve tangent to
+        the stroke at both ends if the edge of the shape runs there or if the two ends lie nearly in line with the stroke;
+        else the straight line (across the mouth of what joins there, the way a digitizer draws it)."""
+        ch = z - a; h_ = hermite(a, da, z, dz, m)
+        if np.hypot(*ch) < 3 or max(angle(ch, da), angle(ch, dz)) <= 30 or off_edge(h_) <= 2.5: return h_
+        return a + np.linspace(0, 1, m + 2)[1:-1, None] * ch
+    def tip_out(i, e):
+        b = B[i]; n = len(b['xy']); a = 0 if e == 0 else n - 1; k = int(min(max(4, round(b['h'][a] + 2)), n - 1)); tip = b['xy'][a]
+        wt = max(2 * float(b['h'][a]), 1.0); return run_out(tip, unit(tip - b['xy'][k if e == 0 else n - 1 - k]), inside, 3 * wt + 20), wt
+    def gnd_out(i, e):                                               # an end on the ground: straight on by the overlap, as wide as it is there
+        b = B[i]; n = len(b['xy']); a = 0 if e == 0 else n - 1; k = int(min(max(4, round(b['h'][a] + 2)), n - 1))
+        return run_out(b['xy'][a], unit(b['xy'][a] - b['xy'][k if e == 0 else n - 1 - k]), lambda q: True, ov), max(2 * float(b['h'][a]), 1.0)
+    def hub_ray(i, e):
+        b = B[i]; st = b['st'][e]; hub = hubs[b['ends'][e][1]]; sp = stop.get((i, e)); main = bool(sp and sp['main'])
+        ext = run_out(st['p'], -st['t'], inside, b['zone'][e] + ((3 * hub['r'] + 30) if main else (hub['r'] + ov + 6)))
+        return ext, np.clip(st['w'] + st['k'] * np.arange(1, len(ext) + 1), 0.5 * st['w'], 2.5 * st['w']), ('main' if main else 'stop')
+    kinds = ['ring', 'ring']
+    for n_, (i, e) in enumerate(seq):
+        b = B[i]; i0, i1 = b['rel']; fwd = e == 0
+        if n_ == 0 and not closed:
+            if b['ends'][e][0] == 'hub': ext, w, kinds[0] = hub_ray(i, e); add(ext[::-1], w[::-1], ZONE)
+            elif b['ends'][e][0] == 'gnd': ext, wt = gnd_out(i, e); add(ext[::-1], wt, TIP); kinds[0] = 'gnd'
+            else: ext, wt = tip_out(i, e); add(ext[::-1], wt, TIP); kinds[0] = 'tip'
+        elif b['ends'][e][0] == 'hub':                               # carried across the hub from the branch before
+            pi, pe = seq[n_ - 1] if n_ > 0 else seq[-1]; A = B[pi]['st'][1 - pe]; Z = b['st'][e]; L = float(np.hypot(*(Z['p'] - A['p'])))
+            if L > 3:                                                # each rail runs from where it was last measured to where it is measured again; the middle lies between the two
+                m = max(1, int(L / STEP)); (la, ra, da), (lz, rz, dz) = rung_of(A, True), rung_of(Z, False); l_, r_ = across(la, da, lz, dz, m), across(ra, da, rz, dz, m)
+                wd = np.hypot(*(l_ - r_).T); add((l_ + r_) / 2, wd, BRIDGE, (l_ - r_) / np.maximum(wd, 1e-6)[:, None])
+        xy, w = b['xy'][i0:i1 + 1], 2 * b['h'][i0:i1 + 1]
+        add(xy if fwd else xy[::-1], w if fwd else w[::-1], REL)
+        if n_ == len(seq) - 1 and not closed:
+            if b['ends'][1 - e][0] == 'hub': ext, w, kinds[1] = hub_ray(i, 1 - e); add(ext, w, ZONE)
+            elif b['ends'][1 - e][0] == 'gnd': ext, wt = gnd_out(i, 1 - e); add(ext, wt, TIP); kinds[1] = 'gnd'
+            else: ext, wt = tip_out(i, 1 - e); add(ext, wt, TIP); kinds[1] = 'tip'
+    pts, w, f, nr = np.vstack(P), np.concatenate(Wm), np.concatenate(F), np.vstack(N)
+    keep = np.concatenate([[True], np.hypot(*np.diff(pts, axis=0).T) > 1e-6])
+    return pts[keep], w[keep], f[keep], kinds, nr[keep]
+
+# ------------------------------------------------------------------ 5. rails
+def rails(c, wm, allowed, flag, fac=None, block=None, me=0, n0=None, gnd=None):
+    """Centre line samples with their model width and what each is (REL measured, or carried on by the model) ->
+    (normals, reach left, reach right).
+    A side is closed if the edge of the shape lies within rail_open_factor model widths of the middle (fac: another factor
+    per sample): the rail is that edge. An open side takes the model's rail: one model width from the closed side, or half
+    of it if both are open. block: a map of which stroke lies where (0 none); a side that runs into another stroke than
+    `me` before it meets an edge is open. gnd: the ground (a solid area of the same ink); a side that ends at it is open
+    too: where the ground begins is no edge of the stroke.
+    Where the stroke is not measured a rail is a continuous curve. Across a hub (a stretch with a measured part on either
+    side) it is the line from the rail before to the rail after, and the edge of the shape only where that edge lies on
+    this line (rail_bridge_tol): the edge of what joins there is not its own. At an end it moves out from the measured part
+    no faster than rail_flare_max per unit of length."""
+    H, W = allowed.shape; n = len(c); k = int(np.clip(round(0.6 * float(np.median(wm)) / STEP), 2, 7)) * 2 + 1
+    use = ((flag == BRIDGE) & np.isfinite(n0).all(1)) if n0 is not None else np.zeros(n, bool); t = np.zeros((n, 2)); cut = [0, *(np.flatnonzero(np.diff(use.astype(int))) + 1), n]
+    for a, b in zip(cut[:-1], cut[1:]):                             # the direction of the stroke, within each stretch of one kind: across a hub the middle moves at a slant to the rungs, which is not the direction of the stroke next to it
+        tt = np.gradient(c[a:b], axis=0) if b - a > 1 else (c[min(a + 1, n - 1)] - c[max(a - 1, 0)])[None].astype(float); tt = tt / np.maximum(np.hypot(tt[:, 0], tt[:, 1]), 1e-6)[:, None]
+        if b - a >= k: tt = np.stack([np.convolve(np.pad(tt[:, i], k // 2, mode='edge'), np.ones(k) / k, 'valid') for i in (0, 1)], 1); tt = tt / np.maximum(np.hypot(tt[:, 0], tt[:, 1]), 1e-6)[:, None]
+        t[a:b] = tt
+    nrm = np.stack([-t[:, 1], t[:, 0]], 1); reach = (R('rail_open_factor') if fac is None else fac) * wm + 1.0
+    if use.any():                                                    # across a hub the rungs run from model rail to model rail; next to it they turn into the stroke's own over a good width
+        nrm[use] = n0[use] / np.maximum(np.hypot(n0[use, 0], n0[use, 1]), 1e-6)[:, None]; sa = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
+        for a, b in zip(cut[:-1], cut[1:]):
+            if not use[a]: continue
+            for i0, step, ref in ((b, 1, nrm[b - 1].copy()), (a - 1, -1, nrm[a].copy())):
+                i = i0
+                while 0 <= i < n and not use[i]:
+                    u = abs(sa[i] - sa[i0]) / max(1.2 * wm[i0], 1e-6)
+                    if u >= 1: break
+                    u = u * u * (3 - 2 * u); v = (1 - u) * ref + u * nrm[i]; nrm[i] = v / max(float(np.hypot(*v)), 1e-6); i += step
+    def ok(p):
+        q = p.round().astype(int); inb = (q[:, 0] >= 0) & (q[:, 0] < W) & (q[:, 1] >= 0) & (q[:, 1] < H); g = inb.copy(); g[inb] = allowed[q[inb, 1], q[inb, 0]]; b = np.zeros(len(p), bool)
+        if block is not None: v = block[q[g, 1], q[g, 0]]; b[g] = (v > 0) & (v != me)
+        if gnd is not None: o_ = inb & ~g; b[o_] = gnd[q[o_, 1], q[o_, 0]]
+        return g & ~b, b
+    def cast(sign):
+        d = np.full(n, -0.5); alive, blocked = ok(c); d[alive] = 0
+        for j in range(1, int(reach.max()) + 3):
+            g, b = ok(c + sign * nrm * j); g &= j <= reach + 1; blocked |= alive & ~g & b; alive &= g; d[alive] = j
+            if not alive.any(): break
+        return d + 0.5, blocked
+    (dl, bl), (dr, br) = cast(1), cast(-1); ol, orr = (dl > reach) | bl, (dr > reach) | br
+    L = np.where(ol & orr, wm / 2, np.where(ol, np.clip(wm - dr, 0, np.where(bl, np.inf, dl)), dl)); Rr = np.where(ol & orr, wm / 2, np.where(orr, np.clip(wm - dl, 0, np.where(br, np.inf, dr)), dr))
+    seg = np.concatenate([[0.0], np.hypot(*np.diff(c, axis=0).T)]); ds = seg * R('rail_flare_max'); free = flag != REL
+    if free.any() and not free.all():
+        s_ = np.cumsum(seg); tol = R('rail_bridge_tol'); edge = np.flatnonzero(np.diff(np.concatenate([[0], free.astype(int), [0]]))); inner = np.zeros(n, bool)
+        for a, b in zip(edge[::2], edge[1::2]):                      # a stretch [a, b) that is not measured, with a measured part on either side: the stroke is carried across by its model
+            if a == 0 or b == n: continue
+            inner[a:b] = True
+            for v, d, o_ in ((L, dl, ol), (Rr, dr, orr)):
+                m = wm[a:b] / 2 if (flag[a:b] == BRIDGE).all() else np.interp(s_[a:b], [s_[a - 1], s_[b]], [v[a - 1], v[b]]); own = ~o_[a:b] & (d[a:b] <= m * (1 + tol) + 1.0)
+                v[a:b] = np.where(own, d[a:b], m)
+        for v in (L, Rr):
+            for i in range(1, n):                                    # at an end: away from the measured part, forwards and backwards
+                if free[i] and not inner[i]: v[i] = min(v[i], v[i - 1] + ds[i])
+            for i in range(n - 2, -1, -1):
+                if free[i] and not inner[i]: v[i] = min(v[i], v[i + 1] + ds[i + 1])
+    for v in (L, Rr):
+        if n >= 3: v[:] = np.convolve(np.pad(v, 1, mode='edge'), np.ones(3) / 3, 'valid')
+    return nrm, L, Rr
+
+def grow_rails(C, PL, PR, free, wmax):
+    """Ink that no stroke covers and that a rail borders (the pocket in the corner of a hub) belongs to that stroke: the rail
+    moves out over it, along its rungs, at most wmax px."""
+    H, W = free.shape; n = len(C); out = []
+    for P_ in (PL, PR):
+        v = P_ - C; d = np.hypot(v[:, 0], v[:, 1]); u = v / np.maximum(d, 1e-6)[:, None]; g = np.zeros(n); alive = d > 0.5
+        for j in range(1, int(wmax.max()) + 1):
+            q = (P_ + u * j).round().astype(int); ok = alive & (j <= wmax) & (q[:, 0] >= 0) & (q[:, 0] < W) & (q[:, 1] >= 0) & (q[:, 1] < H); fr = np.zeros(n, bool); fr[ok] = free[q[ok, 1], q[ok, 0]]
+            alive = ok & (fr | (j <= 2)); g[alive & fr] = j          # the first two px may still be its own edge
+            if not alive.any(): break
+        out.append(P_ + u * g[:, None])
+    return out
+
+def free_end(PL, PR, C, ok):
+    """The free end of a column (its last samples): each rail runs on straight for as long as the shape lasts on its side,
+    at most one width. So an end that is cut off at a slant is covered to its corners, and the rungs turn into it.
+    ok(q): q is in the shape and in no other stroke. -> PL, PR"""
+    n = len(C)
+    if n < 3: return PL, PR
+    t = unit(C[-1] - C[max(n - 4, 0)]); far = int(max(float(np.hypot(*(PL[-1] - PR[-1]))), 4.0))
+    def reach(P_):
+        q = C[-1] + 0.85 * (P_[-1] - C[-1]); k = 0                   # a little inside the rail: the rail itself runs along the edge
+        while k < far and ok(q + t * (k + 1)): k += 1
+        return k
+    eL, eR = reach(PL), reach(PR)
+    if max(eL, eR) < 2: return PL, PR
+    u = np.linspace(0, 1, int(np.ceil(max(eL, eR) / STEP)) + 1)[1:, None]
+    return np.vstack([PL, PL[-1] + t * eL * u]), np.vstack([PR, PR[-1] + t * eR * u])
+
+def untangle(C, PL, PR):
+    """Where a rail would run backwards (the inside of a bend tighter than the stroke is wide) it waits."""
+    for P_ in (PL, PR):
+        for i in range(1, len(P_)):
+            t = C[i] - C[i - 1]
+            if (P_[i] - P_[i - 1]) @ t < 0: P_[i] = P_[i - 1] + unit(t) * 0.05
+    return PL, PR
+
+def no_stall(C, P_, step=0.3):
+    """The nodes of a rail never coincide (a rail must have a length to be a rail): a node that would sit on the one before
+    it moves on by `step` px the way the stroke runs."""
+    for i in range(1, len(P_)):
+        if np.hypot(*(P_[i] - P_[i - 1])) < step: P_[i] = P_[i - 1] + unit(C[i] - C[i - 1] if np.hypot(*(C[i] - C[i - 1])) > 1e-6 else C[-1] - C[0]) * step
+    return P_
+
+def nodes_of(PL, PR, tol=1.0):
+    """Which samples become nodes of the column: every fourth, the first and last five, and between them every one
+    without which the pair of rails would be off by more than tol px (so a step or a mitre keeps its corner)."""
+    n = len(PL); base = sorted(set(range(0, n, 4)) | set(range(min(n, 5))) | set(range(max(0, n - 5), n))); X = np.hstack([PL, PR]); keep = set(base); todo = [(a, b) for a, b in zip(base[:-1], base[1:]) if b - a >= 2]
+    while todo:
+        a, b = todo.pop(); v = X[b] - X[a]; L = float(np.hypot.reduce(v)); d = X[a + 1:b] - X[a]
+        dev = np.sqrt(np.maximum((d ** 2).sum(1) - ((d @ v) / L) ** 2, 0)) if L > 1e-6 else np.sqrt((d ** 2).sum(1)); k = int(np.argmax(dev))
+        if dev[k] > tol:
+            k += a + 1; keep.add(k)
+            if k - a >= 2: todo.append((a, k))
+            if b - k >= 2: todo.append((k, b))
+    return sorted(keep)
+
+def corner_at(c, w, f, tmax, ring=False):
+    """Where the centre line turns more than tmax within about its own width (the directions are taken half a width before
+    and after the place), with both legs at least 1.5 widths long -> index of the sharpest such place, or None."""
+    n = len(c)
+    if n < 10: return None
+    i = np.arange(n); m = np.maximum(1, np.round(0.5 * w / STEP)).astype(int); q = np.maximum(2, np.round(0.6 * w / STEP)).astype(int)
+    if ring: a0, a1, b0, b1 = (i - m - q) % n, (i - m) % n, (i + m) % n, (i + m + q) % n; good = (2 * (m + q) + 2 < n)
+    else:
+        leg = np.round(1.5 * w / STEP).astype(int); good = (i - m - q >= 0) & (i + m + q <= n - 1) & (i >= leg) & (n - 1 - i >= leg)
+        a0, a1, b0, b1 = np.clip(i - m - q, 0, n - 1), np.clip(i - m, 0, n - 1), np.clip(i + m, 0, n - 1), np.clip(i + m + q, 0, n - 1)
+    va, vb = c[a1] - c[a0], c[b1] - c[b0]; na, nb = np.hypot(va[:, 0], va[:, 1]), np.hypot(vb[:, 0], vb[:, 1])
+    turn = np.degrees(np.arccos(np.clip((va * vb).sum(1) / np.maximum(na * nb, 1e-9), -1, 1))); turn[~good | (na < 1) | (nb < 1) | (f == BRIDGE)] = 0
+    k = int(np.argmax(turn)); return k if turn[k] > tmax else None
+
+def cut_end(PL, PR, C, F, deep, lag_w=1.0, inside=None, depth=0.0):
+    """The end of a column (the last samples) that stops under another stroke. `deep(q)`: q lies deep enough under it;
+    `inside(q)`: q lies in that stroke at all.
+    Up to the other stroke each rail is the stroke's own edge: where it comes to the other stroke is a corner of the mouth.
+    From that corner it runs straight on, in the direction of the stroke, until it lies the overlap beyond the line from
+    corner to corner (with one corner only: until it lies deep enough). So the last rung lies under the other stroke at the
+    depth of the overlap, parallel to the mouth (a mitre if the stroke comes in at a slant), and a rail that would run on
+    along the other stroke's rail (two strokes that merge side by side) does not follow it down.
+    A rail that never comes to the other stroke ends at most lag_w widths after the middle has gone deep. The rungs before
+    turn into the last one over three quarters of a width. -> PL, PR or None if nothing is left."""
+    n = len(C); i0 = n - 1
+    while i0 > 0 and F[i0] == ZONE: i0 -= 1                        # where its own measured part ends
+    while i0 > 0 and deep(C[i0]): i0 -= 1
+    w = float(np.hypot(*(PL[i0] - PR[i0]))); iC = i0 + 1
+    while iC < n and not deep(C[iC]): iC += 1                       # the first sample of the middle that lies too deep
+    last = min(n, iC + int(round(lag_w * w / STEP))); d = unit(C[i0] - C[max(i0 - max(2, int(round(w / STEP))), 0)]); reach = 3.0 * depth + 2.0
+    def corner(P_):
+        j = i0
+        if deep(P_[j]):
+            while j > 0 and deep(P_[j]): j -= 1
+            return j, False
+        while j + 1 < last and not (inside(P_[j + 1]) if inside is not None else deep(P_[j + 1])): j += 1
+        return j, inside is not None and j + 1 < last
+    (jL, cL), (jR, cR) = corner(PL), corner(PR); t_ = None
+    if cL and cR and np.hypot(*(PR[jR] - PL[jL])) > 1:               # the mouth: the last rung lies the overlap beyond the line from corner to corner
+        m = unit(PR[jR] - PL[jL]); t_ = min((depth + 2.0) / max(abs(float(m[0] * d[1] - m[1] * d[0])), 0.34), reach)      # 2 px: a corner is found that far before the other stroke's rail
+    def rail_end(P_, j, c):
+        if not c: return P_[:j + 1].copy()
+        q = P_[j].astype(float); t = 0.0
+        if t_ is not None: t = t_
+        else:
+            while t < reach and not deep(q + d * t): t += 0.5
+        return np.vstack([P_[:j + 1], q + d * t]) if t > 0 else P_[:j + 1].copy()
+    A, Bq = rail_end(PL, jL, cL), rail_end(PR, jR, cR); lo, hi = min(len(A), len(Bq)), max(len(A), len(Bq))
+    if hi < 2 or lo < 1: return None
+    if len(A) == len(Bq): return A, Bq
+    h0 = max(lo - max(1, int(round(0.75 * w / STEP))), 0); k = hi - h0
+    return np.vstack([A[:h0], resample_n(A[h0:], k)]), np.vstack([Bq[:h0], resample_n(Bq[h0:], k)])
+
+# ------------------------------------------------------------------ thin clusters: what is drawn with run lines
+def wide_part(mask, dt, mm):
+    """Where the shape is at least mm wide: where a disc of that diameter fits."""
+    r = mm * PPM / 2; core = dt >= r + 0.5
+    return (ndi.distance_transform_edt(~core) <= r + 0.5) & mask if core.any() else np.zeros_like(mask)
+
+def thin_clusters(mask, dt, B, all_run):
+    """Clusters of strokes (a word, a small drawing) that are drawn with run lines, not with satin.
+    What a cluster is, is measured on its ink, not along its skeleton: a skeleton runs into every corner of a compact shape,
+    and the width along it says nothing of the shape. A drawing of thin lines: less than thin_cluster_share of its ink
+    lies in parts as wide as a satin must be (run_max_width_mm). Small lettering: at least three parts, the part that holds
+    the middle of its ink lower than run_letter_below_mm, and less than that share of its ink in parts thin_satin_below_mm
+    wide or more.
+    Sets b['cl'] (its cluster) and b['fat'] (most of its skeleton lies where the shape is thin_satin_below_mm wide or more).
+    -> cluster map, {cluster: width mm; under run_max_width_mm: a drawing of run lines, else lettering drawn along its edges}, small text count"""
+    H, W = mask.shape; cl, n = ndi.label(cv2.dilate(mask.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * max(1, int(round(R('word_gap_mm') * PPM / 2))) + 1,) * 2)))
+    run, thin, share = R('run_max_width_mm'), R('thin_satin_below_mm'), R('thin_cluster_share'); w10, w15 = wide_part(mask, dt, run), wide_part(mask, dt, thin)
+    cnt = lambda m_: np.bincount(cl[m_], minlength=n + 1).astype(float); a, a10, a15 = cnt(mask), cnt(w10), cnt(w15)
+    per = cnt(mask & ~cv2.erode(mask.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)); gl, _ = ndi.label(mask); parts = {}
+    for j, sl in enumerate(ndi.find_objects(gl), 1):
+        ys, xs = np.nonzero(gl[sl] == j)
+        if len(ys) < 1.0 * PPM ** 2: continue
+        parts.setdefault(int(cl[sl][ys[0], xs[0]]), []).append((max(cv2.minAreaRect(np.stack([xs, ys], 1).astype(np.float32))[1]) / PPM, len(ys)))
+    for b in B:
+        q = b['xy'].round().astype(int); m_ = q[len(q) // 2]; b['cl'] = int(cl[m_[1], m_[0]]); b['fat'] = float(w15[q[:, 1], q[:, 0]].mean()) >= 0.5
+    bean, small = {}, 0
+    for k in range(1, n + 1):
+        if a[k] <= 0: continue
+        w = 2 * a[k] / max(per[k], 1.0) / PPM; ps = sorted(parts.get(k, [])); h = 0.0
+        if ps:                                                       # the height of the part that holds the middle of the ink
+            acc = np.cumsum([p_[1] for p_ in ps]); h = ps[int(np.searchsorted(acc, 0.5 * acc[-1]))][0]
+        if all_run or a10[k] < share * a[k]: bean[k] = min(w, 0.99 * run)
+        elif a15[k] < share * a[k] and len(ps) >= 3 and h < R('run_letter_below_mm'): bean[k] = float(np.clip(w, run, 0.999 * thin))
+        else: continue
+        small += len(ps) >= 2 and h < R('small_letter_warn_mm')
+    return cl, bean, small
+
+def make_nets(edges, thin):
+    """Run lines -> connected drawings. edges: [(pts, free0, free1)]. Ends that meet (within 0.6 mm) share a node."""
+    if not edges: return []
+    ends = [(i, e) for i in range(len(edges)) for e in (0, 1)]; xy = np.array([edges[i][0][0 if e == 0 else -1] for i, e in ends]); par = list(range(len(ends)))
+    def find(a):
+        while par[a] != a: par[a] = par[par[a]]; a = par[a]
+        return a
+    for a, b in cKDTree(xy).query_pairs(r=6.0):
+        if not (edges[ends[a][0]][1 + ends[a][1]] and edges[ends[b][0]][1 + ends[b][1]]): par[find(a)] = find(b)
+    roots = sorted(set(find(k) for k in range(len(ends)))); nid = {r: n for n, r in enumerate(roots)}
+    node_xy = np.array([xy[[k for k in range(len(ends)) if find(k) == r]].mean(0) for r in roots]); comp = list(range(len(roots)))
+    def cf(a):
+        while comp[a] != a: comp[a] = comp[comp[a]]; a = comp[a]
+        return a
+    E = []
+    for i, (pts, f0, f1) in enumerate(edges):
+        a, b = nid[find(2 * i)], nid[find(2 * i + 1)]; pts = np.array(pts, float); pts[0], pts[-1] = node_xy[a], node_xy[b]
+        E.append((a, b, pts)); comp[cf(a)] = cf(b)
+    nets = {}
+    for a, b, pts in E: nets.setdefault(cf(a), []).append((a, b, pts))
+    out = []
+    for es in nets.values():
+        ids = sorted(set(n for a, b, _ in es for n in (a, b))); re_ = {n: k for k, n in enumerate(ids)}
+        out.append(dict(kind='net', nodes=node_xy[ids], edges=[(re_[a], re_[b], pts) for a, b, pts in es], thin=thin, root=None, last=None))
+    return out
+
+def dot_column(shape):
+    """One satin across a compact shape, along its long axis. -> (C, PL, PR) or None"""
+    ys, xs = np.nonzero(shape)
+    if len(ys) < 6: return None
+    pts = np.stack([xs, ys], 1).astype(float); mu = pts.mean(0); ax = np.linalg.eigh(np.cov((pts - mu).T))[1][:, 1]; t = (pts - mu) @ ax
+    c = mu + np.arange(t.min(), t.max() + 0.5, STEP)[:, None] * ax
+    if len(c) < 3: return None
+    nrm = np.array([-ax[1], ax[0]]); H, W = shape.shape
+    def cast(sign):
+        d = np.zeros(len(c)); alive = np.ones(len(c), bool)
+        for j in range(1, int(np.hypot(H, W))):
+            q = (c + sign * nrm * j).round().astype(int); g = alive & (q[:, 0] >= 0) & (q[:, 0] < W) & (q[:, 1] >= 0) & (q[:, 1] < H); g[g] = shape[q[g, 1], q[g, 0]]
+            alive = g; d[alive] = j
+            if not alive.any(): break
+        return d + 0.5
+    return c, c + nrm * cast(1)[:, None], c - nrm * cast(-1)[:, None]
+
+# ------------------------------------------------------------------ the whole
+def first_reading(mask, dt, near, all_run, graph=None):
+    """The graph of the shape (graph: built already), and what of it is drawn with run lines as a cluster (a drawing of thin
+    lines, small lettering).
+    -> B (the branches that take part in the hubs), hubs, tips, bean, small, claimed (ink that run lines stand for), run_edges, rings"""
+    H, W = mask.shape; thin = R('thin_satin_below_mm') * PPM
+    B, hubs, tips = graph if graph is not None else build_graph(mask, dt); zones(B, hubs, mask)
+    if near is not None: side_labels(B, near, H, W)
+    cl, bean, small = thin_clusters(mask, dt, B, all_run)
+    claimed = np.zeros((H, W), np.uint8); run_edges = []; rings = []
+    for k in bean:
+        if bean[k] < R('run_max_width_mm'): continue               # 1.0-1.5 mm strokes of small lettering: two run lines, one along each edge, a quarter width in
+        m_ = (cl == k) & mask; claimed[m_] = 1; r_ = max(1, int(round(bean[k] * PPM / 4)))
+        inner = cv2.erode(m_.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1)))
+        for cnt in cv2.findContours(inner, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)[0]:
+            r = cnt[:, 0, :].astype(float)
+            if len(r) < 8: continue
+            cut = list(range(0, len(r) - 5, 10)) if len(r) >= 25 else [0, len(r) // 2]; r2 = np.vstack([r, r[:1]]); cut2 = cut + [len(r)]
+            rings.append(dict(kind='net', nodes=r[cut], edges=[(i, (i + 1) % len(cut), r2[cut2[i]:cut2[i + 1] + 1]) for i in range(len(cut))], thin=True, root=None, last=None))
+    keep = []
+    for b in B:
+        if b['cl'] in bean and (bean[b['cl']] >= R('run_max_width_mm') or not b['fat']):      # in a drawing of run lines a stroke is a run line unless the shape is as wide as a satin there
+            if bean[b['cl']] < R('run_max_width_mm'):
+                pts = b['xy'].copy()
+                for e in (0, 1):
+                    if b['ends'][e][0] == 'hub': pts[0 if e == 0 else -1] = hubs[b['ends'][e][1]]['c']
+                run_edges.append((pts[::3] if len(pts) > 6 else pts, b['ends'][0][0] == 'tip', b['ends'][1][0] == 'tip', True))
+                cv2.polylines(claimed, [b['xy'].round().astype(np.int32)], False, 1, max(2, int(b['w']) + 3))
+            b['ends'] = [('gone', -1), ('gone', -1)]                # it takes no part in the hubs
+        else: keep.append(b)
+    B = keep
+    return B, hubs, tips, bean, small, claimed, run_edges, rings
+
+def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None, _keep=frozenset(), _round=1, give=None, rims=True):
+    """mask: the shape (bool).  near: label of the nearest pixel outside the shape, for every pixel (what a stroke separates:
+    an outline has two different neighbours, a mark the same one on both sides).  ground: stitching of the same ink sewn
+    before these strokes (a solid dark area). Where it begins is no edge: a stroke's free end runs onto it by the rulebook
+    overlap, and ink that lies between it and a real edge, or that the strokes leave uncovered next to it, is its rim.
+    give: a dict that receives 'ground', the part of the mask that is such a rim (to be sewn with the ground).
+    rims=False: the mask was read with its ground before and the rims are taken out of it already: what borders the ground
+    now is a stroke that runs along it (only what the strokes leave uncovered next to the ground still goes to it).
+    -> objects (satin columns: kind, c, L, R, width mm, length mm, chain, poly, deps, ends[, outline, sides, dot]; run
+       drawings: kind 'net'), rest (what no column covers), covered (count per pixel), info, as_run (drawn with run lines)"""
+    mask = np.asarray(mask, bool); H, W = mask.shape; ov = R('overlap_design_mm') * PPM; thin = R('thin_satin_below_mm') * PPM
+    if _pre is not None: mask, gnd, rim, dt, dto, allowed, B, hubs, tips, bean, small, claimed, run_edges, rings = _pre; claimed = claimed.copy(); run_edges = list(run_edges)
+    else:
+        gnd = None if ground is None or not np.any(ground) else np.asarray(ground, bool); rim = np.zeros((H, W), bool); graph = None
+        if gnd is not None and rims:                                 # what is the rim of the ground is taken out first: it is no stroke, and its edge to the ground no edge
+            B0, hubs0, tips0 = build_graph(mask, ndi.distance_transform_edt(mask)); B0, rim = cut_rims(B0, tips0, mask, gnd)
+            if rim.any(): mask = mask & ~rim; gnd = gnd | rim; graph = (B0, hubs0, tips0)
+        dt = ndi.distance_transform_edt(mask); dto = ndi.distance_transform_edt(~mask); allowed = mask if gnd is None else mask | (gnd & (dto <= ov))
+    gnd_at = None if gnd is None else cv2.dilate(gnd.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    def hangs(free):
+        """The pieces of `free` that touch the ground: ink of the ground's own colour with nothing sewn on it is the ground's."""
+        if gnd_at is None or not free.any(): return np.zeros((H, W), bool)
+        lab, k = ndi.label(free, np.ones((3, 3))); on = np.zeros(k + 1, bool); on[np.unique(lab[gnd_at & free])] = True; on[0] = False; return on[lab]
+    def inside(q):
+        x, y = int(round(q[0])), int(round(q[1])); return 0 <= x < W and 0 <= y < H and bool(allowed[y, x])
+    if _pre is None: B, hubs, tips, bean, small, claimed, run_edges, rings = first_reading(mask, dt, near, all_run, graph)
+    _pre = (mask, gnd, rim, dt, dto, allowed, B, hubs, tips, bean, small, claimed.copy(), list(run_edges), rings)
+    def off_edge(pts):
+        q = np.asarray(pts).round().astype(int)
+        if (q[:, 0] < 0).any() or (q[:, 0] >= W).any() or (q[:, 1] < 0).any() or (q[:, 1] >= H).any(): return 1e9
+        return float(np.maximum(dt[q[:, 1], q[:, 0]] - 1, dto[q[:, 1], q[:, 0]]).max())
+    link, stop = pair(B, hubs, near is not None, off_edge, _keep, inside); chains, closed = chain_up(B, link); chain_of = {i: k for k, seq in enumerate(chains) for i, _ in seq}
+    lo = R('satin_min_draw_mm') * PPM / 2; tmax = R('junction_turn_max_deg'); pieces = []
+    # ---- every chain: its middle, cut at its sharp corners into pieces
+    def split(c, w, f, n0, k0, k1, depth=0):
+        i = corner_at(c, w, f, tmax) if depth < 6 else None
+        if i is None: return [dict(c=c, w=w, f=f, n0=n0, kinds=[k0, k1])]
+        return split(c[:i + 1], w[:i + 1], f[:i + 1], n0[:i + 1], k0, 'corner', depth + 1) + split(c[i:], w[i:], f[i:], n0[i:], 'corner', k1, depth + 1)
+    for k, seq in enumerate(chains):
+        if all(B[i].get('spur') for i, _ in seq): continue
+        pts, wm, fl, kinds, nr = middle(seq, B, hubs, stop, inside, closed[k], ov, off_edge); ring = closed[k] and len(pts) > 8
+        if ring and np.hypot(*(pts[0] - pts[-1])) > 1e-6: pts, wm, fl, nr = np.vstack([pts, pts[:1]]), np.concatenate([wm, wm[:1]]), np.concatenate([fl, fl[:1]]), np.vstack([nr, nr[:1]])
+        c, w, f, nx, ny = resample(pts, STEP, np.maximum(wm, 1.0), fl, nr[:, 0], nr[:, 1]); n0 = np.stack([nx, ny], 1)
+        if len(c) < 2: continue
+        if ring:
+            cc, wc, fc, nc = c[:-1], w[:-1], f[:-1], n0[:-1]; i = corner_at(cc, wc, fc, tmax, True)
+            if i is None:                                            # it starts in the middle of its longest measured stretch and laps its start
+                rr = np.flatnonzero(np.diff(np.concatenate([[0], (fc == REL).astype(int), [0]]))); best = max(((rr[j + 1] - rr[j], rr[j]) for j in range(0, len(rr), 2)), default=(0, 0))
+                at_ = int(best[1] + best[0] // 2); cc, wc, fc, nc = np.roll(cc, -at_, 0), np.roll(wc, -at_), np.roll(fc, -at_), np.roll(nc, -at_, 0); j = min(int(round(R('loop_overlap_mm') * PPM / STEP)) + 1, len(cc) - 1)
+                pieces.append(dict(chain=k, c=np.vstack([cc, cc[:j]]), w=np.concatenate([wc, wc[:j]]), f=np.concatenate([fc, fc[:j]]), n0=np.vstack([nc, nc[:j]]), kinds=['ring', 'ring'], body=len(cc) + 1)); continue
+            c, w, f, n0 = np.vstack([np.roll(cc, -i, 0), cc[i:i + 1]]), np.concatenate([np.roll(wc, -i), wc[i:i + 1]]), np.concatenate([np.roll(fc, -i), fc[i:i + 1]]), np.vstack([np.roll(nc, -i, 0), nc[i:i + 1]]); kinds = ['corner', 'corner']
+        segs = split(c, w, f, n0, kinds[0], kinds[1]); base = len(pieces); joints = [(j, j + 1) for j in range(len(segs) - 1)] + ([(len(segs) - 1, 0)] if ring else [])
+        for ja, jb in joints:                                        # at a corner each leg is taken from where the bend begins and runs on straight: the wider out to the outer edge, the other under it
+            A, Bq = segs[ja], segs[jb]; wc = float(A['w'][-1]); m = max(1, int(round(0.5 * wc / STEP))); q = max(2, int(round(0.6 * wc / STEP)))
+            na, nb = max(len(A['c']) - m, min(3, len(A['c']))), min(m, max(len(Bq['c']) - 3, 0)); ca, cb = A['c'][:na], Bq['c'][nb:]
+            wa, wb = float(np.median(A['w'][max(na - 3 * q, 0):na])), float(np.median(Bq['w'][nb:nb + 3 * q])); a_main = wa >= wb
+            far = {True: 1.5 * max(wa, wb) + 20 + m * STEP, False: m * STEP + max(wa, wb) / 2 + ov + 6}
+            ext = run_out(ca[-1], unit(ca[-1] - ca[max(na - 1 - q, 0)]), inside, far[a_main])[1::2]
+            A['c'], A['w'], A['f'], A['n0'] = np.vstack([ca, ext]), np.concatenate([A['w'][:na], np.full(len(ext), wa)]), np.concatenate([A['f'][:na], np.full(len(ext), ZONE, np.int8)]), np.vstack([A['n0'][:na], np.full((len(ext), 2), np.nan)])
+            ext = run_out(cb[0], unit(cb[0] - cb[min(q, len(cb) - 1)]), inside, far[not a_main])[1::2]
+            Bq['c'], Bq['w'], Bq['f'], Bq['n0'] = np.vstack([ext[::-1], cb]), np.concatenate([np.full(len(ext), wb), Bq['w'][nb:]]), np.concatenate([np.full(len(ext), ZONE, np.int8), Bq['f'][nb:]]), np.vstack([np.full((len(ext), 2), np.nan), Bq['n0'][nb:]])
+            if a_main: A['kinds'][1] = 'main'; Bq['kinds'][0] = ('cstop', base + ja)
+            else: Bq['kinds'][0] = 'main'; A['kinds'][1] = ('cstop', base + jb)
+        for sg in segs: sg['chain'] = k; sg['body'] = None; pieces.append(sg)
+    # ---- pass 1: every piece whole, by its own model
+    for p in pieces:
+        nrm, L, Rr = rails(p['c'], p['w'], allowed, p['f'], n0=p['n0'], gnd=gnd); p['PL'] = p['c'] + nrm * np.maximum(L, lo)[:, None]; p['PR'] = p['c'] - nrm * np.maximum(Rr, lo)[:, None]
+        nb = p['body'] or len(p['c']); p['poly1'] = np.vstack([p['PL'][:nb], p['PR'][:nb][::-1]]).round().astype(np.int32); p['box'] = cv2.boundingRect(p['poly1'])
+    by_chain = {}; body1 = np.zeros((H, W), np.int32)               # which stroke lies where, each whole by its own model: where two lie on each other, the one that stops there lies under the one it stops at
+    for n_, p in enumerate(pieces): by_chain.setdefault(p['chain'], []).append(n_)
+    above = {n_: set() for n_ in range(len(pieces))}                 # the pieces a piece stops under
+    stops_at = {}; also = {}
+    for n_, p in enumerate(pieces):
+        for side in (0, 1):
+            kind = p['kinds'][side]
+            if isinstance(kind, tuple): above[n_].add(kind[1]); continue
+            if kind != 'stop': continue
+            seq = chains[p['chain']]; i, e = (seq[0][0], seq[0][1]) if side == 0 else (seq[-1][0], 1 - seq[-1][1]); sp = stop.get((i, e))
+            if sp and isinstance(sp['onto'], tuple):
+                q = hubs[sp['hub']]['c']; far = hubs[sp['hub']]['r'] + 3 * ov + 10; stops_at.setdefault(sp['hub'], []).append((-B[i]['st'][e]['w'], n_, side))
+                for m_ in by_chain.get(chain_of.get(sp['onto'][0]), []):
+                    x, y, w_, h_ = pieces[m_]['box']
+                    if m_ != n_ and x - far <= q[0] <= x + w_ + far and y - far <= q[1] <= y + h_ + far: above[n_].add(m_)
+    for h, lst in stops_at.items():                                  # strokes that stop at one hub lie on each other too where their bodies meet there: the thinner under the wider. So an end is cut at the first stroke it comes under, whichever that is
+        lst.sort()
+        for a_, (_, n_, side) in enumerate(lst):
+            p = pieces[n_]; nz = int((p['f'] != ZONE).argmax()) if side == 0 else int((p['f'][::-1] != ZONE).argmax())
+            if nz < 1: continue
+            sl = slice(0, nz) if side == 0 else slice(len(p['c']) - nz, None); pts = np.vstack([p['c'][sl], p['PL'][sl], p['PR'][sl]]).astype(np.float32)
+            for _, m_, _ in lst[:a_]:
+                if m_ == n_ or m_ in above[n_] or n_ in above[m_]: continue
+                x, y, w_, h_ = pieces[m_]['box']; g = (pts[:, 0] >= x) & (pts[:, 0] <= x + w_) & (pts[:, 1] >= y) & (pts[:, 1] <= y + h_)
+                if g.any() and any(cv2.pointPolygonTest(pieces[m_]['poly1'], (float(q_[0]), float(q_[1])), False) >= 0 for q_ in pts[g]): above[n_].add(m_); also.setdefault((n_, side), []).append(m_)
+    left = set(range(len(pieces))); paint = []
+    while left:                                                      # a piece is drawn once everything that stops under it is drawn (a ring of such pieces is broken at its first)
+        go = [n_ for n_ in sorted(left) if not any(n_ in above[m_] for m_ in left if m_ != n_)] or [min(left)]
+        paint += go; left -= set(go)
+    for n_ in paint: cv2.fillPoly(body1, [pieces[n_]['poly1']], n_ + 1)
+    # ---- the dots: hubs far wider than the strokes that meet in them
+    blobs = {}
+    if any(h.get('blob') for h in hubs):
+        skl = np.zeros((H, W), np.int32)
+        for i, b in enumerate(B): q = b['xy'].astype(int); skl[q[:, 1], q[:, 0]] = -(i + 1)
+        for h, hub in enumerate(hubs):
+            if not hub.get('blob'): continue
+            skl[hub['pix'][:, 1], hub['pix'][:, 0]] = h + 1
+            for i, e in hub['ends']:
+                b = B[i]; st = b['st'][e]; idx = np.arange(0, st['i'] + 1) if e == 0 else np.arange(st['i'], len(b['xy'])); q = b['xy'][idx].astype(int); skl[q[:, 1], q[:, 0]] = h + 1
+        ix = ndi.distance_transform_edt(skl == 0, return_indices=True)[1]; terr = skl[ix[0], ix[1]]
+        for h, hub in enumerate(hubs):
+            if not hub.get('blob'): continue
+            sh = (terr == h + 1) & mask; col = dot_column(sh)
+            if col is not None: blobs[h] = dict(col=col, poly=np.vstack([col[1], col[2][::-1]]).round().astype(np.int32), shape=sh)
+    # ---- pass 2: the ends that stop under another stroke are cut there
+    crops = {}
+    def crop(key, PL, PR, depth):
+        """Where a stroke that stops under this column may not go: (x0, y0, deeper than `depth` from its rails, in it or on its rails)"""
+        key = (key, int(round(depth * 2)))
+        if key not in crops:
+            m_ = depth + 4.0                                         # the column carried on past its two ends: what runs along its end lies under it too
+            PL, PR = (np.vstack([P_[0] + unit(P_[0] - P_[min(2, len(P_) - 1)]) * m_, P_, P_[-1] + unit(P_[-1] - P_[max(len(P_) - 3, 0)]) * m_]) for P_ in (PL, PR))
+            poly = np.vstack([PL, PR[::-1]]).round().astype(np.int32); x, y, w_, h_ = cv2.boundingRect(poly); o_ = np.array([x - 1, y - 1]); cr = np.zeros((h_ + 2, w_ + 2), np.uint8); cv2.fillPoly(cr, [poly - o_], 1)
+            edge = np.ones_like(cr); cv2.polylines(edge, [(PL - o_).round().astype(np.int32), (PR - o_).round().astype(np.int32)], False, 0, 1)
+            far = cv2.distanceTransform(edge, cv2.DIST_L2, 3); crops[key] = (x - 1, y - 1, (cr > 0) & (far > max(depth, 0.5)), (cr > 0) | (far <= 2.0))
+        return crops[key]
+    def targets(n_, p, side):
+        """What the end `side` of piece p stops under: [(crop, piece index | ('blob', hub) | None)]"""
+        kind = p['kinds'][side]; out = []
+        if isinstance(kind, tuple):
+            tp = pieces[kind[1]]; nb = tp['body'] or len(tp['c']); out.append((crop(kind[1], tp['PL'][:nb], tp['PR'][:nb], min(R('overlap_small_mm') * PPM, max(float(np.median(tp['w'])) / 2 - 1, 0.5))), kind[1])); return out
+        if kind != 'stop': return out
+        seq = chains[p['chain']]; i, e = (seq[0][0], seq[0][1]) if side == 0 else (seq[-1][0], 1 - seq[-1][1]); sp = stop.get((i, e))
+        if sp is None or sp['onto'] is None: return out
+        for m_ in also.get((n_, side), ()):                          # the other strokes that stop there and lie over it
+            tp = pieces[m_]; nb = tp['body'] or len(tp['c']); out.append((crop(m_, tp['PL'][:nb], tp['PR'][:nb], min(R('overlap_small_mm') * PPM, max(float(np.median(tp['w'])) / 2 - 1, 0.5))), m_))
+        if sp['onto'] == 'blob':
+            if sp['hub'] in blobs: out.append((crop(('blob', sp['hub']), blobs[sp['hub']]['col'][1], blobs[sp['hub']]['col'][2], ov), ('blob', sp['hub'])))
+            return out
+        st = B[i]['st'][e]; j, f = sp['onto']; tk = chain_of.get(j)
+        if tk is None: return out
+        wt = B[j]['st'][f]['w']; obl = angle(st['t'], B[j]['st'][f]['t']); obl = min(obl, 180 - obl)
+        d = R('overlap_thin_mm') * PPM if (wt <= thin and st['w'] <= thin) else R('overlap_small_mm') * PPM if (wt < R('lettering_scale_mm') * PPM and near is None) else ov
+        if obl < R('oblique_below_deg') and d > 0: d = max(d, R('overlap_oblique_mm') * PPM)
+        d = min(d, max(wt / 2 - 1, 0.5)); q = hubs[sp['hub']]['c']; far = hubs[sp['hub']]['r'] + 3 * ov + 10; slant[(n_, side)] = obl; depth_of[(n_, side)] = d
+        for m_ in by_chain.get(tk, []):
+            tp = pieces[m_]; x, y, w_, h_ = tp['box']
+            if not (x - far <= q[0] <= x + w_ + far and y - far <= q[1] <= y + h_ + far): continue
+            if m_ != n_: nb = tp['body'] or len(tp['c']); out.append((crop(m_, tp['PL'][:nb], tp['PR'][:nb], d), m_)); continue
+            nz = int((p['f'][::-1] == ZONE).argmin()) if side == 1 else int((p['f'] == ZONE).argmin())      # it stops at itself (a 6, an e): under the rest of it, not under its own end
+            ne = nz + int(round(3 * st['w'] / STEP)); nb = len(p['c']) - ne
+            if nb >= 4:
+                sl = slice(0, nb) if side == 1 else slice(ne, None); out.append((crop((m_, side), p['PL'][sl], p['PR'][sl], d), None))
+        return out
+    rw = R('run_max_width_mm') * PPM
+    def tip_cut(PL, PR, C):
+        """A column whose last sample is a tip: the number of samples that stay a satin if the rest, down to the tip, is to be a
+        run line; 0 if it is not to be cut. The satin goes on for as long as the stroke is as wide as the narrowest satin
+        (below that the rails are held apart, so there their distance is that width). What lies beyond is the stroke's own
+        tip and the satin runs out in it, at its narrowest - unless that tip is a line of its own, at least twice as long as
+        the stroke is wide (a lash, a whisker: as a satin it would be a bar where the drawing has a hairline). What is left
+        of the satin must be a stroke of its own, and not much shorter than the run line."""
+        wd = np.hypot(*(PL - PR).T); n = len(C); k = n
+        while k > 0 and wd[k - 1] <= 2 * lo + 0.5: k -= 1
+        if k == n or k < 3: return 0
+        thin_len, kept, wk = arc(C[k - 1:]), arc(C[:k]), float(np.median(wd[:k]))
+        return k if (thin_len >= max(R('tip_run_min_mm') * PPM, 2 * wk) and wk >= rw and kept >= max(R('min_stroke_len_mm') * PPM, 2 * wk) and thin_len <= R('tip_run_max_ratio') * kept) else 0
+    objs, covered = [], np.zeros((H, W), np.uint8); waits = {}; n_stop = 0; slant = {}; depth_of = {}
+    for n_, p in enumerate(pieces):
+        PL, PR, C, F = p['PL'], p['PR'], p['c'], p['f']; wait = set(); p['obj'] = None; gone = False; tgs = [targets(n_, p, 0), targets(n_, p, 1)]
+        if tgs[0] or tgs[1]:                                         # its root follows the real edge (the fillet in the corner of a junction is its own), and a side that opens into the stroke it stops under is the model's
+            fac = np.full(len(C), R('rail_open_factor'))
+            for side in (0, 1):
+                if tgs[side]: nz = int((F != ZONE).argmax()) if side == 0 else int((F[::-1] != ZONE).argmax()); fac[(slice(0, nz) if side == 0 else slice(len(C) - nz, None))] = R('rail_root_factor')
+            nrm, L, Rr = rails(C, p['w'], allowed, F, fac, body1, n_ + 1, p['n0'], gnd); PL, PR = C + nrm * np.maximum(L, lo)[:, None], C - nrm * np.maximum(Rr, lo)[:, None]
+        for side in (1, 0):
+            tg = tgs[side]
+            if not tg: continue
+            n_stop += p['kinds'][side] == 'stop'; wait |= {m_ for _, m_ in tg if m_ is not None}; cr = [c_ for c_, _ in tg]
+            def deep(q):
+                x, y = int(round(q[0])), int(round(q[1]))
+                return any(0 <= x - c_[0] < c_[2].shape[1] and 0 <= y - c_[1] < c_[2].shape[0] and c_[2][y - c_[1], x - c_[0]] for c_ in cr)
+            def in_target(q):
+                x, y = int(round(q[0])), int(round(q[1]))
+                return any(0 <= x - c_[0] < c_[3].shape[1] and 0 <= y - c_[1] < c_[3].shape[0] and c_[3][y - c_[1], x - c_[0]] for c_ in cr)
+            if side == 0: PL, PR, C, F = PL[::-1], PR[::-1], C[::-1], F[::-1]
+            res = cut_end(PL, PR, C, F, deep, min(3.0, 0.5 / math.tan(math.radians(max(slant.get((n_, side), 90.0), 10.0))) + 0.5), in_target, depth_of.get((n_, side), ov))
+            if res is None: gone = True; break
+            PL, PR = res; C = (PL + PR) / 2; F = F[:len(PL)]
+            if side == 0: PL, PR, C, F = PL[::-1], PR[::-1], C[::-1], F[::-1]
+        if not gone:
+            me = n_ + 1
+            def ok(q):
+                x, y = int(round(q[0])), int(round(q[1])); return 0 <= x < W and 0 <= y < H and bool(allowed[y, x]) and body1[y, x] in (0, me)
+            for side in (0, 1):
+                if p['kinds'][side] not in ('tip', 'main'): continue
+                if side == 0: PL, PR = (v[::-1] for v in free_end(PL[::-1], PR[::-1], C[::-1], ok))
+                else: PL, PR = free_end(PL, PR, C, ok)
+                C = (PL + PR) / 2
+        p['short'] = not gone and len(C) >= 2 and arc(C) < R('min_stroke_len_mm') * PPM and not any(i in _keep for i, _ in chains[p['chain']])
+        if gone or len(C) < 2 or p['short']: p['fin'] = None; continue      # too short to be a stroke: its place goes to the strokes around it (pass 3)
+        wd = np.hypot(*(PL - PR).T) / PPM; p['fin'] = (PL, PR, C); p['wait'] = wait; p['wmed'], p['w90'], p['len'] = float(np.median(wd)), float(np.percentile(wd, 90)), arc(C) / PPM
+        # too thin for a satin: by its middle width - a stroke that runs out in a tip (a wedge, a claw, a lash) by its wider part, since half of a wedge is thinner than any limit
+        p['wrun'] = float(np.percentile(wd, R('taper_width_pct'))) if 'tip' in p['kinds'] else p['wmed']
+        p['run'] = p['wrun'] < R('run_max_width_mm') and not any(p['kinds'][side] == 'tip' and tip_cut(*((v[::-1] for v in p['fin']) if side == 0 else p['fin'])) for side in (0, 1))
+    # one object is sewn one way: a stroke that hangs on the ground with one end and ends free with the other (or lies on it
+    # with both) is the part of that area where it runs out narrow - its tail. It is sewn with the area, as a fill, unless
+    # it is a hairline (the limits are those for the narrow tips of a fill of any colour).
+    tails = 0
+    if gnd is not None and rims:
+        on_gnd = lambda q: bool(gnd_at[int(np.clip(round(q[1]), 0, H - 1)), int(np.clip(round(q[0]), 0, W - 1))])
+        solo = {k for k, v in by_chain.items() if len(v) == 1}; held = {m_ for q_ in pieces for m_ in q_.get('wait', ()) if not isinstance(m_, tuple)}
+        for n_, p in enumerate(pieces):
+            if p.get('fin') is None or p['run'] or p['chain'] not in solo or n_ in held: continue
+            PL, PR, C = p['fin']; on = [any(on_gnd(v) for v in (C[i], PL[i], PR[i])) for i in (0, -1)]; free_ = [kd == 'tip' for kd in p['kinds']]
+            if not ((on[0] and (on[1] or free_[1])) or (on[1] and free_[0])): continue
+            if p['w90'] >= R('part_tip_stroke_below_mm') or p['len'] < R('part_tip_min_ratio') * p['w90']: p['fin'] = None; p['tail'] = True; tails += 1
+    # a run line and a thin satin are a fraction of a millimetre apart: of thin strokes alike in length and width, if one is a
+    # satin, so is every other that is wide enough for a satin over nearly its widest part. Never the other way round.
+    fin = [p for p in pieces if p.get('fin') is not None]; like = lambda x, y, r: max(x, y) <= r * min(x, y)
+    thin_sat = [p for p in fin if not p['run'] and p['wmed'] < R('thin_satin_below_mm')]; alike = 0
+    for p in fin:
+        if p['run'] and p['w90'] >= R('run_max_width_mm') and any(like(p['len'], q['len'], R('group_area_ratio')) and like(p['w90'], q['w90'], R('group_shape_ratio')) for q in thin_sat): p['run'] = False; alike += 1
+    # a stroke that tapers to nothing is a satin to its tip. Only where the tip is a hairline of its own (see tip_cut) the
+    # satin ends where the stroke is as thin as a satin may be, and a run line goes on from there: laid first, starting
+    # under the end of the satin. (If nearly all of it is that thin it stays whole: one stroke is sewn one way.)
+    tip_runs = []; under = int(round(R('tip_run_under_mm') * PPM / STEP))
+    for n_, p in enumerate(pieces):
+        if p.get('fin') is None or p['run']: continue
+        for side in (0, 1):
+            if p['kinds'][side] != 'tip': continue
+            PL, PR, C = (v[::-1] for v in p['fin']) if side == 0 else p['fin']; k = tip_cut(PL, PR, C)      # the satin keeps the samples [0, k)
+            if not k: continue
+            tip_runs.append((n_, C[max(k - 1 - under, 0):].copy()))
+            p['fin'] = tuple(v[:k][::-1] for v in (PL, PR, C)) if side == 0 else (PL[:k], PR[:k], C[:k])
+    for _, pts in tip_runs: cv2.polylines(claimed, [pts.round().astype(np.int32)], False, 1, max(2, int(rw) + 2))
+    for p in fin:
+        PL, PR, C = p['fin']
+        if p['run']: cv2.polylines(claimed, [C.round().astype(np.int32)], False, 1, max(2, int(p['wmed'] * PPM) + 2))
+        else: nb = min(p['body'] or len(C), len(C)); cv2.fillPoly(covered, [np.vstack([PL[:nb], PR[:nb][::-1]]).round().astype(np.int32)], 1)
+    for bl in blobs.values(): cv2.fillPoly(covered, [bl['poly']], 1)
+    # ---- pass 3: what no stroke covers goes to the stroke it borders - first to those that stop (they lie under), then to the others
+    free = mask & (covered == 0) & (claimed == 0); free &= ~hangs(free); covered[:] = 0      # (what hangs on the ground uncovered is the ground's, not a stroke's)
+    for n_ in sorted(range(len(pieces)), key=lambda n_: not any(kd == 'stop' or isinstance(kd, tuple) for kd in pieces[n_]['kinds'])):
+        p = pieces[n_]
+        if p.get('fin') is None or p['run'] or not free.any(): continue
+        PL, PR, C = p['fin']; x, y, w_, h_ = cv2.boundingRect(np.vstack([PL, PR]).round().astype(np.int32)); m_ = int(0.75 * float(np.hypot(*(PL - PR).T).max())) + 2
+        if not free[max(y - m_, 0):y + h_ + m_, max(x - m_, 0):x + w_ + m_].any(): continue
+        wd = np.hypot(*(PL - PR).T); PL, PR = grow_rails(C, PL, PR, free, 0.75 * np.maximum(wd, float(np.median(wd))))
+        if not p['body']:                                            # and straight on where its end was cut under another stroke and ink is left beyond it (the web between two strokes that stop side by side)
+            fr = lambda q: bool(free[int(round(q[1])), int(round(q[0]))]) if (0 <= q[0] < W - 0.5 and 0 <= q[1] < H - 0.5) else False
+            for side in (0, 1):
+                if not (p['kinds'][side] == 'stop' or isinstance(p['kinds'][side], tuple)) or len(C) < 3: continue
+                if side == 0: PL, PR = (v[::-1] for v in free_end(PL[::-1], PR[::-1], C[::-1], fr))
+                else: PL, PR = free_end(PL, PR, C, fr)
+                C = (PL + PR) / 2
+        p['fin'] = (PL, PR, C); nb = min(p['body'] or len(C), len(C)); cv2.fillPoly(covered, [np.vstack([PL[:nb], PR[:nb][::-1]]).round().astype(np.int32)], 1); free &= covered == 0; covered[:] = 0
+    for n_, p in enumerate(pieces):
+        if p.get('fin') is None: continue
+        PL, PR, C = p['fin']; width = float(np.median(np.hypot(*(PL - PR).T))) / PPM; length = arc(C) / PPM; wait = p['wait']
+        if p['run']:                                                 # too thin for satin: a run line along its middle
+            run_edges.append((C[::3] if len(C) > 6 else C, p['kinds'][0] == 'tip', p['kinds'][1] == 'tip', False)); continue
+        PL, PR = untangle(C, PL.copy(), PR.copy()); n = len(C); idx = nodes_of(PL, PR)
+        nb = min(p['body'] or n, n); poly = np.vstack([PL[:nb], PR[:nb][::-1]]).round().astype(np.int32)
+        o = dict(kind='satin', c=C[idx], L=no_stall(C[idx], PL[idx]), R=no_stall(C[idx], PR[idx]), width=width, length=length, chain=p['chain'], poly=poly, ends=list(p['kinds']), piece=n_)
+        if near is not None:
+            b0 = [B[i] for i, _ in chains[p['chain']]]; o['outline'] = sum(b['s'][-1] for b in b0 if b['outline']) >= 0.5 * sum(b['s'][-1] for b in b0)
+            lab = [b['sides'] for b in b0 if b['outline'] == o['outline']]; o['sides'] = max(set(lab), key=lab.count) if lab else (0, 0)
+        p['obj'] = len(objs); objs.append(o); waits[len(objs) - 1] = wait; one = np.zeros((H, W), np.uint8); cv2.fillPoly(one, [poly], 1); covered += one
+    for h, bl in blobs.items():
+        C, PL, PR = bl['col']; width = float(np.median(np.hypot(*(PL - PR).T))) / PPM; bl['obj'] = None
+        if width < R('run_max_width_mm') or len(C) < 3: continue
+        idx = sorted(set(list(range(0, len(C), 3)) + [len(C) - 1]))
+        PL, PR = (C + (P_ - C) * np.maximum(1, lo / np.maximum(np.hypot(*(P_ - C).T), 1e-6))[:, None] for P_ in (PL, PR))
+        bl['obj'] = len(objs); objs.append(dict(kind='satin', c=C[idx], L=PL[idx], R=PR[idx], width=width, length=arc(C) / PPM, chain=-1 - h, poly=bl['poly'], ends=['dot', 'dot'], dot=True, piece=None))
+        if near is not None: v = near[bl['shape']]; v = v[v > 0]; objs[-1]['outline'] = False; objs[-1]['sides'] = (int(np.bincount(v).argmax()),) * 2 if len(v) else (0, 0)
+        one = np.zeros((H, W), np.uint8); cv2.fillPoly(one, [bl['poly']], 1); covered += one
+    # ---- a short piece that lies almost wholly under other columns is not sewn
+    drop = set()
+    for k, o in enumerate(objs):
+        if o.get('dot') or o['length'] >= 2 * o['width']: continue
+        x, y, w_, h_ = cv2.boundingRect(o['poly']); one = np.zeros((h_ + 1, w_ + 1), np.uint8); cv2.fillPoly(one, [o['poly'] - np.array([x, y])], 1); cv_ = covered[y:y + h_ + 1, x:x + w_ + 1]; one = one[:cv_.shape[0], :cv_.shape[1]].astype(bool)
+        if one.any() and float((cv_[one] >= 2).mean()) >= 0.85: drop.add(k); cv_[one] -= 1
+    for o in objs: o['deps'] = set()
+    for k, wait in waits.items():                                    # a stroke that stops is sewn before what it stops under
+        for m_ in wait:
+            t_ = blobs.get(m_[1], {}).get('obj') if isinstance(m_, tuple) else pieces[m_].get('obj')
+            if t_ is not None and t_ != k: objs[t_]['deps'].add(k)
+    if drop:
+        new = {}; kept = []
+        for k, o in enumerate(objs):
+            if k not in drop: new[k] = len(kept); kept.append(o)
+        for o in kept: o['deps'] = {new[d] for d in o['deps'] if d in new}
+        objs = kept
+    nets = make_nets([e[:3] for e in run_edges if e[3]], True) + make_nets([e[:3] for e in run_edges if not e[3]], False) + rings
+    for o in nets: o['deps'] = set()
+    for n_, pts in tip_runs:                                         # the run line to a tip is sewn before its satin
+        k = pieces[n_].get('obj'); k = new.get(k) if (drop and k is not None) else k
+        nets.append(dict(kind='net', nodes=np.array([pts[0], pts[-1]]), edges=[(0, 1, pts[::2] if len(pts) > 4 else pts)], thin=False, root=None, last=None, deps=set(), tip=True))
+        if k is not None: objs[k]['deps'].add(len(objs) + len(nets) - 1)
+    unc = mask & (covered == 0) & (claimed == 0); to_gnd = hangs(unc)
+    r_ = max(1, int(round(0.6 * PPM / 2))); rest = cv2.morphologyEx((unc & ~to_gnd).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1))).astype(bool)
+    info = dict(satins=len(objs), run_drawings=len(nets), run_lines=sum(len(o['edges']) for o in nets), junctions_through=len(link) // 2, stopped_ends=int(n_stop),
+                corners_met=sum(1 for p in pieces for kd in p['kinds'] if isinstance(kd, tuple)), rings=sum(1 for p in pieces if p['body']), run_clusters=len(bean), small_text_clusters=small,
+                hubs=len(hubs), dots=sum(1 for b in blobs.values() if b.get('obj') is not None), hubs_without_through=sum(1 for h in hubs if len(h.get('through', ())) == 1 and len(h.get('ends', ())) > 1),
+                stubs=sum(1 for o in objs if o['length'] < 2 * o['width'] and not o.get('dot')), dropped_under_others=len(drop), thin_sewn_alike=alike, tips_run=len(tip_runs), uncovered_mm2=round(float(rest.sum()) / PPM ** 2, 2))
+    info.update(spurs_kept=len(_keep), rounds=_round, rim_of_ground_mm2=round(float((rim | to_gnd).sum()) / PPM ** 2, 2), tails_of_ground=tails)
+    if _round < 3:                                                   # a spur is what the strokes around it cover. One that left ink uncovered was a stroke: the shape is read again with it
+        lab, k = ndi.label(rest)
+        if k:
+            big = np.concatenate([[False], np.bincount(lab.ravel(), minlength=k + 1)[1:] >= R('pocket_min_mm2') * PPM ** 2])
+            def hit(pts): q = np.asarray(pts).reshape(-1, 2).round().astype(int); return bool(len(q)) and bool(big[lab[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)]].any())
+            def beyond(b):                                           # from the tips of its skeleton on to the edge of the shape
+                out = [np.zeros((0, 2))]
+                for e in (0, 1):
+                    if b['ends'][e][0] == 'tip' and len(b['xy']) > 3: a_ = 0 if e == 0 else len(b['xy']) - 1; out.append(run_out(b['xy'][a_], unit(b['xy'][a_] - b['xy'][min(3, len(b['xy']) - 1) if e == 0 else max(len(b['xy']) - 4, 0)]), inside, 4 * b['h'][a_] + 20))
+                return np.vstack(out)
+            more = {i for i, b in enumerate(B) if b.get('spur') and i not in _keep and (hit(b['xy']) or hit(beyond(b)))}
+            more |= {i for p in pieces if p.get('short') and hit(p['c']) for i, _ in chains[p['chain']]} - _keep
+            if more: return decompose(mask, near, ground, all_run, debug, _pre, _keep | more, _round + 1, give, rims)
+    if give is not None: give['ground'] = rim | to_gnd
+    drawn = np.zeros((H, W), np.uint8)
+    for nt in nets:
+        for _, _, pts in nt['edges']: cv2.polylines(drawn, [np.asarray(pts).round().astype(np.int32)], False, 1, int(R('thin_satin_below_mm') * PPM) + 2)
+    if debug is not None: debug.update(B=B, hubs=hubs, tips=tips, link=link, stop=stop, chains=chains, pieces=pieces, blobs=blobs, mask=mask, gnd=gnd, rim=rim, to_gnd=to_gnd)
+    return objs + nets, rest, covered, info, (claimed > 0) & mask & (drawn > 0)

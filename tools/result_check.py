@@ -2,24 +2,35 @@
   python result_check.py <punch_out_dir> [--map out.jpg --picture picture.png [--box x0 y0 x1 y1]]
 1. moves: every move between two objects of one colour stop that is sewn without a trim (0.5-3 mm, no trim_after) - how much
    of it lies on bare cloth or on stitching of another colour that nothing sewn later covers (Q7, J34, J36)
-2. satin ends: how the ends of satin columns of one colour meet - tucked under another column (J18, J21), butted against
-   one with no overlap, open; and stubs: columns shorter than two widths that meet another column (a scrap of a line).
+2. satin ends: how the ends of satin columns of one colour meet - tucked under another column (J18-J22: at least two
+   thirds of the smallest overlap the rulebook asks for), butted against one with no overlap, open; and stubs: columns shorter than two widths that meet another column (a scrap of a line).
    A short column that stands by itself is a dot, not a stub; all short columns are counted as short_columns.
 3. seams: per colour, how many columns touch another column of that colour (a join the eye can find)
 --map draws every satin column as its own patch next to the picture (fills grey, runs green).
 Exit code 1 if a limit in LIMITS is passed."""
-import argparse, collections, json, re, sys
+import argparse, collections, json, os, re, sys
 import numpy as np, cv2
+
+RULES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules.json')))
+TUCKED = RULES['overlap_thin_mm']['value'] * 2 / 3      # an end counts as tucked if it lies this deep inside the other column: two thirds of the smallest overlap a rule asks for (J19-J22)
 
 LIMITS = dict(move_on_other_colour_mm=1.0,      # Q7: one untrimmed move may show at most this much on another colour
               butted_share=0.10,                # J21: ends that meet another column overlap it; at most this share may merely butt
               stub_share=0.05)                  # columns shorter than two widths that meet another column
 
 def subpaths(d):
+    """Path data (M, L, C, Z as this program writes them) -> the points of every subpath. A curve is followed along itself:
+    its two control points are not points of the outline (read as such, a fill would seem to cut its own curved edges)."""
     out = []
     for part in re.split(r'M', d)[1:]:
-        pts = np.array([[float(a), float(b)] for a, b in re.findall(r'(-?[\d.]+),(-?[\d.]+)', part)])
-        if len(pts): out.append(pts)
+        pts = []
+        for cmd, body in re.findall(r'([LCZ]?)([^LCZ]*)', part):
+            q = np.array([[float(a), float(b)] for a, b in re.findall(r'(-?[\d.]+),(-?[\d.]+)', body)]).reshape(-1, 2)
+            if cmd != 'C' or not pts: pts += list(q); continue
+            for i in range(0, len(q) - 2, 3):
+                p0, c1, c2, p3 = pts[-1], q[i], q[i + 1], q[i + 2]; t = np.linspace(0, 1, 9)[1:, None]
+                pts += list((1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * c1 + 3 * (1 - t) * t ** 2 * c2 + t ** 3 * p3)
+        if pts: out.append(np.array(pts))
     return out
 arc = lambda p: float(np.hypot(*np.diff(p, axis=0).T).sum())
 
@@ -41,16 +52,20 @@ def read(svg):
     for o in objs:
         if o['kind'] == 'satin' and len(o['sp']) >= 2:
             a, b = o['sp'][0], o['sp'][1]
-            if np.hypot(*(a[0] - b[0])) > np.hypot(*(a[0] - b[-1])): b = b[::-1]
+            if np.hypot(*(a[0] - b[-1])) + np.hypot(*(a[-1] - b[0])) < np.hypot(*(a[0] - b[0])) + np.hypot(*(a[-1] - b[-1])): b = b[::-1]      # (both ends are looked at: the rails of a column that runs out in a point end together)
             o['a'], o['b'] = a, b; o['poly'] = np.vstack([a, b[::-1]]); o['len'] = (arc(a) + arc(b)) / 2; o['w'] = abs(cv2.contourArea(o['poly'].astype(np.float32))) / max(o['len'], 1e-6)
     return objs, Wmm, Hmm
 
-def mask_of(o, H, W, ppm):
+def mask_of(o, H, W, ppm, run_mm=0.4):
+    """What an object covers. run_mm: the width a run line is taken to cover (the thread itself, about 0.4 mm)."""
     m = np.zeros((H, W), np.uint8); sp = [(p * ppm).round().astype(np.int32) for p in o['sp']]
     if o['kind'] == 'fill': cv2.fillPoly(m, sp, 1)
+    elif 'poly' in o and len(o['a']) == len(o['b']) and len(o['a']) >= 2:      # rung by rung: a column that laps itself (a ring) or crosses itself is covered where it lies twice, too
+        a, b = (o['a'] * ppm).round().astype(np.int32), (o['b'] * ppm).round().astype(np.int32)
+        for i in range(len(a) - 1): cv2.fillPoly(m, [np.array([a[i], a[i + 1], b[i + 1], b[i]])], 1)
     elif 'poly' in o: cv2.fillPoly(m, [(o['poly'] * ppm).round().astype(np.int32)], 1)
     else:
-        for p in sp: cv2.polylines(m, [p], False, 1, max(2, int(0.4 * ppm)))
+        for p in sp: cv2.polylines(m, [p], False, 1, max(2, int(round(run_mm * ppm))))
     return m > 0
 
 def moves(objs, Wmm, Hmm, ppm=10):
@@ -81,9 +96,14 @@ def satin_ends(objs, Wmm, Hmm, ppm=20):
                 if not (0 <= x < W and 0 <= y < H): continue
                 x0, x1, y0, y1 = max(x - 3 * ppm, 0), min(x + 3 * ppm, W), max(y - 3 * ppm, 0), min(y + 3 * ppm, H); oth = (cover[y0:y1, x0:x1] - masks[k][y0:y1, x0:x1]) > 0
                 inside = cv2.distanceTransform(oth.astype(np.uint8), cv2.DIST_L2, 3)[y - y0, x - x0] / ppm; away = cv2.distanceTransform((~oth).astype(np.uint8), cv2.DIST_L2, 3)[y - y0, x - x0] / ppm
-                kind = 'pointed' if w < 0.4 else 'tucked' if inside >= 0.3 else 'butted' if away <= 0.5 else 'open'; res[kind] += 1; touch |= kind in ('tucked', 'butted')
+                kind = 'pointed' if w < 0.4 else 'tucked' if inside >= TUCKED else 'butted' if away <= 0.5 else 'open'
+                if kind == 'butted':                                    # a lapped joint has two ends: one tucked under the other column, one lying on top of it. The one on top is no butt joint
+                    r = int(max(w, 1.0) * ppm) + 2; u0, u1, v0, v1 = max(x - r, 0), min(x + r, W), max(y - r, 0), min(y + r, H); mine = masks[k][v0:v1, u0:u1]; o2 = ((cover[v0:v1, u0:u1] - mine) > 0).astype(np.uint8)
+                    both = np.minimum(cv2.distanceTransform(mine, cv2.DIST_L2, 3), cv2.distanceTransform(o2, cv2.DIST_L2, 3))
+                    if both.max() / ppm >= TUCKED: kind = 'lapped'
+                res[kind] += 1; touch |= kind in ('tucked', 'butted', 'lapped')
             seams += touch; stubs += touch and o['len'] < 2 * o['w']
-        n = len(cs); meet = res['tucked'] + res['butted']
+        n = len(cs); meet = res['tucked'] + res['butted'] + res['lapped']
         out[col] = dict(columns=n, ends=dict(res), butted_share=round(res['butted'] / meet, 2) if meet else 0.0, stubs=int(stubs), stub_share=round(stubs / n, 2), short_columns=sum(o['len'] < 2 * o['w'] for o in cs), columns_joined_to_another=seams)
     return out
 

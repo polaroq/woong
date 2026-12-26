@@ -180,11 +180,6 @@
   "source": "excerpt",
   "note": "filled designs of 150 mm and up run 100-191 st/cm2 of bounding box"
  },
- "trims_good_per_1000": {
-  "value": 1.0,
-  "source": "excerpt",
-  "note": "0.6-1.0 trims per 1,000 stitches is good"
- },
  "trims_poor_per_1000": {
   "value": 2.4,
   "source": "excerpt",
@@ -318,12 +313,7 @@
  "satin_in_drawing_min_ratio": {
   "value": 3.0,
   "source": "guess",
-  "note": "inside a drawing of thin lines a stroke of 1.5 mm or more keeps its satin only if it is at least this many times longer than wide; short thick spots where lines meet stay run lines (L3 one technique per drawing)"
- },
- "junction_hole_margin_mm": {
-  "value": 0.4,
-  "source": "guess",
-  "note": "L7: where two satin strokes overlap at a junction the base fill is left out under them, except this margin, so nothing is three deep"
+  "note": "no longer used: in a drawing of run lines a stroke keeps its satin where the shape is thin_satin_below_mm wide or more over most of its length (it was: only if this many times longer than wide, which left short thick shapes as bare run lines)"
  },
  "uniform_thin_factor": {
   "value": 1.3,
@@ -394,11 +384,6 @@
   "value": 10,
   "source": "page",
   "note": "D2, G2, M14: touching fills of one colour differ in angle by at least 10 degrees (was 20, a guess; the plan checker already asked for 10)"
- },
- "dark_shape_min_mm": {
-  "value": 3.5,
-  "source": "guess",
-  "note": "no longer used: dark shapes were cut out of the line work by this width; they are now found by structure (ink_structure)"
  },
  "dark_shape_min_mm2": {
   "value": 4,
@@ -474,5 +459,110 @@
   "value": 1.0,
   "source": "guess",
   "note": "a hole smaller than this in a fill is sewn over (was a fixed number in the code)"
+ },
+ "prune_spur_ratio": {
+  "value": 1.7,
+  "source": "guess",
+  "note": "strokes.py: a branch of the skeleton that reaches less than this many times the radius of the circle in its junction is the spur into a corner, not a stroke (a square corner gives 1.41); was a fixed number in geom.py"
+ },
+ "hub_merge_factor": {
+  "value": 1.0,
+  "source": "excerpt",
+  "note": "strokes.py: two junctions are one hub if the branch between them is nowhere a clean ribbon and shorter than this many times the sum of their radii (their circles overlap; Soft Sight calls such a branch a bifurcation artefact)"
+ },
+ "rail_open_factor": {
+  "value": 0.7,
+  "source": "guess",
+  "note": "strokes.py: the edge of the shape is the rail of a stroke if it lies within this many model widths of its middle (1.4 half widths); farther away the side is open (the mouth of a branch) and the rail is the model's"
+ },
+ "blob_hub_ratio": {
+  "value": 1.6,
+  "source": "guess",
+  "note": "strokes.py: a hub whose circle is this many times wider than the widest stroke meeting in it is a dot of its own (four equal strokes crossing give 1.41)"
+ },
+ "pair_width_weight": {
+  "value": 1.44,
+  "source": "guess",
+  "note": "strokes.py: at a hub, two branches that differ in width by a factor of two count as much against being one stroke as the largest turn does (1 / ln 2). Was 0.5: a 2 mm outline ran on through a 6 mm teardrop because their directions agreed"
+ },
+ "pair_label_penalty": {
+  "value": 0.35,
+  "source": "page",
+  "note": "strokes.py: an outline carries on as an outline and a mark as a mark: pairing an outline with a mark costs this much (in units of the turn limit), so it only happens when it is clearly the straighter and no thinner way (illustration rule 14)"
+ },
+ "zone_chord_tol": {
+  "value": 0.25,
+  "source": "guess",
+  "note": "strokes.py: a branch is a clean ribbon where the chord across it is at most this much longer than the circle that fits there is wide (a wedge of 70 degrees still passes); longer means the chord runs out into something that joins there"
+ },
+ "rail_root_factor": {
+  "value": 1.5,
+  "source": "guess",
+  "note": "strokes.py: where a stroke stops under another, its root follows the real edge of the shape up to this many model widths from its middle (the fillet in the corner of a junction belongs to the stroke that stops, so the through stroke keeps a clean edge)"
+ },
+ "rail_flare_max": {
+  "value": 0.7,
+  "source": "guess",
+  "note": "strokes.py: where a stroke is not measured (in a hub, at its root, beyond its tip) a rail may move outwards by at most this much per unit of length, counted from the measured part, so it follows a fillet but cannot jump to the edge of another stroke"
+ },
+ "overlap_thin_mm": {
+  "value": 0.15,
+  "source": "measured",
+  "note": "J19/J22: where both strokes are thin (1.5 mm or less) the stopping stroke ends 0.15 mm inside the other. J22 left such ends at the edge and counted on pull compensation, but a thin satin gets almost none (C3: 0.05 mm) and compensation widens a column, it does not lengthen it; J19 gives 0.15 mm for strokes under 1 mm"
+ },
+ "rail_bridge_tol": {
+  "value": 0.15,
+  "source": "guess",
+  "note": "strokes.py: where a stroke is carried across a hub each rail runs straight from where it was last measured to where it is measured again; the edge of the shape is the rail there only if it lies within this share of that line (plus 0.1 mm). Farther out it is the edge of whatever joins there"
+ },
+ "tip_run_min_mm": {
+  "value": 1.0,
+  "source": "guess",
+  "note": "strokes.py: a stroke that tapers to nothing is a satin to its tip (the rails are held satin_min_draw_mm apart). Only a tip that is a hairline of its own - thinner than satin_min_draw_mm for at least this length and for at least twice the width of the stroke - is a run line from where the satin ends (practitioner_gaps.md: lashes and hair spikes, \"a run stitch that goes to the end ... with my classic satin, I go back to 1 millimeter\": drawn 0.6 mm sews about 1 mm). The factor two is the one that tells a stroke from a stub everywhere else"
+ },
+ "tip_run_under_mm": {
+  "value": 0.5,
+  "source": "guess",
+  "note": "strokes.py: the run line to a tip starts this far under the end of its satin and is sewn first (practitioner: \"starting from under the satin\")"
+ },
+ "edge_real_tol": {
+  "value": 0.2,
+  "source": "guess",
+  "note": "strokes.py: two branches at a hub share a real edge if the smooth curve from the rail of one to the rail of the other stays within this share of the narrower width (at least 0.25 mm) of the edge of the shape; then their turn is the angle between their directions (two strokes that merge side by side into a wider one continue each other although their middles are offset)"
+ },
+ "pair_width_max_ratio": {
+  "value": 2.5,
+  "source": "guess",
+  "note": "strokes.py: a stroke does not change its width by this factor or more across a hub; such a pair is never one stroke (the thin one stops at the wide one). Hand-cut fonts cut a hairline off a stem (measured_from_real_files.md, T junctions); the number itself is a guess"
+ },
+ "tip_run_max_ratio": {
+  "value": 2.0,
+  "source": "guess",
+  "note": "strokes.py: a stroke with a hairline tip is cut into a satin and a run line to the tip only if the run line is at most this many times as long as the satin; a longer thin part and the whole stroke is a run line (one stroke is sewn one way). The ratio itself is a guess"
+ },
+ "stop_under_wider_ratio": {
+  "value": 1.5,
+  "source": "guess",
+  "note": "strokes.py: where several strokes stop at one junction, a stroke that runs into another stopping stroke at least this many times as wide before it reaches the stroke that runs through, stops under that wide one (a thorn on the side of a shadow shape that sits on the outline belongs to the shape, not to the outline). The ratio is a guess"
+ },
+ "thin_cluster_share": {
+  "value": 0.33,
+  "source": "guess",
+  "note": "strokes.py: a cluster (a word, a small drawing) is drawn with run lines if less than this share of its ink lies in parts as wide as a satin must be; measured on the ink, not along the skeleton (a compact shape has a skeleton into every corner)"
+ },
+ "pocket_min_mm2": {
+  "value": 0.3,
+  "source": "guess",
+  "note": "strokes.py: a branch read as a spur (the skeleton's way into a corner) is a stroke after all if the strokes around it leave this much of its ink uncovered; the same size as the smallest hole the checker counts"
+ },
+ "taper_width_pct": {
+  "value": 75,
+  "source": "guess",
+  "note": "strokes.py: whether a stroke that runs out in a tip is too thin for a satin is judged by this percentile of its width (its wider part), not by its middle width: a claw 1.8 mm wide at its root is a satin wedge, not a run line"
+ },
+ "hole_min_mm2": {
+  "value": 0.3,
+  "source": "guess",
+  "note": "the smallest bare piece of the drawing that counts as a hole (thread spread 0.15 mm taken off): the checker all_check.py counts from here, and the layers engine accepts no satin for a thing that leaves one in it - the thing is read as strokes, then made one fill"
  }
 }
