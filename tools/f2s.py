@@ -24,7 +24,7 @@ def _cast(m, p, v, far):
     return None
 
 def cuts(m, turn_max_deg=70, min_r=3.0):
-    """-> (rungs, bridges, number of junctions cut, junctions with a through pair)"""
+    """-> (rungs, bridges, number of junctions cut, junctions with a through pair, how many of the rungs are junction mouths: they come first)"""
     h, w = m.shape; dt = ndi.distance_transform_edt(m); paths = geom.skeleton_paths(m, 0.3)[0]
     def rung(p, v, far):
         a, b = _cast(m, p, v, far), _cast(m, p, -np.asarray(v, float), far)
@@ -61,22 +61,83 @@ def cuts(m, turn_max_deg=70, min_r=3.0):
                 if best is None or s > best[0]: best = (s, i, j)
         if best:                                                     # a junction always belongs to someone: the straightest pair runs through, however much it turns
             a, b = mine[best[1]][2], mine[best[2]][2]; v = (b - a) / max(np.hypot(*(b - a)), 1e-9); bridges.append((a - v * 1.5, b + v * 1.5)); through += 1
+    mouths = len(rungs)
     for p in paths:                                                  # rungs along the arms, away from the junctions: the stitches stay square to the stroke
         q = geom.resample(p[0], 2.0)
         for i in range(6, len(q) - 6, 12):
             if any(np.hypot(*(q[i] - c)) < r + 9 for c, r in cores): continue
             t = q[i + 2] - q[i - 2]; hw = float(dt[int(q[i][1]) % h, int(q[i][0]) % w]); rg = rung(q[i], (-t[1], t[0]), 2.5 * hw + 6)
             if rg is not None: rungs.append(rg)
-    return rungs, bridges, len(cores), through
+    return rungs, bridges, len(cores), through, mouths
 
-def _write(m, rungs, bridges, path):
-    h, w = m.shape; cs, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
-    def dpath(c):
-        c = cv2.approxPolyDP(c, 0.6, True)[:, 0, :]; return 'M ' + ' L '.join(f'{x / PPM:.2f},{y / PPM:.2f}' for x, y in c) + ' Z'
+def _shapes(m):
+    """The shape as Ink/Stitch gets it: one entry per connected shape, [its outer edge, its holes...] (px polygons).
+    Ink/Stitch reads one path as 'the biggest ring is the outside, every other ring is a hole in it', and repairs a ring that
+    touches or crosses itself into a different shape without a word. So the edge is traced as smooth curves (potrace), the rings
+    are put together by the even-odd rule into valid polygons, and every polygon is a path of its own. A pixel edge followed
+    step by step touches itself wherever two pixels meet at a corner; that is what made whole outlines come back without satin."""
+    import potrace
+    from functools import reduce
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    def bez(p0, p1, p2, p3, n=8): t = np.linspace(0, 1, n)[1:, None]; return (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3
+    rings = []
+    for curve in potrace.Bitmap(~m.astype(bool)).trace(turdsize=2, alphamax=1.0, opticurve=True, opttolerance=0.2):      # this potrace binding takes the background as set
+        P = lambda q: np.array([q.x, q.y], float); cur = P(curve.start_point); pts = [cur[None]]
+        for seg in curve.segments:
+            e = P(seg.end_point)
+            if seg.is_corner: pts += [P(seg.c)[None], e[None]]
+            else: pts.append(bez(cur, P(seg.c1), P(seg.c2), e))
+            cur = e
+        r = np.vstack(pts)
+        if len(r) >= 4:
+            g = Polygon(r).buffer(0)
+            if not g.is_empty and g.area > 4: rings.append(g)
+    if not rings: return []
+    geomv = reduce(lambda a, b: a.symmetric_difference(b), sorted(rings, key=lambda g: -g.area))     # even-odd: a ring inside a ring is a hole, inside that a shape again
+    out = []
+    for g in (geomv.geoms if hasattr(geomv, 'geoms') else [geomv]):
+        if g.geom_type != 'Polygon' or g.area < 4: continue
+        g = g.simplify(0.15)
+        if not g.is_valid: g = g.buffer(0)
+        if g.geom_type != 'Polygon' or g.is_empty: continue
+        out.append([np.asarray(g.exterior.coords)[:-1]] + [np.asarray(i.coords)[:-1] for i in g.interiors if Polygon(i).area > 2])
+    return out
+
+def _outline(m, shapes=None): return [r for sh in (_shapes(m) if shapes is None else shapes) for r in sh]
+
+def accepted(m, rungs, bridges, mouths, shapes=None):
+    """What Ink/Stitch's Fill to Satin will take, by its own conditions (lib/extensions/fill_to_satin.py, _validate_rungs and
+    _get_segments), applied before the shape is sent, because it drops what does not fit without a word and one dropped rung
+    can leave a whole shape without a column:
+      a rung crosses the outline at exactly two points;  no rung crosses another rung inside the shape (it drops both: we keep
+      the junction mouth over a rung along an arm, else the shorter);  a bridge lies inside the shape and joins exactly two rungs.
+    -> (rungs, bridges, {what was taken out})"""
+    rings = [LineString(np.vstack([c, c[:1]])) for c in _outline(m, shapes) if len(c) >= 3]; out = dict(not_two_crossings=0, crossing_rungs=0, bad_bridges=0)
+    if not rings: return [], [], out
+    from shapely.geometry import MultiLineString
+    edge = MultiLineString(rings); L = [LineString([a, b]) for a, b in rungs]; ok = []
+    for i, g in enumerate(L):
+        x = g.intersection(edge); n = len(x.geoms) if x.geom_type == 'MultiPoint' else 1 if x.geom_type == 'Point' else 0 if x.is_empty else 9
+        if n == 2: ok.append(i)
+        else: out['not_two_crossings'] += 1
+    gone = set()
+    for i in sorted(ok, key=lambda i: (i < mouths, -L[i].length)):  # rungs along arms first, the longer first: those give way
+        if any(j != i and j not in gone and L[i].crosses(L[j]) for j in ok): gone.add(i)
+    out['crossing_rungs'] = len(gone); ok = [i for i in ok if i not in gone]; kept = [L[i] for i in ok]; bs = []
+    for a, b in bridges:
+        g = LineString([a, b])
+        if sum(g.intersects(r) for r in kept) == 2 and not g.intersects(edge): bs.append((a, b))
+        else: out['bad_bridges'] += 1
+    return [rungs[i] for i in ok], bs, out
+
+def _write(m, rungs, bridges, path, shapes=None):
+    h, w = m.shape; shapes = _shapes(m) if shapes is None else shapes
+    def dpath(c): return 'M ' + ' L '.join(f'{x / PPM:.3f},{y / PPM:.3f}' for x, y in c) + ' Z'
     L = lambda a, b: f'M {a[0] / PPM:.2f},{a[1] / PPM:.2f} L {b[0] / PPM:.2f},{b[1] / PPM:.2f}'
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" {ink.NS} width="{w / PPM}mm" height="{h / PPM}mm" viewBox="0 0 {w / PPM} {h / PPM}">',
          '<metadata><inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version></metadata>',
-         f'<g id="all"><path id="ink" d="{" ".join(dpath(c) for c in cs if len(c) > 8)}" style="fill:#000000;fill-rule:evenodd;stroke:none"/>']
+         '<g id="all">'] + [f'<path id="ink{i}" d="{" ".join(dpath(c) for c in sh)}" style="fill:#000000;fill-rule:evenodd;stroke:none"/>' for i, sh in enumerate(shapes)]
     s += [f'<path id="r{i}" d="{L(a, b)}" style="fill:none;stroke:#ff0000;stroke-width:0.1"/>' for i, (a, b) in enumerate(rungs)]
     s += [f'<path id="b{i}" d="{L(a, b)}" style="fill:none;stroke:#0000ff;stroke-width:0.1"/>' for i, (a, b) in enumerate(bridges)]
     open(path, 'w').write('\n'.join(s) + '</g></svg>')
@@ -96,19 +157,40 @@ def satins(mask, tuck_px=5.5, turn_max_deg=70, keep=None):
     inner (which of its two ends lies inside the shape, i.e. meets other line work), tucked_under (indices it lies under)."""
     m = mask.astype(bool); h, w = m.shape
     if m.sum() < 30: return [], dict(junctions=0, through=0, rungs=0)
-    rungs, bridges, nj, nthrough = cuts(m, turn_max_deg); info = dict(junctions=nj, through=nthrough, rungs=len(rungs), bridges=len(bridges))
+    shapes = _shapes(m); rungs, bridges, nj, nthrough, mouths = cuts(m, turn_max_deg); rungs, bridges, taken = accepted(m, rungs, bridges, mouths, shapes)
+    info = dict(junctions=nj, through=nthrough, rungs=len(rungs), bridges=len(bridges), taken_out=taken, cover=0.0)
     if not rungs: return [], info
-    d = keep or tempfile.mkdtemp(prefix='f2s_'); src, out = os.path.join(d, 'in.svg'), os.path.join(d, 'out.svg'); _write(m, rungs, bridges, src)
-    ok, said = ink.run('fill_to_satin', src, out, ids=['all'], limit=900, skip_end_section=False, pull_compensation_mm=0, center=False, contour=False, zigzag=False, keep='none')
-    if not ok: info['failed'] = said[:300]; return [], info
+    d = keep or tempfile.mkdtemp(prefix='f2s_'); lab, _ = ndi.label(m, np.ones((3, 3), int)); jobs = {}
+    def of(a, b): x, y = int(round((a[0] + b[0]) / 2)), int(round((a[1] + b[1]) / 2)); return int(lab[min(max(y, 0), h - 1), min(max(x, 0), w - 1)])
+    from shapely.geometry import Polygon
+    for sh in shapes:                                                # every connected shape is sent by itself with its own rungs: Ink/Stitch tries every rung on every shape
+        q = Polygon(sh[0], sh[1:]).representative_point(); k = int(lab[min(max(int(round(q.y)), 0), h - 1), min(max(int(round(q.x)), 0), w - 1)])
+        if k: jobs[k] = dict(shape=sh, rungs=[], bridges=[])
+    for r in rungs:
+        if of(*r) in jobs: jobs[of(*r)]['rungs'].append(r)
+    for b_ in bridges:
+        if of(*b_) in jobs: jobs[of(*b_)]['bridges'].append(b_)
+    jobs = [j for j in jobs.values() if j['rungs']]
+    def one(n):
+        j = jobs[n]; src, out = os.path.join(d, f'in{n}.svg'), os.path.join(d, f'out{n}.svg'); _write(m, j['rungs'], j['bridges'], src, [j['shape']])
+        for _ in range(2):                                           # a second try: several Xvfb starting at once can collide
+            ok, said = ink.run('fill_to_satin', src, out, ids=['all'], limit=300, skip_end_section=False, pull_compensation_mm=0, center=False, contour=False, zigzag=False, keep='none')
+            if ok: return open(out, errors='replace').read()
+        return None
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as ex: outs = list(ex.map(one, range(len(jobs))))
+    info['shapes_sent'] = len(jobs); info['shapes_failed'] = sum(o is None for o in outs)
     cols = []
-    for dd in re.findall(r'<path d="([^"]+)"[^>]*satin_column="True"', open(out, errors='replace').read()):
+    for dd in re.findall(r'<path\b[^>]*?\sd="([^"]+)"[^>]*satin_column="True"', ''.join(o or '' for o in outs)):     # other attributes may come before d
         subs = [np.array([[float(v) for v in p.split()] for p in re.findall(r'[\d.\-e]+ [\d.\-e]+', s)]) * PPM for s in dd.split('M') if s.strip()]
         subs = [s for s in subs if len(s) >= 2]
         if len(subs) < 2: continue
         r1, r2 = subs[0], subs[1]
         if np.hypot(*(r1[0] - r2[0])) + np.hypot(*(r1[-1] - r2[-1])) > np.hypot(*(r1[0] - r2[-1])) + np.hypot(*(r1[-1] - r2[0])): r2 = r2[::-1]
         cols.append(dict(L=r1, R=r2, rungs=[(s[0], s[-1]) for s in subs[2:]], poly0=np.vstack([r1, r2[::-1]]).astype(np.float32)))
+    got = np.zeros((h, w), np.uint8)                                 # what Ink/Stitch really made a column of: the caller decides what a shortfall means
+    for o in cols: cv2.fillPoly(got, [o['poly0'].round().astype(np.int32)], 1)
+    info['cover'] = round(float((got > 0)[m].mean()), 3)
     def inside(p): x, y = int(round(p[0])), int(round(p[1])); return 0 <= x < w and 0 <= y < h and m[y, x]
     box = [(float(o['poly0'][:, 0].min()), float(o['poly0'][:, 1].min()), float(o['poly0'][:, 0].max()), float(o['poly0'][:, 1].max())) for o in cols]
     for i, c in enumerate(cols):                                     # an end that lies inside the shape runs on under whatever it meets
