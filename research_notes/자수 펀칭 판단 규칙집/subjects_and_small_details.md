@@ -41,6 +41,10 @@ Five habits recur in every walkthrough, whatever the subject: (1) a fill is draw
 - **X16.** IF a top object is small / THEN give it no underlay (eye glint, small highlights), density 0.5–0.6 mm / WHY "don't want too many stitches on top of each other". — [EL, hummingbird](https://www.youtube.com/watch?v=u5mzxTJKJIA); [EL, anime eyes](https://www.youtube.com/watch?v=RASAxdXTlCk) [V]
 - **X17.** IF it is first-sewn / THEN it reads as furthest back; order objects back to front. — [EL, "Flower Embroidery Designs"](https://embroiderylegacy.com/embroidery-digitizing-flower-embroidery-designs/); teddy ears behind head — [John Deer, satin lesson](https://www.youtube.com/watch?v=WH-RlNIHKOs) [V]
 
+- **X18.** IF a later object will cover a spot (berries over a leaf cluster) / THEN route the same-colour connector runs through that spot, behind the later object; sew the covering object last / WHY the connector disappears, so each colour sews with no trim: "the only trim is the color change". — [OML, "Learn to digitize Holly" (video)](https://www.youtube.com/watch?v=U7moZrzOb-A) [V]
+- **X19.** IF two satin halves meet along a seam (two-sided leaf) / THEN overlap them more than two fills would need / WHY "the satin stitches pull quite a bit" and the two halves pull in opposite directions, so the seam opens. — [OML, Holly](https://www.youtube.com/watch?v=U7moZrzOb-A) [V]
+- **X20.** Second-hand numbers for hole vs lay-on: never more than two full-density fill layers; no hole when the top object is under 5 × 5 mm; when a hole is cut, place its edge 1–2 mm inside the top object's edge (at least 2 mm on fleece); base at 0°, top at 90°; small top details as satin, not a third tatami. — [EmbroideryHoopStore commentary on a Hatch 3 lesson](https://embroideryhoopstore.com/blogs/articles/stop-bulletproof-stitching-in-hatch-embroidery-3-layering-stitch-angles-and-digitize-holes-that-actually-sew-clean) [S] (the layer cap is already in `pro_craft_and_quality.md`; the 5 mm and 1–2 mm figures are new)
+
 ### Inferences
 - [?] X1 + X2 + X3 together answer "why do fills that touch overlap": every fill edge moves inward along its stitch direction, so two fills drawn edge-to-edge always open a gap; one of them must be drawn under the other or under an outline. A program should never emit two touching fills with a shared boundary and no overlap.
 - [?] X4 + X5 + X6 + X10 together answer "why is a fill ringed with satin": the ring hides the fill's stepped edge, hides the travel runs, absorbs small registration error, and is thick enough (≥1 mm) to cover the overlap. When the ring must not be seen, it is sewn in the fill's own colour (X6).
@@ -79,6 +83,9 @@ The working floor for satin is **1 mm** (some sources 0.8 mm, one 1.5 mm). Below
 - **S18.** IF the design size changes / THEN re-decide every object's stitch type; do not shrink a finished stitch file. "The smaller you do your work the less detail you can have." — [OML, small embroidery](https://www.youtube.com/watch?v=gKgp_MlEyx4) [V]
 - **S19.** IF two feet / hands / paws are tiny and complex / THEN draw the far one as a single satin shape ("When shapes are very complex and very small, it's just better to not overthink them"). — [EL, hummingbird](https://www.youtube.com/watch?v=u5mzxTJKJIA) [V]
 - **S20.** IF the product is a cap / THEN the design is under about 2½ in tall on a six-panel cap (as little as 1¼ in on a military cap); enlarge or crop the main face instead of shrinking the whole logo; sew bottom-up and centre-out. — [Erich Campbell, "Designing For (not Against) Headwear"](https://www.erichcampbell.com/designing-headwear/); [EL, "Kawaii hat"](https://www.youtube.com/watch?v=ke3HdGQqtPs) [V]
+- **S22.** IF a bold line is wanted without satin / THEN a run line with many repeats (7 passes on a 145 mm bunny outline; whiskers = bean run with 3 repeats) / WHY passes add thickness while the line stays one needle path wide. — [EL, "Chic Bunny" tutorial](https://embroiderylegacy.com/design-doodler-tutorial-chic-bunny/); [EL, "Easter Bunny Bag" tutorial](https://embroiderylegacy.com/easter-bunny-bag-digitizing-tutorial/) [V]
+- **S23.** Small solid shapes in two EL beginner designs: 5 mm circle (flower centre) and about 7.5 mm heart petals = satin-pattern fill at 0.35 mm; round eyes = satin fill at 0.30 mm, stitch length 3.5 mm; heart nose = satin fill 0.30 mm; soft cheeks = loose tatami 0.60 mm, stitch length 4 mm. — same two pages [V]
+- **S24.** IF a thin stem or line in a 170 mm flower / THEN fixed-width satin 1 mm (2 mm was tried and judged too heavy). — [EL, "How to Digitize a Beautiful Flower Design" (video)](https://www.youtube.com/watch?v=gdSb_ybj-wI) [V]
 - **S21.** Second-hand numbers, not verified on the page: doubled lines need ≥ 0.80 mm between them and under 0.50 mm read as solid; a 2 mm area packed with detail knots or breaks thread; dots under 1 mm radius → a single satin tack stitch; minimum gap between elements 0.5–1 mm; hand-placed stitches at least 0.5 mm apart (1.5 mm is safe) ([itonoho, stitch-point article](https://itonoho.com/stitch-point/)). [S]
 
 ### Inferences
@@ -125,6 +132,8 @@ An eye is built in a fixed order: hidden runs → coloured fill (overlapped unde
 
 **Whiskers**
 - **E16.** IF whiskers on a small cartoon animal (2.2–2.4 in) / THEN run stitch 2.5 mm, go and return, sewn last, in white / WHY they must lie over every other layer; a satin whisker would be under 1 mm. — [EL, "Kawaii hat"](https://www.youtube.com/watch?v=ke3HdGQqtPs) [V]
+
+- **E17.** Order on a 10 in appliqué bunny face: outline run → cheeks (loose fill) → eyes (satin fill) → whiskers (bean run, 3 repeats) → nose (satin fill) → a copy of the outline run again, last / WHY the repeated outline re-draws the edge after the inner parts have shifted the fabric. — [EL, "Easter Bunny Bag" tutorial](https://embroiderylegacy.com/easter-bunny-bag-digitizing-tutorial/) [V]
 
 ### Inferences
 - [?] Hole or no hole under an eye depends on size: Carlo's big eye and the hummingbird's glint use holes; the anime eye, teddy eyes and mouse eye are laid on. Combined with S11, a workable threshold is "cut a hole only when the top part is wide enough to be its own fill (over about 7 mm) or when a light part would sit on a dark one".
@@ -186,6 +195,10 @@ Fur and feathers are built from **several thin layers that add up to one full la
 - **A13.** IF a curled tail / THEN spiral satin at 0.3 mm over a tatami underlay at 2 mm so the underlay does not show. IF spots / dots on the skin / THEN laid on top as individual small objects, branched (S8). IF zigzag marks / THEN single run on the eye, triple run on the body. — same page [V]
 - **A14.** IF the product is a cap / THEN the tail (or any part off to one side) is a separate object so the whole can still sew centre-out, bottom-up. — [Erich Campbell, fur review](https://www.youtube.com/watch?v=rpbKAFOwrmc) [V]
 
+- **A15.** IF short body fur (squirrel) / THEN one "global underlay" = a tatami traced round the whole animal at 1 mm spacing, with all per-object underlays removed; body in fuzzy tatami patterns (Hatch 38 and 43) curved with the Florentine effect; shading objects at wider spacing; outlines and inner lines joined into one continuous two-pass object (Redwork), which needs the lines to "touch or cross over". — [Hatch, "Cyril the Squirrel" (2024)](https://hatchembroidery.com/resources/blog/cyril-the-squirrel) [V]
+- **A16.** IF a small wing / THEN one object with an embossed oval pattern that turns with the stitch angle, instead of separate feathers; body = fuzzy tatami 38 curved (Florentine). — [Hatch, "King Parrot" (2024)](https://hatchembroidery.com/resources/blog/digitizing-animals-with-hatch-embroidery-free-king-parrot-design) [V]
+- **A17.** Second-hand, spots on a cheetah: spots are "still fur" — no underlay, rough edges; keep the jumps between spots running in the fill direction so they need no trim (Ignition Drawing, "Digitizing Animals"; host not reachable). [S]
+
 ### Inferences
 - [?] Spots and stripes, lay-on vs knock-out: every reachable example lays small markings on top (A13, S8, S11). No example of knock-out stripes was found. Rule for a program: marking narrower than about 7 mm → lay on, different angle (X7); wider → treat as its own fill with X2 overlap.
 - [?] Suckers on a tentacle are "many small dots of one colour": apply S7 (ring of run stitch if tiny, satin dot ≥ 1 mm if not) and S8 (branch them). A tentacle is a long tapering column: satin while 1–7 mm wide, turning with the curve, S5 at the tip. Not stated by any source.
@@ -211,6 +224,10 @@ A leaf is two separate halves with different angles, never one object; small lea
 - **L5.** IF dewdrops or flower-centre dots / THEN S7; stems satin or backstitch; too many different textures flatten a bouquet. — [EL, "Flower Embroidery Designs"](https://embroiderylegacy.com/embroidery-digitizing-flower-embroidery-designs/) [V]
 - **L6.** IF leaves are small / THEN drop veins and gradients ("small always means less detail"; gradient fills are "not nearly as good" when too small); remove overlaps only on large pieces. — [OML, leaves](https://www.youtube.com/watch?v=JWGxHQPRuAo) [V]
 
+- **L7.** IF petals or leaves sit side by side / THEN each is its own fill with its own angle, each lapping "ever so slightly" under its neighbour; a symmetric flower is digitized as one half, then duplicated and mirrored. — [EL, "Beautiful Flower Design" (video)](https://www.youtube.com/watch?v=gdSb_ybj-wI) [V]
+- **L8.** IF holly / THEN a two-sided leaf (two satin halves, X19) looks better than a one-piece leaf unless it is small; berries last, over the connectors (X18). — [OML, Holly](https://www.youtube.com/watch?v=U7moZrzOb-A) [V]
+- **L9.** Second-hand, sunflower practice plan: each petal its own fill, centre fill, leaves satin, stems fixed-width satin (Embroidery Gatherings; host not reachable). [S]
+
 ### Gaps
 - Trees (beyond the rulebook), wreaths and laurel: nothing new found. [?] A laurel is a chain of small leaves: each leaf a single satin across its width when 1–7 mm wide, branched along the stem run (S8).
 
@@ -229,6 +246,8 @@ Evidence exists for stars, flames and reflective objects. Most other objects in 
 - **O5.** IF a circular motif is filled horizontally / THEN it sews as an oval; pre-distort it back to a circle. — Cummins in [Impressions, "On Design: Mighty Shot"](https://impressionsmagazine.com/embroidery/design-digitizing/on-design-mighty-shot/) [V]
 - **O6.** Second-hand: a house — guide lines for the windows of each floor, the wall colour first, roof and details last, window and eaves in one colour stop (Bernina blog; host not reachable). [S]
 - **O7.** Second-hand: a banner/ribbon — straight nodes at the fishtail cuts, curved nodes on the flowing edges, curved fill (Florentine) so the stitches follow the ribbon, text on a baseline curved to match ([embroideryhoopstore, Hatch banner tutorial](https://embroideryhoopstore.com/blogs/articles/hatch-embroidery-digitizing-banners-closed-shape-tutorial)). [S]
+
+- **O8.** Second-hand, banner with text over a background: tatami banner, rows turned to follow the ribbon; text digitized after the banners; background, border and other objects under the banner cut away with Remove Overlaps; banner spacing settled at 0.50 mm after a 0.70 mm trial ([EmbroideryHoopStore write-up of Gentleman Crafter's series, part 4](https://embroideryhoopstore.com/blogs/articles/hatch-embroidery-digitizing-refinement-density-overlaps-texture)). [S]
 
 ### Gaps
 - **Nothing found for:** vehicles, tools, weapons, balls (beyond the rulebook), crowns, water, clouds, smoke, lightning, globes, mountains.
@@ -249,11 +268,14 @@ Circles are pre-distorted; parallel satin lines are kept apart or reduced; const
 - **G5.** IF a design is symmetric / THEN digitize one side and duplicate/mirror it (eyes E6). [V]
 - **G6.** Second-hand: on a cap a flat-round circle turns egg-shaped from the crown's profile; the usual remedy is a smaller design ([Impressions, "Working with the Limitations of Lids"](https://impressionsmagazine.com/process-technique/working-with-the-limitations-of-lids/16235/)). A fill that pushes past a narrow border is drawn short of it; about 0.17–0.20 mm clearance for a full-density satin in 40 wt ([Impressions, "Preventing Embroidery Digitizing Disasters: Part 1"](https://impressionsmagazine.com/process-technique/isolating-embroidery-problems-digitizing-vs-execution-pull-push-distortion/168424/)). [S]
 
+- **G7.** IF equal stripes across a shape (flag stripes inside a star) / THEN draw one rectangle, set its angle, then duplicate it and move it down for each further stripe; trim all to the shape afterwards with Remove Overlaps, the cutter ("stamp") placed lowest in the sequence / WHY copies are identical in width, angle and stitch settings; cutting removes hidden stitching so the piece is "not too thick or rigid". Small stars = satin shapes placed by a circular array (5 copies). — [Hatch, "Digitizing the Patriotic Star" (2024)](https://hatchembroidery.com/resources/blog/digitizing-the-patriotic-star-embroidery-design) [V]
+
 ### Inferences
 - [?] Equal thin parallel lines: sew all with the same object type, same width, same underlay and the same direction of travel, so each distorts identically. No source states this.
 
 ### Gaps
-- **Straight stripes, chevrons, squares, rings (minimum ring width), keeping lines straight and equal: nothing direct found.**
+- Straight stripes: only G7 (duplicate one stripe; no numbers for stripe width or gap).
+- **Chevrons, squares, rings (minimum ring width), and how thin parallel lines are kept straight and equal while sewing: nothing direct found.**
 
 ---
 
@@ -276,12 +298,14 @@ Circles are pre-distorted; parallel satin lines are kept apart or reduced; const
 ## 9. Clothing on characters (the named gap)
 
 ### Takeaway
-**No reachable source describes how to digitize clothing on a figure** — folds, collars, belts, sleeves, cuffs, hems, pockets, buttons, shoes or hats. The written sources (Embroidery Legacy, Hatch blog, Impressions, Campbell, Goodall) have no such article, and searches in English, Korean, Chinese and Japanese returned drawing tutorials, not digitizing ones. The lessons most likely to show it (gnome and anime-character walkthroughs on YouTube) could not be read; see "Access" below. The rulebook's clothing rules therefore remain inference.
+**No reachable source describes how to digitize clothing on a figure** — folds, collars, belts, sleeves, cuffs, hems, pockets, buttons, shoes or hats. The written sources (Embroidery Legacy, Hatch blog, Impressions, Campbell, Goodall) have no such article, and searches in English, Korean, Chinese and Japanese returned drawing tutorials, not digitizing ones. The lessons most likely to show it (gnome and anime-character walkthroughs on YouTube) could not be read; see "Access" below. The single clothing statement found is second-hand (C4: a scarf as two fill segments, a hat as one). The rulebook's clothing rules therefore remain inference.
 
 ### Cited Findings (transferable only)
 - **C1.** IF a figure's base is one colour / THEN split it into parts (tail / body / face on the cat) each with its own fill, overlapped to mid-outline (A6, X1). [V] for the cat; [?] for garments.
 - **C2.** IF inner lines and silhouette lines are both satin / THEN inner lines thinner (2.0–2.2 mm vs 2.5 mm) (E15). [V] for a teddy; [?] for fold lines.
 - **C3.** IF a long band curves (ribbon) / THEN curved fill following the band (O7). [S]
+
+- **C4.** Second-hand, the only clothing statement found: in a snowman practice plan the **scarf is traced as two fill segments** and the hat as one fill; nose satin, face run stitches; background shapes first, details last (Embroidery Gatherings, Floriani lesson; host not reachable, seen only in a search summary). [S]
 
 ### Inferences
 - [?] Garment panel = one fill per panel with its own angle (changing angle between neighbouring panels reads as a seam without a line; supported in general by Campbell: stitch-angle difference changes brightness between elements — [Impressions 2025](https://impressionsmagazine.com/process-technique/custom-machine-embroidery-digitizing-101-how-to/167083/) [V] for the optical fact).
@@ -309,5 +333,6 @@ Circles are pre-distorted; parallel satin lines are kept apart or reduced; const
 
 - **Hosts unreachable from this environment (need allowlisting):** blog.bernina.com, www.ignitiondrawing.com, mrxstitch.com, videos.hatchembroidery.com, wilcom.com, bilibili (api.bilibili.com). images-magazine.com/badge-of-distinction returned an empty page.
 - **YouTube lessons refused by a bot check (not retried further):** yj2H4WbBo50, Q1uzwvAfOfs, G9VR4KbmosU, 2P68985-Zak, QWVD4fSVGZU, DHLRuZtvkcM, mhXHEfdeDY4, QZU1qzQ_D-k, mdV0Mlx6JJo, X3BXZUDonLc, b9nkh02DiJk, lM-DovrPUzU.
-- **YouTube lessons that hit a rate limit (gnome and anime-character walkthroughs, the best clothing candidates):** EZ6CfixszMY, 2YjVRn1F1qg, cag_aC42Q7E, Gkj6ekwaD_g, r0Sdh9SXgvk, u1NU-ZUl1QY, ioQRlQZvTbo, CW0g61wzwDQ, nJp3Obg1_gM, aKotpxzoIM0, GwMo7tCLLsA. Status of a later retry is recorded in the addendum below.
+- **YouTube lessons that hit a rate limit (gnome and anime-character walkthroughs, the best clothing candidates):** EZ6CfixszMY, 2YjVRn1F1qg, cag_aC42Q7E, Gkj6ekwaD_g, r0Sdh9SXgvk, u1NU-ZUl1QY, ioQRlQZvTbo, CW0g61wzwDQ, nJp3Obg1_gM, aKotpxzoIM0, GwMo7tCLLsA. Two later retries, hours apart, were refused again with a new one-hour wait each time; none of these was read.
+- **Further hosts unreachable:** members.asicentral.com (Campbell's how-to columns), embroiderygatherings.com (written practice lessons, including the snowman with scarf and hat). edutechwiki.unige.ch returned HTTP 503 twice (Ink/Stitch emoji tutorial, which covers eyes, mouths and hands on small cartoons).
 - **Korean / Chinese / Japanese practitioner sources on subjects:** searches returned nothing on eyes, clothing or animals; only itonoho's general articles (already in the rulebook).
