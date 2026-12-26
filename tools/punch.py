@@ -155,7 +155,12 @@ def plan_parts(M, colors, lum, art, ink, thread=None):
         hit[np.unique(lab[(cv2.dilate((art & ~M[ink]).astype(np.uint8), k3) > 0) & M[ink]])] = True; hit[0] = False
         alone = M[ink] & ~hit[lab]; netm = M[ink] & hit[lab]
         solid = split_by_width(netm | ground)[0]
-        solid = solid & netm; line = netm & ~solid
+        solid = solid & netm; cc, k = ndi.label(solid)
+        if k:                                                        # wide line colour is a thing of its own only if the drawing bounds it: where most of
+            ring = (cv2.dilate(cc.astype(np.float32), np.ones((5, 5), np.uint8)).astype(np.int32)) * (cc == 0)      # its edge is a cut inside the line colour it is the thick part of an outline
+            n_all = np.bincount(ring.ravel(), minlength=k + 1); n_cut = np.bincount(ring[netm].ravel(), minlength=k + 1)
+            solid = (n_cut <= R('solid_cut_max_share') * np.maximum(n_all, 1))[cc] & solid
+        line = netm & ~solid
     owned = np.where(line & (d_p <= r_own), near, 0)
     parts = []; pmap = np.zeros((H, W), np.int32)
     def add(c, role, lab, sls):
