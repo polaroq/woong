@@ -414,6 +414,8 @@ def stroke_objects(mask, centre=None):
     if SATIN_BY != 'ins': return own_stroke_objects(mask, centre)
     objs0, rest0, cov0, info, as_run = own_stroke_objects(mask, centre); nets = [o for o in objs0 if o['kind'] == 'net']
     thick = mask & ~as_run; cols, fi = f2s.satins(thick, R('overlap_design_mm') * PPM, R('junction_turn_max_deg'))
+    if os.environ.get('F2S_DUMP'):                                 # for looking into one run: every call's shape, columns and what the own logic drew as run lines
+        import pickle; n_ = len(os.listdir(os.environ['F2S_DUMP'])); pickle.dump(dict(mask=mask, as_run=as_run, cols=cols, fi=fi, nets=[o.get('c') for o in nets]), open(os.path.join(os.environ['F2S_DUMP'], f'{n_:04d}.pkl'), 'wb'))
     if 'failed' in fi: print('  fill to satin failed, own columns used:', fi['failed'][:120], flush=True); return objs0, rest0, cov0, info, as_run
     keep = [i for i, c in enumerate(cols) if c['width'] >= R('run_max_width_mm') and len(c['L']) >= 2 and len(c['R']) >= 2 and cv2.contourArea(c['poly']) >= 0.5 * PPM ** 2]
     new = {i: n for n, i in enumerate(keep)}; objs = []; covered = np.zeros(mask.shape, np.uint8)
