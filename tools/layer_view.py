@@ -25,7 +25,15 @@ def main(picture, snap, plan_path, out):
     for o in plan['objects']: steps.setdefault(o['layer'], []).append(o)
     cum = np.full((H, W, 3), PAPER, np.uint8); tmap = cum.copy(); panels = []
     def lighten(rgb, k=0.35): return tuple(int(v + (255 - v) * k) for v in rgb)
-    for n, layer in enumerate(sorted(steps), 1):
+    line_layer = plan.get('line_work', {}).get('layer', 10 ** 6); done = [False]
+    def draw_lines():
+        done[0] = True
+        lines = art & (L == 0) | (art & np.isin(L, [i for i, p in info.items() if p['role'] != 'colour piece' and i not in used_dark]) & (tmap == np.array(PAPER)).all(2))
+        prev = (cum * 0.45 + np.array(PAPER) * 0.55).astype(np.uint8); cum[lines] = line_rgb; tmap[lines] = DARK
+        pan = prev.copy(); pan[lines] = line_rgb; panels.append((pan, f'{len(panels) + 1}. 선·테두리', '사틴(가는 선은 러닝)', DARK))
+    for layer in sorted(steps):
+        if layer > line_layer and not done[0]: draw_lines()
+        n = len(panels) + 1
         prev = (cum * 0.45 + np.array(PAPER) * 0.55).astype(np.uint8); new = np.zeros((H, W), bool); cap = []
         for o in steps[layer]:
             cids = [i for i in o['pieces'] if info[i]['role'] == 'colour piece']
@@ -33,7 +41,7 @@ def main(picture, snap, plan_path, out):
                 m = art & np.isin(near, cids) & ~np.isin(L, o.get('knocked_out_by', [])); rgb = line_rgb
                 cum[m] = rgb; cum[m & hatch((H, W), o['direction'], 1.4, 0.22)] = lighten(rgb); tmap[m] = BLUE
             elif o['type'] == 'fill':
-                m = art & np.isin(near, cids); rgb = hexrgb(info[cids[0]]['colour'])
+                m = (art & np.isin(near, cids) & ~np.isin(L, list(used_dark))) if cids else np.isin(L, o['pieces']); rgb = hexrgb(info[o['pieces'][0]]['colour'])
                 cum[m] = rgb; cum[m & hatch((H, W), o['direction'], 1.4, 0.22)] = lighten(rgb); tmap[m] = BLUE
             else:
                 ids = list(o['pieces'])
@@ -55,9 +63,7 @@ def main(picture, snap, plan_path, out):
         pan = prev.copy(); pan[new] = cum[new]
         names = ' / '.join(c[0] for c in cap); kinds = ' / '.join(dict.fromkeys(c[1] for c in cap))
         panels.append((pan, f'{n}. {names}', kinds, BLUE if 'tatami' in kinds or '타타미' in kinds else RED))
-    lines = art & (L == 0) | (art & np.isin(L, [i for i, p in info.items() if p['role'] != 'colour piece']) & (tmap == np.array(PAPER)).all(2))
-    prev = (cum * 0.45 + np.array(PAPER) * 0.55).astype(np.uint8); cum[lines] = line_rgb; tmap[lines] = DARK
-    pan = prev.copy(); pan[lines] = line_rgb; panels.append((pan, f'{len(panels) + 1}. 선·테두리', '사틴(가는 선은 러닝)', DARK))
+    if not done[0]: draw_lines()
     panels.append((cum.copy(), '완성 모습', '', None)); panels.append((tmap, '종류 지도', '파랑=타타미  빨강=사틴  회색=선·테두리', None))
     src = cv2.cvtColor(cv2.imread(picture, cv2.IMREAD_UNCHANGED), cv2.COLOR_BGRA2RGBA); a = src[..., 3:4] / 255.0
     src = (src[..., :3] * a + np.array(PAPER) * (1 - a)).astype(np.uint8); src = cv2.resize(src, (W, H), interpolation=cv2.INTER_AREA); panels.append((src, '원본', '', None))
@@ -68,6 +74,7 @@ def main(picture, snap, plan_path, out):
         x, y = 14 + (k % cols) * (pw + 14), 14 + (k // cols) * (ph + ch + 14)
         sheet.paste(Image.fromarray(cv2.resize(im, (pw, ph), interpolation=cv2.INTER_AREA)), (x, y + ch))
         while dr.textlength(t1, font=f1) > pw and len(t1) > 8: t1 = t1[:-2]
+        while dr.textlength(t2, font=f2) > pw and len(t2) > 8: t2 = t2[:-2]
         dr.text((x, y + 6), t1, font=f1, fill='black'); dr.text((x, y + 44), t2, font=f2, fill=col or (90, 90, 90))
     sheet.save(out, quality=88); print(len(panels), 'panels', sheet.size)
 
