@@ -1072,6 +1072,10 @@ def plan_objects(op, M, rgb, lum, thread, ink, art, PI, pc, roles, acc):
             geom.init(*q2.shape)
             try: objs, rest, as_run, why = piece_satins(q2, un['typ'])
             finally: geom.init(H, W)
+            whole = bool(why) and dark(i) and 'narrower' not in why and un['typ'] != 'strokes'
+            if whole:                                                # a dark piece that is not one column is not a column shape at all: one fill, sewn
+                objs, rest, as_run = [], q2.copy(), np.zeros(q2.shape, bool)      # first, and the outline's satin laps onto it (satin over fill joins cleanly; satin butted to satin does not)
+                why = why.split(': sewn as')[0] + ': sewn as one fill, the line work laps onto it'
             if why: note(un['name'], 'type', f'piece {i}: {why}')
             y0, x0 = bx[0].start, bx[1].start; one = np.zeros(q2.shape, np.uint8)
             for o in objs:
@@ -1081,11 +1085,11 @@ def plan_objects(op, M, rgb, lum, thread, ink, art, PI, pc, roles, acc):
             sat = one > 0; laid(bx, sat, False); pock = np.zeros(q2.shape, bool); cc, k = ndi.label(rest)
             for h_, s2 in enumerate(ndi.find_objects(cc), 1):          # what the columns left over: a small fill (of a dark piece it stays line work)
                 cm = cc[s2] == h_
-                if cm.sum() < R('blob_min_mm2') * PPM ** 2 or dark(i): continue
+                if cm.sum() < R('blob_min_mm2') * PPM ** 2 or (dark(i) and not whole): continue
                 g = np.zeros(q2.shape, bool); g[s2] = cm; g = geom.grow(g, 0.2) & q2; ys, xs = np.nonzero(g); dd = rings_of(g, (y0, x0))
                 if not dd: continue
                 gs = (slice(ys.min() + y0, ys.max() + 1 + y0), slice(xs.min() + x0, xs.max() + 1 + x0)); gm = g[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-                put(dict(kind='fill', d=dd, angle=R('fill_default_angle'), underlay=False, sl=gs, m=gm, deps=set()), min(r, len(un['ids']))); un['n']['pockets'] += 1; laid(gs, gm, True); pock |= g
+                put(dict(kind='fill', d=dd, angle=R('fill_default_angle'), underlay=whole and cm.sum() >= 20 * PPM ** 2, sl=gs, m=gm, deps=set()), min(r, len(un['ids']))); un['n']['pockets'] += 1; laid(gs, gm, True); pock |= g
             acc['run_area'][bx] |= as_run; un['ras'][bx] |= as_run; cov = sat | pock | as_run
             acc['layers'][bx] += cov; acc['kinds'][bx] += cov; acc['slay'][bx] += cov
             if dark(i): cut_sat[bx] |= q & geom.grow(cov, R('satin_min_draw_mm'))       # a rim thinner than the thinnest satin goes with it; a larger leftover stays line work
