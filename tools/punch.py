@@ -97,7 +97,7 @@ def line_colour(M, colors, lum, art):
     rest = sum(thick(M[d]) * int(M[d].sum()) for d in colors if d != ink) / max(sum(int(M[d].sum()) for d in colors if d != ink), 1)
     return ink if contact >= R('line_colour_min_contact') and thick(M[ink]) < R('line_colour_max_thickness_ratio') * rest else None
 
-def plan_parts(M, colors, lum, art, ink, thread=None):
+def plan_parts(M, colors, lum, art, ink, thread=None, bodies=False):
     """The picture as whole parts, and one decision per part.
     Roles: the line colour (if any) is split into standalone pieces (touch no other colour), solid areas (a disc of the widest
     satin fits, plus what hangs on them) and line work (outline, inner lines, wedges). Every line-work pixel belongs to the
@@ -106,6 +106,9 @@ def plan_parts(M, colors, lum, art, ink, thread=None):
     Decision: a part is a fill as a whole if a meaningful share of it is wider than the widest satin (its narrow tips included,
     only hairlines stay strokes), otherwise it is strokes as a whole. Parts of one colour alike in size and shape decide
     together. A fill part runs under its own line work up to the middle of the outline, and under stroke parts it encloses.
+    bodies: a standalone piece of the line colour that is wider than a split satin goes is read like the rest of the line
+    colour: where a disc of the widest satin fits it is a solid area (its body), what hangs on that is line work. (Without
+    it such a piece is one thing, sewn one way: a body with lines on it becomes one fill, its lines included.)
     -> wide[c] (fill area of key c with what it runs under), info"""
     H, W = art.shape; k3 = np.ones((3, 3), np.uint8); r_own = R('line_owner_max_mm') * PPM; thread = thread or {c: c for c in colors}
     comp = np.zeros((H, W), np.int32); piece_col = [-1]
@@ -152,6 +155,9 @@ def plan_parts(M, colors, lum, art, ink, thread=None):
         lab, n = ndi.label(M[ink]); hit = np.zeros(n + 1, bool)
         hit[np.unique(lab[(cv2.dilate((art & ~M[ink]).astype(np.uint8), k3) > 0) & M[ink]])] = True; hit[0] = False
         alone = M[ink] & ~hit[lab]; netm = M[ink] & hit[lab]
+        if bodies and alone.any():
+            al, ka = ndi.label(alone); wmax = np.atleast_1d(ndi.maximum(edt(alone), al, range(1, ka + 1))) if ka else np.zeros(0)
+            big = np.concatenate([[False], 2 * wmax / PPM > R('split_satin_max_width_mm')])[al]; netm = netm | big; alone = alone & ~big
         solid = split_by_width(netm | ground)[0]
         solid = solid & netm; cc, k = ndi.label(solid)
         if k:                                                        # wide line colour is a thing of its own only if the drawing bounds it: where most of

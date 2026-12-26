@@ -108,7 +108,12 @@
  "junction_turn_max_deg": {
   "value": 70,
   "source": "measured",
-  "note": "one column below about 70 deg of turn, split above"
+  "note": "one column below about 70 deg of turn, split above. strokes.py reads the turn of a bend from the outer edge of the shape: a bend whose outer edge is round (a U, an O, an S) is a curve and is turned in one column however tight it is ('most of the time, professionals prefer to simply turn corners', Embrilliance; curves get short stitches); only an edge that turns more than this within less than half the stroke's width is a corner"
+ },
+ "fold_turn_max_deg": {
+  "value": 120,
+  "source": "page",
+  "note": "a bend whose outer edge is round is still cut in two columns, one lapped under the other, if its inner edge folds back on a point by more than this (an included angle under 60 deg: 'two straight-ended columns overlapped', complex satin note rule 22, Embrilliance; Wilcom would mitre below 45 deg). Below it the column is turned on that point with short stitches"
  },
  "overlap_small_mm": {
   "value": 0.3,
@@ -353,12 +358,47 @@
  "part_fill_min_share": {
   "value": 0.15,
   "source": "guess",
-  "note": "a part is one fill as a whole if at least this share of its area is wider than the widest satin; otherwise it is strokes as a whole"
+  "note": "a thing has room for a fill if a disc of fill_min_width_mm fits in at least this share of its area (layers.py). In the classic engine: a part is one fill as a whole if at least this share of its area is wider than the widest satin"
+ },
+ "ground_edge_share": {
+  "value": 0.667,
+  "source": "guess",
+  "note": "a thing of colour is a ground of the line work if at least this share of its edge lies under line work (lines, or a dark area of the line colour): its edge is finished by what is sewn on top of it, so it is flat under the lines - a fill, unless every part of it is one band no wider than a plain satin (layers.py). Principle from the pages: 'in outlined art the colour areas are flat fills and the line work is satin on top'; 'a fill's rough edge is finished by a border sewn over it'. The number is mine: measured over the 56 test pictures the share is 0.00 for 733 of 878 things, 0.42 to 0.60 for letters with a shadow on one side (they must stay satin), 0.72 and more for every colour area of an outlined drawing"
+ },
+ "body_min_share": {
+  "value": 0.25,
+  "source": "guess",
+  "note": "a thing is a body, sewn as a fill, if at least this share of its area is wider than a plain satin goes (a disc of satin_max_width_mm fits there): columns along it would be split satins that meet in fans. Unless the judge asked for a split satin (layers.py). Principle from the pages: 'satin up to about 7 mm, wider areas are fills; a split satin is the exception'. The number is mine: of the test pictures' things that the stroke maker can cover cleanly, the share is 0.16-0.17 for those that read well as satin columns (the bars of an hourglass frame, a beetle's jaws and limbs) and 0.41-0.78 for those that do not (a lobe of a cloud, a nose hole, the tails of a belt)"
+ },
+ "band_min_aspect": {
+  "value": 8,
+  "source": "guess",
+  "note": "A stroke at least this many times as long as wide is a long band (a ring, a border, a collar row): 'long, so satin'. Measured on the test set: the ring of a clock face 133 x 4.6 mm (29), a beak 36 x 3.8 (9.5), lapel rows 46-77 x 3 (15-25); strokes read out of fur and cloth areas under line work are 2-6."
+ },
+ "band_min_share": {
+  "value": 0.75,
+  "source": "guess",
+  "note": "A colour area under line work whose strokes are good ones is sewn as satin bands, not as a flat fill, if at least this share of it is long bands (band_min_aspect). Measured: clock ring 0.86, beak 0.81; fur, cloth, hands and feet of the four mascots 0.00-0.63."
+ },
+ "thick_stretch_min_widths": {
+  "value": 2.0,
+  "source": "guess",
+  "note": "ink_parts (layers.py): a thick place in the line colour (a disc of the widest plain satin fits) is an area only if its thick core is longer than this many of its own widths (core area >= this x width squared); a shorter one is the thick part of a stroke and stays in its satin column, with split stitches. From the research note illustration_outline_satin.md: 'more than 6 mm over a stretch longer than about 2x its width: cut that stretch out as a fill'. Measured: fold shadow wedges of the mascots 0.4-0.7 width squared; the strokes of a bold kanji 4.6; a shadow area of a skull 5 or more"
+ },
+ "like_width_ratio": {
+  "value": 1.25,
+  "source": "guess",
+  "note": "ink_parts (layers.py): parts of the line colour are alike if their thick widths are within this factor (line work: its local width). A free part goes with the like parts around it if there is more of them than of its own kind; an area takes the line work that hangs on it and is at least its width / this wide. Measured: the strokes of one bold kanji sheet are 6.5-7.4 mm (within 1.15); a fold shadow next to a deep shadow differs by 1.35 or more"
+ },
+ "like_reach_widths": {
+  "value": 2.0,
+  "source": "guess",
+  "note": "ink_parts (layers.py): ... and stand within this many of its widths from it"
  },
  "part_tip_stroke_below_mm": {
   "value": 2.0,
   "source": "guess",
-  "note": "a narrow end of a fill part stays a line only if it is thinner than this ..."
+  "note": "a narrow end of a fill part stays a line only if it is thinner than this ... | Agrees with the page rule 'IF a fill region narrows below 2 mm THEN switch that part to satin' (fill_narrow_part_mm). Since the drawing in one colour is read as bodies and line work too, it decides for every body: a tail of it at least this wide stays in the fill (one object is sewn one way), a thinner long one is a satin or run line that hangs on the fill"
  },
  "part_tip_min_ratio": {
   "value": 4.0,
@@ -563,6 +603,16 @@
  "hole_min_mm2": {
   "value": 0.3,
   "source": "guess",
-  "note": "the smallest bare piece of the drawing that counts as a hole (thread spread 0.15 mm taken off): the checker all_check.py counts from here, and the layers engine accepts no satin for a thing that leaves one in it - the thing is read as strokes, then made one fill"
+  "note": "the smallest bare piece of the drawing that counts (thread spread 0.15 mm taken off). It is a hole if that much of it lies in the part of the drawing a satin can sew at all (not narrower than satin_min_draw_mm); as much bare drawing that is narrower is a clipped tip - the silhouette a little blunter, counted by itself. One definition (result_check.holes_of) for the checker all_check.py and for the engine's own check in layers.py"
+ },
+ "fill_min_width_mm": {
+  "value": 5.0,
+  "source": "page",
+  "note": "a shape narrower than about this is not a fill: 'do not use fill on shapes narrower than about 5 mm - use satin there' (JE, MX-onlys), 'IF a fill region is narrower than about 5 mm THEN convert it to satin' (IMP-land), 'Tatami needs room: its lower limit is about 5 mm of width' (fill joins note). layers.py: a thing has room for a fill if a disc this wide fits in at least part_fill_min_share of it; a thing without room is sewn as satin columns along itself whatever its neighbours are and whatever the columns leave (that is reported as holes), never as a fill"
+ },
+ "fill_narrow_part_mm": {
+  "value": 2.0,
+  "source": "page",
+  "note": "where a fill narrows below this, that part belongs to a satin: 'IF a fill region narrows below 2 mm THEN switch that part to satin' (vendor course note 12, HS14); 'in the narrow part of a tatami shape, switch to satin' (ricoma.cn). all_check.py measures the area of every fill that is narrower (narrow_fill_mm2)"
  }
 }

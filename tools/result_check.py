@@ -8,8 +8,9 @@
 3. seams: per colour, how many columns touch another column of that colour (a join the eye can find)
 --map draws every satin column as its own patch next to the picture (fills grey, runs green).
 Exit code 1 if a limit in LIMITS is passed."""
-import argparse, collections, json, os, re, sys
+import argparse, collections, json, math, os, re, sys
 import numpy as np, cv2
+from scipy import ndimage as ndi
 
 RULES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules.json')))
 TUCKED = RULES['overlap_thin_mm']['value'] * 2 / 3      # an end counts as tucked if it lies this deep inside the other column: two thirds of the smallest overlap a rule asks for (J19-J22)
@@ -56,6 +57,52 @@ def read(svg):
             o['a'], o['b'] = a, b; o['poly'] = np.vstack([a, b[::-1]]); o['len'] = (arc(a) + arc(b)) / 2; o['w'] = abs(cv2.contourArea(o['poly'].astype(np.float32))) / max(o['len'], 1e-6)
     return objs, Wmm, Hmm
 
+def sewable(art, ppm):
+    """The part of the drawing a satin can sew: without what is narrower than the narrowest satin (satin_min_draw_mm) - the
+    tip of a thorn, a hair. A part that narrow is drawn with a run line or left out; left out, the silhouette is a little
+    blunter there. That is not bare cloth inside the design."""
+    r = max(1, int(round(RULES['satin_min_draw_mm']['value'] * ppm / 2)))
+    return cv2.morphologyEx(np.asarray(art, np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))).astype(bool)
+
+def holes_of(art, cov, ppm):
+    """What of the drawing nothing covers. cov: what the planned objects cover (a thread is about 0.4 mm wide and pull
+    compensation adds more: 0.15 mm of spread is taken off here).
+    -> labels of the bare pieces, hole[label], clipped[label], area mm2[label]
+       hole: hole_min_mm2 or more of it lies in the sewable part of the drawing - bare cloth that should be thread
+       clipped: a piece that large of which less than that could be sewn - a tip too narrow to sew that nothing reaches"""
+    art = np.asarray(art, bool); bare = art & ~ndi.binary_dilation(cov, iterations=max(int(0.15 * ppm), 1)); lab, k = ndi.label(bare); lim = RULES['hole_min_mm2']['value']
+    a = np.bincount(lab.ravel(), minlength=k + 1) / ppm ** 2; a[0] = 0.0
+    ac = np.bincount(lab[sewable(art, ppm)], minlength=k + 1) / ppm ** 2; ac[0] = 0.0
+    hole = ac >= lim; return lab, hole, (a >= lim) & ~hole, a
+
+def mates(cols):
+    """Columns that are one stroke going on under another column (the second bar of an X: sewn as two arms that stop
+    under the first bar from either side). cols: [(rail a, rail b, width, [kind of end 0, kind of end -1] | None)] in mm.
+    Two ends are such a pair if both lie at another column, face each other within the turn a stroke may take in a
+    junction, lie on one line (off by less than half the wider one) and are no further apart than a column they could
+    pass under is wide. -> {index: set of indices}"""
+    tmax = RULES['junction_turn_max_deg']['value']; ends = []
+    def even(p, n):                                                 # n points evenly along a line (the two rails of a column need not have as many nodes)
+        p = np.asarray(p, float); s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))]); t = np.linspace(0, s[-1], n)
+        return np.stack([np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])], 1)
+    for k, (a, b, w, kinds) in enumerate(cols):
+        if len(a) < 2 or len(b) < 2: continue
+        n = max(len(a), len(b)); c = (np.asarray(a, float) + np.asarray(b, float)) / 2 if len(a) == len(b) else (even(a, n) + even(b, n)) / 2
+        s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
+        for e in (0, -1):
+            if kinds is not None and kinds[e] not in ('tucked', 'lapped', 'butted', 'stop'): continue
+            back = c[int(np.searchsorted(s, min(max(w, 0.5), s[-1])))] if e == 0 else c[int(np.searchsorted(s, max(s[-1] - max(w, 0.5), 0.0)))]
+            d = c[e] - back; n = float(np.hypot(*d))
+            if n > 1e-6: ends.append((k, c[e], d / n, w))
+    out = {}
+    for x in range(len(ends)):
+        for y in range(x + 1, len(ends)):
+            (k, p, d, w), (m, q, f, v) = ends[x], ends[y]
+            if k == m or max(w, v) > 2 * min(w, v): continue
+            g = q - p; along = float(g @ d); side = abs(float(d[0] * g[1] - d[1] * g[0])); turn = math.degrees(math.acos(max(-1.0, min(1.0, float(-(d @ f))))))
+            if turn < tmax and side <= max(w, v) / 2 and -1.0 <= along <= 2 * max(w, v) + 1.0: out.setdefault(k, set()).add(m); out.setdefault(m, set()).add(k)
+    return out
+
 def mask_of(o, H, W, ppm, run_mm=0.4):
     """What an object covers. run_mm: the width a run line is taken to cover (the thread itself, about 0.4 mm)."""
     m = np.zeros((H, W), np.uint8); sp = [(p * ppm).round().astype(np.int32) for p in o['sp']]
@@ -88,9 +135,9 @@ def satin_ends(objs, Wmm, Hmm, ppm=20):
     for col in sorted({o['col'] for o in objs if 'poly' in o}):
         cs = [o for o in objs if o['col'] == col and 'poly' in o]; masks = [mask_of(o, H, W, ppm).astype(np.uint8) for o in cs]; cover = np.zeros((H, W), np.int32); res = collections.Counter(); seams = 0
         for m in masks: cover += m
-        stubs = 0
+        kinds = []; touches = []
         for k, o in enumerate(cs):
-            touch = False
+            touch = False; kinds.append([None, None])
             for e in (0, -1):
                 mid = (o['a'][e] + o['b'][e]) / 2; w = float(np.hypot(*(o['a'][e] - o['b'][e]))); x, y = int(round(mid[0] * ppm)), int(round(mid[1] * ppm))
                 if not (0 <= x < W and 0 <= y < H): continue
@@ -101,8 +148,10 @@ def satin_ends(objs, Wmm, Hmm, ppm=20):
                     r = int(max(w, 1.0) * ppm) + 2; u0, u1, v0, v1 = max(x - r, 0), min(x + r, W), max(y - r, 0), min(y + r, H); mine = masks[k][v0:v1, u0:u1]; o2 = ((cover[v0:v1, u0:u1] - mine) > 0).astype(np.uint8)
                     both = np.minimum(cv2.distanceTransform(mine, cv2.DIST_L2, 3), cv2.distanceTransform(o2, cv2.DIST_L2, 3))
                     if both.max() / ppm >= TUCKED: kind = 'lapped'
-                res[kind] += 1; touch |= kind in ('tucked', 'butted', 'lapped')
-            seams += touch; stubs += touch and o['len'] < 2 * o['w']
+                res[kind] += 1; touch |= kind in ('tucked', 'butted', 'lapped'); kinds[k][e] = kind
+            seams += touch; touches.append(touch)
+        mt = mates([(o['a'], o['b'], o['w'], kd) for o, kd in zip(cs, kinds)])      # a stroke that goes on under another is as long as its parts together
+        stubs = sum(1 for k, o in enumerate(cs) if touches[k] and o['len'] + sum(cs[m]['len'] for m in mt.get(k, ())) < 2 * o['w'])
         n = len(cs); meet = res['tucked'] + res['butted'] + res['lapped']
         out[col] = dict(columns=n, ends=dict(res), butted_share=round(res['butted'] / meet, 2) if meet else 0.0, stubs=int(stubs), stub_share=round(stubs / n, 2), short_columns=sum(o['len'] < 2 * o['w'] for o in cs), columns_joined_to_another=seams)
     return out

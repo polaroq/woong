@@ -3,7 +3,10 @@
 usage: python punch.py <image> <out_dir> [--mm 100] [--plan judgement.json] [--satin ins] [--no-sew]      (this engine is the default)
 
 Everything in the picture is a thing, and a thing is sewn one way. Nothing is left over to be patched afterwards.
-  1. see        the flat colour map, and the line colour if the picture has one (punch.line_colour, punch.plan_parts)
+  1. see        the flat colour map, and the line colour if the picture has one (punch.line_colour, punch.plan_parts).
+                A drawing in one colour is drawn with that colour: it is its line colour. Where a disc of the widest satin
+                fits, the line colour is a solid area (a body); the rest of it is line work that hangs on the bodies. That
+                holds for a piece of it that stands by itself too, if it is wider than a split satin goes.
   2. things     pieces of one colour joined through the line work on and between them are one thing (a jacket with its
                 folds). A judge who can see the picture may regroup the pieces (object plan): what it names are things,
                 the rest is grouped as above. Solid dark areas and standalone dark pieces are things too.
@@ -21,11 +24,14 @@ Everything in the picture is a thing, and a thing is sewn one way. Nothing is le
   3. technique  one decision per thing, made by trying it on the very shape that will be sewn:
                   one satin column over the whole thing     a band, a dot, a wedge
                   one satin column per piece                a band cut into rows by lines
-                  satin columns along its branches          lettering, a line drawing - only if that covers it and the columns
-                                                            are real columns, not stubs
+                  satin columns along its strokes           lettering, a line drawing
                   otherwise one fill, its narrow ends included.
+                A fill needs room (has_room: a disc of fill_min_width_mm fits in a fair share of the thing). A thing without
+                room - a letter, a line drawing, a thin shape - is never a fill: it is satin columns along its strokes
+                whatever they leave, and what stays bare is reported as a hole. A thing with room is strokes only if they
+                cover it and are real columns, not stubs; else it is a fill.
                 The columns made in the trial are the columns that are sewn. Like things decide together: if one of them has to
-                be a fill, all of them are.
+                be a fill, all of them that have room for one are.
   4. layers     who lies on whom: a mark on its host; a satin thing that one fill surrounds on that fill; fill before satin
                 where they touch; larger before smaller; the line colour after the colours; the outline last.
                 The silhouette of a fill is everything it is seen in, everything that lies on it, its side of every line (to
@@ -33,9 +39,10 @@ Everything in the picture is a thing, and a thing is sewn one way. Nothing is le
   5. stops      the order of colours with the fewest stops in which every thing comes after what it waits for
   6. vectors    every silhouette is traced as smooth closed curves: layers.svg (one layer per stop, one group per thing, in
                 sewing order) and the fills of design.svg
-  7. check      the finished plan is measured the way the checker measures it (all_check.py): a hole is drawn area of
-                hole_min_mm2 or more that nothing planned covers. A thing with a hole in it is made again - one column: read
-                as strokes; strokes: one fill - and the whole plan with it, at most twice.
+  7. check      the finished plan is measured the way the checker measures it (result_check.holes_of, the same function): a
+                hole is drawn area that nothing planned covers, hole_min_mm2 or more of it where a satin could be drawn at
+                all. A thing with a hole in it is made again - one column: read as strokes; strokes: one fill, if a fill
+                has room in it - and the whole plan with it, at most twice.
   8. route, Ink/Stitch, score: as punch.py
 Writes design.svg, layers.svg, layers.jpg (the layers one after another), things.json (every thing: what it is sewn as and why)
 and the files punch.py writes."""
@@ -44,7 +51,7 @@ import numpy as np, cv2
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import punch as P, vectorize as V, geom, strokes as ST
+import punch as P, vectorize as V, geom, strokes as ST, result_check as RC
 R, PPM, edt, hexof = P.R, P.PPM, P.edt, P.hexof
 SATINISH = ('satin', 'dot', 'strokes', 'run')
 FONT = '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'
@@ -142,26 +149,160 @@ def one_column(q, taper=False, thin_pct=None, axis=None, ground=None, ext=0.0):
         return None, why or (THIN if 2 * float(edt(np.pad(q, 1)).max()) / PPM < R('thin_satin_below_mm') else 'no column fits it')
     finally: geom.init(h, w)
 
+def has_room(q):
+    """A fill has room in the shape q: a disc of fill_min_width_mm fits in at least part_fill_min_share of it. A shape by
+    itself without room (a letter, a line drawing on the cloth) is satin whatever else is true of it: tatami needs a width
+    to lie in, and its two rough edges would be all there is of it."""
+    q8 = np.pad(np.asarray(q, np.uint8), 1); return float(cv2.morphologyEx(q8, cv2.MORPH_OPEN, geom.ell(R('fill_min_width_mm'))).sum()) >= R('part_fill_min_share') * float(q8.sum())
+
+def stub_mm2(sat, objs):
+    """The area of the columns that are stubs: shorter than two widths. A stroke that goes on under another one (o['mates']:
+    the second bar of an X, sewn as two arms) is as long as its parts together."""
+    return sum(poly_mm2(o) for o in sat if o['length'] + sum(objs[m]['length'] for m in o.get('mates', ())) < 2 * o['width'] and not o.get('dot'))
+
 def strokes_of(mask, idmap, cands, H, W):
-    """The stroke maker (strokes.decompose) once over several shapes; then every shape is judged on what it got. A shape is
-    sewn as strokes only if the columns cover it, none is wider than a split satin goes, and they are columns and not stubs.
-    -> {thing id: (objects, why not, uncovered mm2)}, info, as_run"""
+    """The stroke maker (strokes.decompose) once over several shapes; then every shape is judged on what it got.
+    hard: it cannot be sewn as strokes at all (nothing could be made, or a column wider than a split satin goes).
+    soft: the strokes are poor (they leave too much of it uncovered, or they are stubs and not columns).
+    -> {thing id: (objects, hard, soft, uncovered mm2, most strokes in one connected part of it, widest column mm, share of
+        its columns that are long bands: strokes at least band_min_aspect times as long as wide)}, info, as_run"""
     objs, rest, covered, info, as_run = ST.decompose(mask); owner = []
-    for o in objs:
-        o['dep_objs'] = [objs[j] for j in o.get('deps', ())]
-        pts = np.asarray(o['c'] if o['kind'] == 'satin' else np.vstack([e[2] for e in o['edges']])).round().astype(int)
-        v = idmap[pts[:, 1].clip(0, H - 1), pts[:, 0].clip(0, W - 1)]; v = v[v > 0]; owner.append(int(np.bincount(v).argmax()) if len(v) else 0)
+    def at(pts): q = np.asarray(pts).round().astype(int); return idmap[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)]
+    def on(pts): v = at(pts); v = v[v > 0]; return int(np.bincount(v).argmax()) if len(v) else 0
+    for o in objs: o['dep_objs'] = [objs[j] for j in o.get('deps', ())]
+    parts = {}                                                      # a run drawing that goes on from one shape to the next (their ends meet, or they touch at a corner) is cut there: every shape gets the run lines that lie on it
+    for o in [o for o in objs if o['kind'] == 'net']:
+        by = {}
+        for _, _, pts in o['edges']:
+            pts = np.asarray(pts, float); v = at(pts); nz = np.flatnonzero(v > 0)
+            if not len(nz): by.setdefault(0, []).append(pts); continue
+            v = v[nz[np.abs(np.arange(len(v))[:, None] - nz[None, :]).argmin(1)]]; cuts = [0] + (np.flatnonzero(np.diff(v)) + 1).tolist() + [len(v)]
+            for a, b in zip(cuts[:-1], cuts[1:]):
+                if b + (b < len(v)) - a >= 2: by.setdefault(int(v[a]), []).append(pts[a:b + (b < len(v))])      # (a cut piece takes the next point with it: the lines still meet)
+        if len(by) < 2: continue
+        parts[id(o)] = []
+        for i, polys in by.items():
+            nodes = []
+            def nid(p):
+                k = next((k for k, q in enumerate(nodes) if abs(q[0] - p[0]) + abs(q[1] - p[1]) < 1e-6), None)
+                if k is None: nodes.append(p); k = len(nodes) - 1
+                return k
+            parts[id(o)].append(dict(o, edges=[(nid(p[0]), nid(p[-1]), p) for p in polys], nodes=np.array(nodes)))
+    if parts:
+        objs = [p for o in objs for p in parts.get(id(o), [o])]
+        for o in objs: o['dep_objs'] = [p for d in o['dep_objs'] for p in parts.get(id(d), [d])]
+    for o in objs: owner.append(on(o['c'] if o['kind'] == 'satin' else np.vstack([e[2] for e in o['edges']])))
     out = {}
     for t in cands:
-        bx, q = t['bx'], t['shape']; mine = [o for o, i in zip(objs, owner) if i == t['id']]; sat = [o for o in mine if o['kind'] == 'satin']; a2 = q.sum() / PPM ** 2
+        bx, q = t['bx'], t['read']; mine = [o for o, i in zip(objs, owner) if i == t['id']]; sat = [o for o in mine if o['kind'] == 'satin']; a2 = q.sum() / PPM ** 2
         left = float((rest[bx] & q).sum()) / PPM ** 2; widest = max((o['width'] for o in sat), default=0.0)
-        tot = sum(poly_mm2(o) for o in sat); stub = sum(poly_mm2(o) for o in sat if o['length'] < 2 * o['width'] and not o.get('dot')); why = None
-        if not mine: why = 'no column and no run line could be made along it'
-        elif left > max(R('satin_leftover_max_mm2'), R('satin_leftover_max_share') * a2): why = f'columns along its branches leave {left:.1f} of its {a2:.1f} mm2 uncovered'
-        elif widest > R('split_satin_max_width_mm'): why = f'one of its columns is {widest:.1f} mm wide, more than a split satin goes'
-        elif len(sat) >= 2 and stub > R('stroke_stub_max_share') * tot: why = f'{stub / tot:.0%} of it would be columns shorter than two widths: a chunk, not a line drawing'
-        out[t['id']] = (mine, why, left)
+        tot = sum(poly_mm2(o) for o in sat); stub = stub_mm2(sat, objs); hard = soft = None
+        if not mine: hard = 'no column and no run line could be made along it'
+        elif widest > R('split_satin_max_width_mm'): hard = f'one of its columns is {widest:.1f} mm wide, more than a split satin goes'
+        if left > max(R('satin_leftover_max_mm2'), R('satin_leftover_max_share') * a2): soft = f'columns along its strokes leave {left:.1f} of its {a2:.1f} mm2 uncovered'
+        elif len(sat) >= 2 and stub > R('stroke_stub_max_share') * tot: soft = f'{stub / tot:.0%} of it would be columns shorter than two widths: a chunk, not a line drawing'
+        lab = ndi.label(q, np.ones((3, 3)))[0]; ix = ndi.distance_transform_edt(lab == 0, return_distances=False, return_indices=True); (y0, x0), (hh, ww) = (bx[0].start, bx[1].start), lab.shape; per = {}; chains = {}
+        for o in sat:                                               # (a stroke cut at its corners is one stroke: one chain)
+            cx, cy = o['c'][len(o['c']) // 2]; yy, xx = min(max(int(round(cy)) - y0, 0), hh - 1), min(max(int(round(cx)) - x0, 0), ww - 1); k = (bool(o.get('second')), o['chain'])
+            per.setdefault(int(lab[ix[0][yy, xx], ix[1][yy, xx]]), set()).add(k); c_ = chains.setdefault(k, [0.0, 0.0]); c_[0] += o['length']; c_[1] += o['length'] * o['width']
+        band = sum(a_ for l_, a_ in chains.values() if l_ * l_ >= R('band_min_aspect') * a_) / max(sum(a_ for _, a_ in chains.values()), 1e-9)      # (length / mean width = length^2 / area)
+        out[t['id']] = (mine, hard, soft, left, max((len(v) for v in per.values()), default=0), widest, band)
     return out, info, as_run
+
+def ink_parts(PI, pc, n0, plan, declared, H, W):
+    """The line colour, part by part: is a thick place in it an area, or the thick part of a stroke?
+    Where a disc of the widest plain satin fits (punch.plan_parts) the line colour may be an area - or a stroke that is
+    thick in one place (a wedge), or the place where two strokes run together. The width at one spot does not say which,
+    and a stitch type that follows it changes in the middle of a stroke and differs between the strokes of one letter
+    ('stitch type chosen by width rather than meaning': the fault punchers name first in automatic work; one part is sewn
+    one way, like parts alike). So every thick place is judged as a part:
+      strokes   it is thick over a short stretch only (its thick core is no longer than thick_stretch_min_widths of its own
+                width: core area < that many widths squared) and clean satin columns, none wider than a split satin goes,
+                run along it. It goes back to the line work and is read with the strokes it belongs to; where it is wider
+                than a plain satin its stitches are split.
+      area      thick over a long stretch, or no clean columns run along it: a fill.
+    The judge's word comes first: what it calls a fill is an area, what it calls a satin is strokes if the columns are clean.
+    Like parts are sewn alike: a part the judge did not name goes with the like parts around it (their thick width within
+    like_width_ratio of its own, standing within like_reach_widths of it) if there is more of them, by area, than of its
+    own kind - line work of that width counts as strokes. So the dot of a letter is sewn like its strokes, and so is a
+    standalone piece near that width (its own way is the way of every thing: a fill if body_min_share of it is thick).
+    And an area takes the strokes of its own width that hang on it (line work at least its thick width / like_width_ratio
+    wide): the one stroke of a letter that is a little thinner than the rest is not left over as a satin.
+    -> PI (strokes back in the line work, like strokes added to the areas), {label of a standalone piece
+       (ndi.label(PI['alone'])): 'strokes' | 'area'} for those that go with their like, rows for the report"""
+    plain, split, ratio, reach_w, stretch = R('satin_max_width_mm'), R('split_satin_max_width_mm'), R('like_width_ratio'), R('like_reach_widths'), R('thick_stretch_min_widths')
+    sc, k = ndi.label(PI['solid'], np.ones((3, 3))); al, ka = ndi.label(PI['alone']); asked = {}; parts = []; rows = []
+    for o in (plan or {}).get('objects', []):
+        if not isinstance(o, dict): continue
+        for i in o.get('pieces', []):
+            if isinstance(i, int) and not isinstance(i, bool) and i > n0: asked[i] = (o.get('type'), o.get('name'))
+    dots = np.zeros((H, W), bool)
+    for d in PI['parts']:
+        if d['dot']: dots[d['sl']] |= d['own']
+    for kind, lab in (('spot', sc), ('piece', al)):
+        for j, sl in enumerate(ndi.find_objects(lab), 1):
+            if sl is None: continue
+            bx = crop(sl, 14, H, W); q = lab[bx] == j
+            if kind == 'spot' and declared is not None and (declared[bx] & q).any(): continue      # a ground the judge declared
+            if kind == 'spot' and (dots[bx] & (cv2.dilate(q.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)).any(): continue      # the ground of a row of dots: the dots lie on it
+            de = edt(np.pad(q, 1))[1:-1, 1:-1]; widest = 2 * float(de.max()) / PPM
+            if widest * ratio < plain or q.sum() < R('blob_min_mm2') * PPM ** 2 or (kind == 'spot' and widest < plain): continue      # a plain satin whatever stands next to it (a spot that is thick nowhere is an area for another reason: left as it is)
+            core = cv2.morphologyEx(np.pad(q.astype(np.uint8), 1), cv2.MORPH_OPEN, geom.ell(plain))[1:-1, 1:-1] > 0; ws = 2 * de[skeletonize(q)] / PPM; ws = ws[ws >= plain]      # its width where it is thick: along the centre lines of its core
+            v = pc[bx][q]; v = v[v > n0]; u, c = np.unique(v, return_counts=True); said = max(((int(n_), asked[int(i)]) for i, n_ in zip(u, c) if int(i) in asked), default=(0, (None, None)))[1]
+            parts.append(dict(id=len(parts) + 1, kind=kind, label=j, bx=bx, read=q, widest=widest, area=float(q.sum()) / PPM ** 2, core=float(core.sum()) / PPM ** 2,
+                              w=float(np.median(ws)) if len(ws) else widest, said=said[0], name=said[1]))
+    if not parts: return PI, {}, rows
+    tr = [p for p in parts if p['core'] > 0]; res = {}
+    if tr:
+        U = np.zeros((H, W), bool); uid = np.zeros((H, W), np.int32)
+        for p in tr: U[p['bx']] |= p['read']; uid[p['bx']][p['read']] = p['id']
+        res = strokes_of(U, uid, tr, H, W)[0]
+    for p in parts:
+        p['can'], p['why_not'], p['wcol'] = True, None, p['widest']
+        if p['id'] in res:
+            mine, hard, soft, left, n_str, wcol, band = res[p['id']]; sat = any(o['kind'] == 'satin' for o in mine)
+            p['can'] = sat and not hard and soft is None; p['why_not'] = hard or soft or (None if sat else 'no satin column could be made along it'); p['wcol'] = wcol
+        p['long'] = p['core'] >= stretch * p['w'] ** 2
+        if p['said'] == 'fill' or not p['can']: p['as'], p['fixed'] = 'area', True
+        elif p['said'] in ('satin_band', 'split_satin', 'blob', 'strokes'): p['as'], p['fixed'] = 'strokes', True
+        elif p['kind'] == 'spot': p['as'], p['fixed'] = ('area' if p['long'] else 'strokes'), False
+        else: p['as'], p['fixed'] = ('area' if p['widest'] > split or p['core'] >= R('body_min_share') * p['area'] else 'strokes'), p['widest'] > split      # (as layers 3c will find it)
+        p['own'] = p['as']
+    free = [p for p in parts if not p['fixed']]
+    if free:                                                       # like parts alike
+        ink_all = PI['solid'] | PI['line'] | PI['alone']; sk = skeletonize(ink_all); wl = np.where(sk, 2 * edt(ink_all) / PPM, 0.0); pid = np.zeros((H, W), np.int32)
+        for p in parts: pid[p['bx']][p['read']] = p['id']
+        wof = np.array([0.0] + [p['w'] for p in parts]); linem = PI['line']
+        for _ in range(4):
+            isarea = np.array([False] + [p['as'] == 'area' for p in parts]); flips = []
+            for p in free:
+                reach = int(reach_w * p['w'] * PPM) + 1; bx = crop(p['bx'], reach, H, W); own = np.zeros((bx[0].stop - bx[0].start, bx[1].stop - bx[1].start), bool)
+                own[p['bx'][0].start - bx[0].start:p['bx'][0].stop - bx[0].start, p['bx'][1].start - bx[1].start:p['bx'][1].stop - bx[1].start] = p['read']
+                m = sk[bx] & (ndi.distance_transform_edt(~own) <= reach); wt = wl[bx][m]; ids = pid[bx][m]; ln = linem[bx][m]
+                alike = (wof[ids] >= p['w'] / ratio) & (wof[ids] <= p['w'] * ratio) & (ids > 0) & (ids != p['id'])
+                s_area = float(wt[alike & isarea[ids]].sum()); s_str = float(wt[alike & ~isarea[ids]].sum()) + float(wt[ln & (ids == 0) & (wt >= p['w'] / ratio) & (wt <= p['w'] * ratio)].sum())
+                mine_ = float(wt[ids == p['id']].sum()); own_side, other = (s_area, s_str) if p['as'] == 'area' else (s_str, s_area)
+                if other > own_side + mine_ and (p['as'] == 'area' and p['can'] or p['as'] == 'strokes'): flips.append(p)
+            for p in flips: p['as'] = 'strokes' if p['as'] == 'area' else 'area'; p['like'] = True
+            if not flips: break
+    back = np.zeros((H, W), bool); more = np.zeros((H, W), bool); pieces = {}
+    for p in parts:
+        if p['kind'] == 'spot' and p['as'] == 'strokes': back[p['bx']] |= p['read']
+        if p['kind'] == 'piece' and p['as'] != p['own']: pieces[p['label']] = p['as']
+    spots = [p for p in parts if p['kind'] == 'spot' and p['as'] == 'area' and p['w'] / ratio < plain]
+    if spots:                                                      # an area takes the strokes of its own width that hang on it
+        ink_all = PI['solid'] | PI['line']; sk = skeletonize(ink_all); wl = 2 * edt(ink_all) / PPM; ix = ndi.distance_transform_edt(~sk, return_distances=False, return_indices=True); wpx = wl[ix[0], ix[1]]
+        for p in spots:
+            full = np.zeros((H, W), bool); full[p['bx']] = p['read']; cc, _ = ndi.label((PI['line'] & ~back & (wpx >= p['w'] / ratio)) | full, np.ones((3, 3)))
+            got = np.isin(cc, np.unique(cc[full])) & ~full; more |= got; p['took'] = float(got.sum()) / PPM ** 2
+    for p in parts:
+        why = ('the judge asked for a fill' if p['said'] == 'fill' else p['why_not'] if not p['can'] else 'the judge asked for a satin and clean columns run along it' if p['fixed'] and p['as'] == 'strokes' else
+               f'there is more like it around it that is {"an area" if p["as"] == "area" else "strokes"}: sewn like that' if p.get('like') else
+               f'thick over a long stretch ({p["core"]:.0f} mm2 of it, {p["w"]:.1f} mm wide there): an area' if p['as'] == 'area' else f'thick in one place only ({p["core"]:.0f} mm2, {p["w"]:.1f} mm wide there): the thick part of a stroke')
+        rows.append(dict(part='thick place in the line colour' if p['kind'] == 'spot' else 'standalone piece', name=p['name'], asked=p['said'], area_mm2=round(p['area'], 1), widest_mm=round(p['widest'], 1), thick_mm2=round(p['core'], 1),
+                         thick_width_mm=round(p['w'], 1), widest_column_mm=round(p['wcol'], 1), read_as=p['as'], took_strokes_mm2=round(p.get('took', 0.0), 1) or None, why=why))
+    if back.any() or more.any(): PI = dict(PI, solid=(PI['solid'] & ~back) | more, line=(PI['line'] | back) & ~more)
+    return PI, pieces, rows
 
 def sewable(o):
     """What Ink/Stitch takes as a satin column: two rails with as many nodes, each with a length (in the hundredths of a
@@ -276,7 +417,9 @@ def model(path, out_dir, size_mm, plan_path, force=None):
     t0 = time.time(); cv2.setRNGSeed(0); a = V.analyse(path, size_mm); lbl = a['lbl']; rgb = [tuple(int(v) for v in x) for x in a['rgb']]; H, W = lbl.shape; geom.init(H, W)
     colors = [c for c, _, _ in a['order']]; art = lbl >= 0; M = {c: lbl == c for c in colors}
     lum = {c: 0.299 * rgb[c][0] + 0.587 * rgb[c][1] + 0.114 * rgb[c][2] for c in colors}
-    ink = P.line_colour(M, colors, lum, art); _, PI = P.plan_parts(M, colors, lum, art, ink); pc, reg, roles = P.piece_table(PI, H, W)
+    ink = P.line_colour(M, colors, lum, art)
+    if ink is None and len(colors) == 1: ink = colors[0]           # a drawing in one colour is drawn with that colour: its wide parts are solid areas, the rest is line work
+    _, PI = P.plan_parts(M, colors, lum, art, ink, bodies=True); pc, reg, roles = P.piece_table(PI, H, W)
     op = P.load_plan(plan_path, out_dir)
     if op is None: P.write_pieces(out_dir, lbl, rgb, PI, pc, reg, roles, {})
     S = structure(PI, H, W); grounds = []; n0 = int(PI['comp'].max())
@@ -289,6 +432,9 @@ def model(path, out_dir, size_mm, plan_path, force=None):
         if g.any(): grounds.append((g, o))
     if grounds:                                                    # all the line colour on and around its pieces is that one area: no outline inside it or along it
         allg = np.logical_or.reduce([g for g, _ in grounds]); PI = dict(PI, solid=PI['solid'] | allg, line=PI['line'] & ~allg, alone=PI['alone'] & ~allg); S = structure(PI, H, W)
+    ink_rows = []; ink_like = {}
+    if ink is not None and (PI['solid'].any() or PI['alone'].any()):      # which wide spots of the line colour are areas, and which only the thick part of a stroke
+        PI, ink_like, ink_rows = ink_parts(PI, pc, n0, op, allg if grounds else None, H, W); S = structure(PI, H, W)
     rim_mm2 = 0.0
     if ink is not None and PI['solid'].any() and PI['line'].any():   # the solid dark areas are settled before anything is read: the line between such an area and the line work is drawn nowhere, so what of
         give = {}; ST.decompose(PI['line'], near=S['near'], ground=PI['solid'], give=give); tg = give.get('ground')      # the line work is its rim (no edge of its own on one side) or its narrow tail belongs to it
@@ -333,6 +479,7 @@ def model(path, out_dir, size_mm, plan_path, force=None):
     for j in range(1, k + 1): pt[n + j] = add(kind='solid', col=ink, pieces=[])['id']
     own_id = pt[S['lab']]; terr = pt[near]; al, ka = ndi.label(PI['alone'])
     if ka: first = len(things); [add(kind='alone', col=ink, pieces=[]) for _ in range(ka)]; own_id[al > 0] = al[al > 0] + first - 1; terr[al > 0] = own_id[al > 0]
+    for j, way in ink_like.items(): things[first + j - 1]['like_ink'] = way      # (sewn like the like parts around it: see ink_parts)
     # ---- the line work: read as strokes, all of it at once. A stroke is an outline where it lies between two things and a
     #      mark where it lies on one. Marks are grouped by the thing they lie on; the outline is one thing.
     mark_id = np.zeros((H, W), np.int32); thin = np.zeros((H, W), bool); run_area = np.zeros((H, W), bool); sep = np.zeros((H, W), bool); sa = sb = terr
@@ -362,10 +509,10 @@ def model(path, out_dir, size_mm, plan_path, force=None):
         for j, sl in enumerate(ndi.find_objects(ml), 1):            # marks that hang together are judged together: columns, or - a chunk, or wider than a satin goes - one fill on top of what it lies on
             q1 = ml[sl] == j; ks = [int(v) - 1 for v in np.unique(who[sl][q1])]; sat = [lobjs[v] for v in ks if lobjs[v]['kind'] == 'satin' and not lobjs[v].get('dot')]
             if not sat: continue
-            tot = sum(poly_mm2(o) for o in sat); stub = sum(poly_mm2(o) for o in sat if o['length'] < 2 * o['width']); widest = max(o['width'] for o in sat)
+            tot = sum(poly_mm2(o) for o in sat); stub = stub_mm2(sat, lobjs); widest = max(o['width'] for o in sat)
             wish = {dark_ask[int(v)]['wish'] for v in np.unique(pc[sl][q1]) if int(v) in dark_ask} - {None}      # what the judge said about a dark piece of it
             why = (f'a column of it would be {widest:.1f} mm wide, more than a split satin goes' if widest > split else 'the judge asked for a fill' if wish == {'fill'} else
-                   f'{stub / tot:.0%} of it would be columns shorter than two widths: a chunk, not strokes' if len(sat) >= 2 and stub > R('stroke_stub_max_share') * tot and 'satin' not in wish else None)
+                   f'{stub / tot:.0%} of it would be columns shorter than two widths: a chunk, not strokes' if len(sat) >= 2 and stub > R('stroke_stub_max_share') * tot and 'satin' not in wish and has_room(q1) else None)
             if why is None: continue
             bx = crop(sl, 2, H, W); shape = ml[bx] == j; host = max(set(o['host'] for o in sat), key=[o['host'] for o in sat].count)
             if host and things[host]['kind'] == 'solid': gone |= set(ks); dark[bx][shape] = host; continue
@@ -392,34 +539,86 @@ def model(path, out_dir, size_mm, plan_path, force=None):
         if sl is not None: t['bx'] = crop(sl, 2, H, W); t['shape'] = mark_id[t['bx']] == t['id']
         if t['kind'] == 'mark':
             t['recipe'] = 'none' if not kinds else 'fill' if kinds == {'fill'} else 'run' if kinds == {'net'} else 'strokes'
-            t['why'] = {'none': 'smaller than one stitch: not sewn', 'fill': '; '.join(t.get('as_fill', [])) + ': one fill on top of what it lies on', 'run': 'thinner than a satin: run lines along it',
+            t['why'] = {'none': 'smaller than one stitch: not sewn' if t['area'] > 0 else 'nothing of it is a mark of its own: it is sewn with the line work around it', 'fill': '; '.join(t.get('as_fill', [])) + ': one fill on top of what it lies on', 'run': 'thinner than a satin: run lines along it',
                         'strokes': 'strokes on one thing: a satin column along each, under the stroke it stops at'}[t['recipe']]
     if outline is not None: mark_id[mark_id == outline['id']] = 0  # mark_id: marks only
-    for i, ask in dark_ask.items():                                # what the judge says about a solid or standalone dark piece goes to that thing (line work is read as strokes; a wish for a fill was heard above)
+    # what the judge says about a dark piece or a ground goes to the dark area it became (line work is read as strokes; a wish
+    # for a fill was heard above). Dark areas that touch are one area, so several entries can name one: it is the ground the
+    # judge declared, if one of them is that (things lie on it), else what most of it was called.
+    said = {}
+    for i, ask in dark_ask.items():
         v = own_id[pc == i]; v = v[v > 0]
-        if not len(v): continue
-        t = things[int(np.bincount(v).argmax())]
-        for f, val in ask.items(): t.setdefault(f, val)
-    for ga in ground_ask:                                          # what the judge says about a ground goes to the dark area it became
+        if len(v): said.setdefault(int(np.bincount(v).argmax()), []).append((False, len(v), ask))
+    for ga in ground_ask:
         if ga is None: continue
         v = own_id[ga[0]]; v = v[v > 0]
         for i in np.unique(v) if len(v) else []:
-            if things[int(i)]['kind'] == 'solid':
-                for f, val in ga[1].items(): things[int(i)].setdefault(f, val)
+            if things[int(i)]['kind'] == 'solid': said.setdefault(int(i), []).append((True, int((v == i).sum()), ga[1]))
+    for i, asks in said.items():
+        asks.sort(key=lambda a: a[:2], reverse=True); things[i]['declared'] = asks[0][0]
+        for _, _, ask in asks:
+            for f, val in ask.items(): things[i].setdefault(f, val)
     line_layer = (op or {}).get('line_work', {}).get('layer') if op else None; line_layer = line_layer if num(line_layer) else top + 1
     tsl = ndi.find_objects(terr, len(things) - 1); nT = len(things); times['things'] = time.time() - t0
-    pend = []
-    def to_fill(t, why): t.update(recipe='fill', why=why, objs=[])
+    # ---- the edge of every thing: how much of it lies under line work (its outline, the marks on it), and how much touches which other thing
+    lw = line & (own_id == 0); edge_all = np.zeros(nT); edge_lw = np.zeros(nT); contact = {}
+    for a_, b_, la, lb in ((own_id[:, :-1], own_id[:, 1:], lw[:, :-1], lw[:, 1:]), (own_id[:-1], own_id[1:], lw[:-1], lw[1:])):
+        for x, y, ly in ((a_, b_, lb), (b_, a_, la)):
+            m = (x > 0) & (y != x); np.add.at(edge_all, x[m], 1); np.add.at(edge_lw, x[m & ly], 1); m &= y > 0
+            if m.any():
+                uq, cn = np.unique(x[m].astype(np.int64) * nT + y[m], return_counts=True)
+                for k_, v in zip(uq, cn): kk = (int(k_ // nT), int(k_ % nT)); contact[kk] = contact.get(kk, 0) + int(v)
+    def lies_on(y, x):
+        """A thing of colour y lies on the dark area x that it touches (an eye on a black head, dots on a dark ground): sewn
+        after it, on top of it. Or it lies beside it (a belt next to a black hand): sewn before it and tucked under it, like
+        under any line work. On it: that area is most of what is around it, or the judge declared the area a ground and put
+        the thing above it."""
+        ty, tx = things[y], things[x]
+        return contact.get((y, x), 0) >= 0.5 * edge_all[y] or bool(tx.get('declared') and ty.get('layer') is not None and tx.get('layer') is not None and ty['layer'] > tx['layer'])
+    solids_at = {}
+    for (y, x), v in contact.items():
+        if things[x]['kind'] != 'solid': continue
+        edge_lw[y] += v                                             # a dark area of the line colour is line work too: it is sewn after the colours and covers their edge
+        if things[y]['kind'] == 'paint': solids_at.setdefault(y, []).append(x)
+    def to_fill(t, why, must=False):
+        if t.get('recipe') in ('strokes', 'run') and t.get('trial'): run_area[t['bx']] &= ~t['trial'][2]
+        t.update(recipe='fill', why=why, objs=[], must=must)
+    def as_strokes(t, why):
+        mine, left, run = t['trial']; sat = any(o['kind'] == 'satin' for o in mine)
+        t.update(recipe='strokes' if sat else 'run', objs=mine, left=left, must=False, why=why if sat else 'thinner than a satin: run lines along it'); run_area[t['bx']] |= run
+    def columns_instead(t, why):
+        """A fill that was never tried as columns (a body: mostly wider than a plain satin) is sewn as columns after all,
+        because the things like it are: one column if one covers it, else its strokes if they are good ones. -> done"""
+        bx = t['bx']; col, _ = one_column(t['shape'], ground=t['gnd'], ext=1.0)
+        if col is not None and col['width'] <= t['wmax']:
+            col['of'] = (bx, t['shape']); t.update(recipe='satin', objs=[P.moved(col, bx[1].start, bx[0].start)], must=False, why=why); return True
+        U = np.zeros((H, W), bool); uid = np.zeros((H, W), np.int32); U[bx] |= t['read']; uid[bx][t['read']] = t['id']
+        res, _, as_run = strokes_of(U, uid, [t], H, W); mine, hard, soft = res[t['id']][:3]
+        if hard or soft or not any(o['kind'] == 'satin' for o in mine): return False
+        t['trial'] = (mine, res[t['id']][3], as_run[bx] & t['shape']); as_strokes(t, why); return True
     def judge_strokes(cands, col):
+        """The things of one colour that no single column covers, read as strokes together.
+        A ground (the line work of the drawing lies on it and around it) is flat under those lines: a fill - unless it is
+        bands no wider than a plain satin: every part of it one band (a border, a stripe, rows cut by lines), or long
+        bands that meet (a ring with a stem); or the judge asked for satin and the columns along it are good ones; or it
+        is too thin for a fill to lie in.
+        A shape by itself (a letter, a drawing on the cloth) is its strokes if they are good ones; if they are not, it is a
+        fill where a fill has room and strokes all the same where it has none."""
         U = np.zeros((H, W), bool); uid = np.zeros((H, W), np.int32)
-        for t in cands: U[t['bx']] |= t['shape']; uid[t['bx']][t['shape']] = t['id']
+        for t in cands: U[t['bx']] |= t['read']; uid[t['bx']][t['read']] = t['id']
         res, info, as_run = strokes_of(U, uid, cands, H, W)
         for t in cands:
-            mine, why, left = res[t['id']]
-            if why is None:
-                t.update(recipe='strokes' if any(o['kind'] == 'satin' for o in mine) else 'run', objs=mine, why='satin columns along its strokes' if any(o['kind'] == 'satin' for o in mine) else 'thinner than a satin: run lines along it', left=left)
-                run_area[t['bx']] |= as_run[t['bx']] & t['shape']
-            else: t['why_not_strokes'] = why
+            mine, hard, soft, left, n_str, wide, band = res[t['id']]; t['trial'] = (mine, left, as_run[t['bx']] & t['shape'])
+            if hard: t['why_not_strokes'] = hard; t['hard'] = True
+            elif t['ground']:
+                if soft is None and n_str <= 1 and wide <= t['wmax']: as_strokes(t, 'one band along it' if len(mine) == 1 else 'every part of it is one band: a column along each')
+                elif soft is None and wide <= t['wmax'] and band >= R('band_min_share'): as_strokes(t, f'long bands ({band:.0%} of it is strokes many times as long as wide): a satin column along each')
+                elif soft is None and (t.get('asked') == 'strokes' or t.get('wish') == 'satin'): as_strokes(t, 'satin columns along its strokes, as the judge asked')
+                elif not t['can_fill']: as_strokes(t, 'too thin for a fill to lie in: satin columns along it')
+                else: t['why_not_strokes'] = soft or (f'a band {wide:.1f} mm wide, more than a plain satin goes' if n_str <= 1 else f'{n_str} strokes meet in it, short ones: an area, not bands')
+            elif soft is None: as_strokes(t, 'satin columns along its strokes')
+            elif not t['room']: as_strokes(t, 'no fill has room in it: satin columns along its strokes')
+            else: t['why_not_strokes'] = soft
         return info
     times['lines'] = time.time() - t0
     # ---- 3c. things of colour (and standalone dark pieces)
@@ -428,28 +627,47 @@ def model(path, out_dir, size_mm, plan_path, force=None):
         sl = tsl[t['id'] - 1]
         if sl is None: t.update(recipe='none', why='no pixel of it is left', area=0.0); continue
         bx = crop(sl, 14, H, W); own = own_id[bx] == t['id']; t['above'] = outline is not None and t.get('layer') is not None and t['layer'] > line_layer
-        shape = own.copy() if t['above'] else (terr[bx] == t['id']) & (~sep[bx] | (dside[bx] <= tuck))      # its own pixels, the marks on it, and a tuck under its outline. Sewn on top of the line work: its own size
+        on_dark = [x for x in solids_at.get(t['id'], ()) if lies_on(t['id'], x)]; beside = [x for x in solids_at.get(t['id'], ()) if x not in on_dark]
+        nc = near[bx]
+        if t['above']: shape = own.copy()                           # sewn on top of the line work: its own size
+        elif on_dark: shape = (terr[bx] == t['id']) & ~sep[bx]      # it lies on a dark area and is sewn after the line colour: its own size and the marks on it
+        else:
+            shape = (terr[bx] == t['id']) & (~sep[bx] | (dside[bx] <= tuck))      # its own pixels, the marks on it, and a tuck under its outline
+            if beside:                                              # ... and under a dark area beside it, which is sewn after it like the rest of the line colour
+                d_, ix = ndi.distance_transform_edt(~own, return_indices=True); zone = np.isin(own_id[bx], beside) & (d_ <= tuck); shape = shape | zone; nc = np.where(zone, nc[ix[0], ix[1]], nc)
         ys, xs = np.nonzero(own); ra, rb = cv2.minAreaRect(np.stack([xs, ys], 1).astype(np.float32))[1] if len(ys) else (0, 0)
-        de = edt(np.pad(own, 1))[1:-1, 1:-1]; sk = skeletonize(own); widest = 2 * float(de.max()) / PPM
-        t.update(bx=bx, shape=shape, area=float(own.sum()) / PPM ** 2, widest=widest, typ=2 * float(np.median(de[sk])) / PPM if sk.any() else widest, aspect=(max(ra, rb) + 1) / (min(ra, rb) + 1))
+        de = edt(np.pad(own, 1))[1:-1, 1:-1]; sk = skeletonize(own); widest = 2 * float(de.max()) / PPM; under = float(edge_lw[t['id']]) / max(float(edge_all[t['id']]), 1.0)
+        t.update(bx=bx, shape=shape, area=float(own.sum()) / PPM ** 2, widest=widest, typ=2 * float(np.median(de[sk])) / PPM if sk.any() else widest, aspect=(max(ra, rb) + 1) / (min(ra, rb) + 1),
+                 room=widest >= R('fill_min_width_mm') and has_room(own), under_lines=under, ground=not t['above'] and under >= R('ground_edge_share'))
+        # a ground can be a fill where a fill can lie: with the marks on it, it is at least fill_narrow_part_mm wide along most of its length
+        ds = edt(np.pad(shape, 1))[1:-1, 1:-1]; ss = skeletonize(shape); t['can_fill'] = t['room'] or (t['ground'] and ss.any() and 2 * float(np.median(ds[ss])) / PPM >= R('fill_narrow_part_mm'))
+        # a band under line work is a satin up to the width of a plain satin (beyond that it is a flat area), unless the judge asked for a split one; a shape by itself up to the width of a split satin
+        t['wmax'] = split if not t['ground'] or t.get('asked') == 'split_satin' or not t['can_fill'] else R('satin_max_width_mm')
+        t['read'] = shape; t['gnd'] = gnd = None if t['above'] or on_dark else sep[bx]      # (where it is cut off by a line it goes on under that line)
         if tiny(t, own, bx): continue
-        if t.get('wish') == 'fill': to_fill(t, 'the judge asked for a fill'); continue
-        if force.get(t['id'], 0) >= 2: to_fill(t, 'satin columns along it left a hole: one fill'); continue
-        if t['widest'] > split: to_fill(t, f'{t["widest"]:.1f} mm across at its widest: more than a split satin goes'); continue
-        gnd = None if t['above'] else sep[bx]                       # where it is cut off by a line it goes on under that line
+        if t.get('wish') == 'fill': to_fill(t, 'the judge asked for a fill', True); continue
+        if force.get(t['id'], 0) >= 2: to_fill(t, 'satin columns along it left a hole: one fill', True); continue
+        if t['widest'] > split: to_fill(t, f'{t["widest"]:.1f} mm across at its widest: more than a split satin goes', True); continue
+        # a body: so much of it is wider than a plain satin goes that columns along it would be split satins meeting in fans. A fill - unless the judge asked for a split satin
+        t['body'] = float(cv2.morphologyEx(np.pad(own.astype(np.uint8), 1), cv2.MORPH_OPEN, geom.ell(R('satin_max_width_mm'))).sum()) / max(float(own.sum()), 1.0) if widest > R('satin_max_width_mm') else 0.0
+        if t.get('like_ink') == 'area': to_fill(t, 'the strokes like it around it are areas: a fill like them'); continue
+        if t['body'] >= R('body_min_share') and t.get('asked') != 'split_satin' and t.get('like_ink') != 'strokes': to_fill(t, f'{t["body"]:.0%} of it is wider than a plain satin goes: a body, not strokes'); continue
+        def wide(col): return f'a band {col["width"]:.1f} mm wide under line work, more than a plain satin goes: a flat area' if col['width'] > t['wmax'] else None
         def whole():
             col, why = one_column(shape, ground=gnd, ext=1.0)
+            if col is not None and wide(col): col, why = None, wide(col)
             if col is not None: col['of'] = (bx, shape); t.update(recipe='satin', objs=[P.moved(col, bx[1].start, bx[0].start)], why='one column covers it')
             else: t['why_not_one'] = why + (('; ' + t['why_not_one']) if t.get('why_not_one') else '')
             return col is not None
         def per_piece():                                            # a band cut into rows by lines: one column per row, or none
-            cols = []; nc = near[bx]; slivers = np.zeros((H, W), bool)
+            cols = []; slivers = np.zeros((H, W), bool)
             for i in t['pieces']:
                 qi = shape & (nc == i)
                 if qi.sum() < small:
                     if qi.sum() >= R('speck_max_mm2') * PPM ** 2: ys, xs = np.nonzero(qi); cols.append(P.min_dot(xs, ys, (bx[0].start, bx[1].start))[0])
                     continue
                 c1, w1 = one_column(qi, ground=gnd, ext=1.0)
+                if c1 is not None and wide(c1): c1, w1 = None, wide(c1)
                 if c1 is not None: c1['of'] = (bx, qi); cols.append(P.moved(c1, bx[1].start, bx[0].start)); continue
                 if w1 == THIN: slivers[bx] |= qi; continue        # a sliver of a piece is a line: run
                 t['why_not_one'] = (t['why_not_one'] + '; ' if t.get('why_not_one') else '') + f'piece {i}: {w1}'; return False
@@ -461,16 +679,25 @@ def model(path, out_dir, size_mm, plan_path, force=None):
             return bool(cols)
         many = len(t['pieces']) > 1                                 # pieces the judge named one by one are sewn one by one if that works; pieces that only the lines made, as one
         tries = [whole] if not many else [per_piece, whole] if t.get('wish') == 'satin' else [whole, per_piece]
+        # what the stroke maker reads: the shape - or, of a band the judge named row by row, its rows apart (a row with a corner in it is still one band)
+        if many and t.get('wish') == 'satin' and t.get('asked') != 'strokes':
+            pid = np.where(np.isin(nc, t['pieces']), nc, 0); t['read'] = shape & ~((pid > 0) & (ndi.minimum_filter(np.where(pid > 0, pid, pid.max() + 1), 3) != ndi.maximum_filter(pid, 3)))
         if force.get(t['id'], 0) == 1: tries = []; t['why_not_one'] = 'one column left a hole in it'
         if any(f() for f in tries): continue
         t.setdefault('why_not_one', 'no column fits it'); pend.setdefault(t['col'], []).append(t)
     for c, cands in pend.items():
         infos[c] = judge_strokes(cands, c)
         for t in cands:
-            if not t.get('recipe'): to_fill(t, f'{t["why_not_one"]}; {t["why_not_strokes"]}: one fill')
+            if t.get('recipe'): continue
+            if not t['can_fill'] and not t['trial'][0] and P.is_blob(t['shape']):      # a dot too thin for a stitch across it: there is no fill in it either
+                ys, xs = np.nonzero(t['shape']); t.update(recipe='dot', objs=[P.min_dot(xs, ys, (t['bx'][0].start, t['bx'][1].start))[0]], why='a dot too narrow for a stitch across it: sewn as the smallest sewable dot'); continue
+            to_fill(t, f'{t["why_not_one"]}; {t["why_not_strokes"]}: one fill' + (' under the lines drawn on it and around it' if t['ground'] and not t.get('hard') else ''), bool(t.get('hard')))
     for f, v in info_ink.items(): infos.setdefault(ink, {}); infos[ink][f] = infos[ink].get(f, 0) + v if f in infos[ink] and num(infos[ink][f]) else v
     times['colours'] = time.time() - t0
-    # ---- 3d. like things decide together: alike in size and shape (one colour), or one group of the judge
+    # ---- 3d. like things decide together. What the judge named is alike where the judge says so (one group); what nobody
+    #      named is alike if it is alike in colour, size and shape, or stands next to its like (letters of a word).
+    #      Their way is one that all of them can be sewn in: satin if one of them is a shape by itself with no room for a
+    #      fill (and a split satin spans the others); else, if one of them has to be a fill, all of them are fills.
     par = list(range(nT))
     def find(i):
         while par[i] != i: par[i] = par[par[i]]; i = par[i]
@@ -481,10 +708,10 @@ def model(path, out_dir, size_mm, plan_path, force=None):
         for y in range(x + 1, len(cand)):
             u, v = cand[x], cand[y]
             if u.get('group') and u.get('group') == v.get('group'): par[find(u['id'])] = find(v['id'])
-            elif u['col'] == v['col'] and not u.get('dot') and not v.get('dot') and like(u['area'], v['area'], R('group_area_ratio')) and like(u['widest'], v['widest'], R('group_shape_ratio')) and like(u['aspect'], v['aspect'], R('group_shape_ratio')):
+            elif 'name' not in u and 'name' not in v and u['col'] == v['col'] and not u.get('dot') and not v.get('dot') and like(u['area'], v['area'], R('group_area_ratio')) and like(u['widest'], v['widest'], R('group_shape_ratio')) and like(u['aspect'], v['aspect'], R('group_shape_ratio')):
                 par[find(u['id'])] = find(v['id'])
     for c in sorted({t['col'] for t in cand}):                      # neighbours of one colour and one width read as one figure, whatever their size (stripes of a face, letters of a word)
-        ids = [t['id'] for t in cand if t['col'] == c and not t.get('asked') and not t.get('dot')]
+        ids = [t['id'] for t in cand if t['col'] == c and 'name' not in t and not t.get('dot')]
         if len(ids) < 2: continue
         for (x, y), g in gaps(own_id, ids, nT).items():
             u, v = things[x], things[y]
@@ -493,10 +720,17 @@ def model(path, out_dir, size_mm, plan_path, force=None):
     for t in cand: gs.setdefault(find(t['id']), []).append(t)
     for g in gs.values():
         f = [t for t in g if t['recipe'] == 'fill']
-        if f and len(f) < len(g):
-            for t in g:                                             # a line thinner than a thin satin is never a fill, whatever its neighbours are
-                if t['recipe'] != 'fill' and t.get('typ', 9.0) >= R('thin_satin_below_mm'):
-                    t['alone'] = dict(sewn_as=t['recipe'], why=t['why']); to_fill(t, f'things like it ({f[0].get("name") or "thing " + str(f[0]["id"])}) have to be fills: sewn the same way')
+        if not f or len(f) == len(g): continue
+        if any(not t['can_fill'] for t in g):                       # one of them cannot be a fill: the others are sewn as strokes too, where strokes can be sewn at all
+            for t in f:
+                if t.get('must'): continue
+                was = dict(sewn_as='fill', why=t['why']); why = 'things like it are satin and cannot be fills: satin columns along it, like them'
+                if t.get('trial'):
+                    if any(o['kind'] == 'satin' for o in t['trial'][0]): t['alone'] = was; as_strokes(t, why)
+                elif columns_instead(t, why): t['alone'] = was
+        else:
+            for t in g:
+                if t['recipe'] != 'fill': t['alone'] = dict(sewn_as=t['recipe'], why=t['why']); to_fill(t, f'things like it ({f[0].get("name") or "thing " + str(f[0]["id"])}) have to be fills: sewn the same way')
     # a run line and a thin satin are a fraction of a millimetre apart: of thin things alike in size and shape, if one is a satin,
     # so is every other that is wide enough for a satin over nearly its widest part. Never the other way: a line is not thinned.
     tl = [t for t in things[1:] if t['kind'] in ('paint', 'alone') and t.get('typ', 9.0) < R('thin_satin_below_mm') and (t.get('recipe') == 'run' or (t.get('recipe') == 'satin' and len(t['objs']) == 1))]
@@ -520,12 +754,23 @@ def model(path, out_dir, size_mm, plan_path, force=None):
     unsewable = 0
     for t in things[1:]:
         if t.get('wish') == 'satin' and t.get('recipe') == 'fill': note(t.get('name'), 'type', f'asked for {t.get("asked")}, sewn as a fill: {t["why"]}')
-        if t.get('wish') == 'satin' and t['kind'] == 'solid': note(t.get('name'), 'type', f'asked for {t.get("asked")}: a dark area wider than a satin goes is a fill')
+        if t.get('wish') == 'satin' and t['kind'] == 'solid': note(t.get('name'), 'type', f'asked for {t.get("asked")}: no clean satin columns run along this dark area (or it touches one that is a fill): it is a fill')
         ok = [o for o in t['objs'] if sewable(o)]; unsewable += len(t['objs']) - len(ok); t['objs'] = ok      # nothing goes to Ink/Stitch that it would refuse: one refused object stops the whole file
         for o in t['objs']:
             if 'bpts' not in o: P.finish(o, H, W)
+    sol = []
     for t in things[1:]:
-        if t['kind'] == 'solid': t.update(recipe='fill', why='a dark area wider than a satin goes: a fill of its own, cut out of what is under it', area=float((own_id == t['id']).sum()) / PPM ** 2)
+        if t['kind'] != 'solid': continue
+        t.update(recipe='fill', why='a dark area that no satin goes along (too wide, or not strokes): a fill of its own, cut out of what is under it', area=float((own_id == t['id']).sum()) / PPM ** 2)
+        sl = tsl[t['id'] - 1] if t['id'] - 1 < len(tsl) else None
+        if sl is None or t['area'] < R('blob_min_mm2'): continue
+        own = own_id[sl] == t['id']; ys, xs = np.nonzero(own)
+        if not len(ys): continue
+        ra, rb = cv2.minAreaRect(np.stack([xs, ys], 1).astype(np.float32))[1]; t.update(widest=2 * float(edt(np.pad(own, 1)).max()) / PPM, aspect=(max(ra, rb) + 1) / (min(ra, rb) + 1)); sol.append(t)
+    for x in range(len(sol)):                                       # dark areas alike in size and shape are sewn alike: one grain (the two wing covers of a beetle)
+        for y in range(x + 1, len(sol)):
+            u, v = sol[x], sol[y]
+            if like(u['area'], v['area'], R('group_area_ratio')) and like(u['widest'], v['widest'], R('group_shape_ratio')) and like(u['aspect'], v['aspect'], R('group_shape_ratio')): par[find(u['id'])] = find(v['id'])
     # ---- 4a. who touches whom: directly, or under a line too thin to cover the join
     touch = set()
     for a_, b_ in ((own_id[:, :-1], own_id[:, 1:]), (own_id[:-1], own_id[1:])):
@@ -540,7 +785,12 @@ def model(path, out_dir, size_mm, plan_path, force=None):
     key = lambda t: (t['layer'] if t.get('layer') is not None else line_layer if t['col'] == ink else top + 0.5, t['col'] == ink, t['recipe'] != 'fill', -t['area'], t['id'])
     rank = np.full(nT, -1.0); isf = np.zeros(nT, bool)
     for i, t in enumerate(sorted(ranked, key=key)): rank[t['id']] = i; isf[t['id']] = t['recipe'] == 'fill'
-    before = {(x, y) for x, y in touch if rank[x] >= 0 and rank[y] >= 0 and isf[x] and not isf[y]}
+    # (a, b): b is sewn after a. A satin comes after a fill that it touches. A fill of the line colour comes after the things of
+    # colour that it touches - fills are laid side by side, the line colour last, the outline over all of it - except a satin
+    # that lies on it (lies_on): that one is sewn on top of it, after the line colour.
+    live = [(x, y) for x, y in touch if rank[x] >= 0 and rank[y] >= 0]; inkf = lambda x, y: isf[x] and things[x]['col'] == ink and things[y]['col'] != ink
+    on_top = {(x, y) for x, y in live if inkf(x, y) and not isf[y] and lies_on(y, x)}
+    before = {(x, y) for x, y in live if isf[x] and not isf[y] and not inkf(x, y)} | on_top | {(y, x) for x, y in live if inkf(x, y) and (x, y) not in on_top}
     for _ in range(len(ranked) + 5):
         moved = False
         for x, y in before:
@@ -565,7 +815,12 @@ def model(path, out_dir, size_mm, plan_path, force=None):
             hm = hl == j; inside = [int(x) for x in np.unique(tb[hm])]
             if all(x and x != t['id'] and (unsewn[x] or (rank[x] > rk and not isf[x])) for x in inside):
                 shape |= hm
-                for x in inside: things[x]['deps'].add(t['id']); things[x]['on'] = t['id']
+                for x in inside:
+                    u = things[x]
+                    if u['col'] == t['col'] and u['kind'] in ('paint', 'alone') and u.get('objs'):      # its own colour inside that hole (the counter of a letter on it): the fill shows there, nothing is sewn on it
+                        if 'bx' in u: run_area[u['bx']] &= ~(own_id[u['bx']] == x)
+                        u.update(alone=dict(sewn_as=u['recipe'], why=u['why']), recipe='none', objs=[], why=f'the fill around it ({t.get("name") or "thing " + str(t["id"])}) is its colour and is sewn through under what lies between them: that fill shows here, nothing is sewn on it')
+                    else: u['deps'].add(t['id']); u['on'] = t['id']
         if num(d_):
             ang = float(d_) % 180
             if min(ang, 180 - ang) < R('fill_off_horizontal_deg'): note(t.get('name'), 'direction', f'{d_} degrees is within {R("fill_off_horizontal_deg")} degrees of horizontal (M11): sewn as asked')
@@ -628,15 +883,16 @@ def model(path, out_dir, size_mm, plan_path, force=None):
     bare = cv2.morphologyEx((art & ~cov & ~run_area).astype(np.uint8), cv2.MORPH_OPEN, geom.ell(0.4)).astype(bool)
     # the model checks itself as the checker will: a hole on a thing sewn with satin (its own pixels and the marks on it) is that
     # thing's - it is made again another way (build): read as strokes if one column left it, one fill if its strokes did
-    hole = art & ~ndi.binary_dilation(cov | run_area, iterations=max(int(0.15 * PPM), 1)); hl, hk = ndi.label(hole); refill = {}; holes_left = 0
+    hl, is_hole, _, _ = RC.holes_of(art, cov | run_area, PPM); refill = {}; holes_left = 0
     for j, sl in enumerate(ndi.find_objects(hl), 1):
-        hm = hl[sl] == j
-        if hm.sum() < R('hole_min_mm2') * PPM ** 2: continue
-        holes_left += 1; v = terr[sl][hm & ~sep[sl]]; v = v[v > 0]
+        if sl is None or not is_hole[j]: continue
+        hm = hl[sl] == j; holes_left += 1; v = terr[sl][hm & ~sep[sl]]; v = v[v > 0]
         if 2 * len(v) < hm.sum(): continue                          # a hole in the outline is not a thing's
         t = things[int(np.bincount(v).argmax())]
         if t['kind'] in ('paint', 'alone') and t.get('recipe') in ('satin', 'strokes') and t.get('typ', 9.0) >= R('thin_satin_below_mm'):
-            refill[t['id']] = max(refill.get(t['id'], 0), 2 if t['recipe'] == 'strokes' or force.get(t['id']) else 1)
+            again = 2 if t['recipe'] == 'strokes' or force.get(t['id']) else 1
+            if again == 2 and not t.get('can_fill', True): continue  # no fill can lie in it: it stays satin, and the hole is reported
+            refill[t['id']] = max(refill.get(t['id'], 0), again)
     # ---- 6. vectors of every thing, in sewing order
     for t in things[1:]:
         if not t['objs']: continue
@@ -652,7 +908,7 @@ def model(path, out_dir, size_mm, plan_path, force=None):
                   dots_laid_across_the_grain=relaid, columns_ink_stitch_would_refuse=unsewable, curved_fills=sum(1 for u in units for o in u['objs'] if o.get('curved')), polygon_fills=sum(1 for u in units for o in u['objs'] if o['kind'] == 'fill' and not o.get('curved')),
                   satin_objects=sum(o['kind'] == 'satin' for u in units for o in u['objs']), fill_objects=sum(o['kind'] == 'fill' for u in units for o in u['objs']), run_drawings=sum(o['kind'] == 'net' for u in units for o in u['objs']))
     ys, xs = np.nonzero(art)
-    return dict(path=path, shape=(H, W), rgb=rgb, colors=colors, ink=ink, art=art, things=things, units=units, stops=stops, notes=notes, checks=checks, infos=infos, left_out=left_out, run_area=run_area,
+    return dict(path=path, shape=(H, W), rgb=rgb, colors=colors, ink=ink, art=art, things=things, units=units, stops=stops, notes=notes, ink_parts=ink_rows, checks=checks, infos=infos, left_out=left_out, run_area=run_area,
                 layers=layers, fillm=fillm, satm=satm, own_id=own_id, terr=terr, mark_id=mark_id, band=sep, paper=a['paper_color'], origin=((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2), times={k_: round(v, 1) for k_, v in times.items()},
                 plan_given=op is not None, pmap=PI['pmap'], pc=pc, refill=refill)
 
@@ -673,7 +929,8 @@ def thing_rows(Mo):
                          colour=hexof(rgb[t['col']]), pieces=t['pieces'][:20], n_pieces=len(t['pieces']), area_mm2=round(t.get('area', 0.0), 1), widest_mm=round(t.get('widest', 0.0), 1), sewn_as=t.get('recipe'), why=t.get('why'),
                          angle=t.get('angle'), columns=sum(o['kind'] == 'satin' for o in t['objs']), run_drawings=sum(o['kind'] == 'net' for o in t['objs']), fills=sum(o['kind'] == 'fill' for o in t['objs']),
                          lies_on=t['on'] or (t.get('host') or None), stop=stop_of.get(t['id']), asked=t.get('asked'), group=t.get('group'), uncovered_mm2=round(t['left'], 1) if t.get('left') else None,
-                         typical_width_mm=round(t['typ'], 1) if t.get('typ') else None, by_itself=t.get('alone'), above_line_work=t.get('above') or None))
+                         typical_width_mm=round(t['typ'], 1) if t.get('typ') else None, by_itself=t.get('alone'), above_line_work=t.get('above') or None,
+                         edge_under_line_work=round(t['under_lines'], 2) if 'under_lines' in t else None, ground=t.get('ground'), room_for_a_fill=t.get('room')))
     return rows
 
 def draw(o, col, canvas, tmap=None):
@@ -754,7 +1011,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
             force.update(Mo['refill']); Mo = model(path, out_dir, size_mm, plan_path, force)
         _MODEL[key] = Mo
         Mo['panels'] = sheet(Mo, os.path.join(out_dir, 'layers.jpg')); Mo['vector'] = vector(Mo, os.path.join(out_dir, 'layers.svg'))
-        json.dump(dict(size_mm=[Mo['shape'][1] / PPM, Mo['shape'][0] / PPM], line_colour=hexof(Mo['rgb'][Mo['ink']]) if Mo['ink'] is not None else None, things=thing_rows(Mo), notes=Mo['notes']), open(os.path.join(out_dir, 'things.json'), 'w'), indent=1, ensure_ascii=False)
+        json.dump(dict(size_mm=[Mo['shape'][1] / PPM, Mo['shape'][0] / PPM], line_colour=hexof(Mo['rgb'][Mo['ink']]) if Mo['ink'] is not None else None, things=thing_rows(Mo), line_colour_parts=Mo['ink_parts'], notes=Mo['notes']), open(os.path.join(out_dir, 'things.json'), 'w'), indent=1, ensure_ascii=False)
     Mo = _MODEL[key]; H, W = Mo['shape']; rgb, units, things, ink, art = Mo['rgb'], Mo['units'], Mo['things'], Mo['ink'], Mo['art']; geom.init(H, W)
     for u in units:
         for o in u['objs']:

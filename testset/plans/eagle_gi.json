@@ -4,7 +4,7 @@
   162.4,
   200.0
  ],
- "judge": "written by hand from pieces_*.jpg, first draft",
+ "judge": "written by hand from pieces_*.jpg; revised to the house style: one object one technique, cloth and fur areas are flat fills under the line work, a belt is a fill with a grain of its own, a lapel row is a satin, hands and feet of one figure are sewn the same way",
  "objects": [
   {
    "name": "motion marks",
@@ -187,10 +187,10 @@
     36
    ],
    "layer": 9,
-   "type": "split_satin",
-   "direction": "across",
+   "type": "fill",
+   "direction": 15,
    "group": "belt",
-   "why": "hang in front of the jacket skirt; 6.6-7.2 mm mean width, 8.4-9.3 at the widest, so satin across with a split",
+   "why": "a belt is one object: one fill for band, knot and tails, with one grain of its own (15 deg) that differs from every grain of the jacket it lies on; 8.4-9.3 mm at the widest, too wide for a plain satin",
    "unsure": true,
    "name_ko": "띠 끝"
   },
@@ -201,10 +201,10 @@
     31
    ],
    "layer": 10,
-   "type": "satin_band",
-   "direction": "across",
+   "type": "fill",
+   "direction": 15,
    "group": "belt",
-   "why": "3.1-4.8 mm wide: inside the satin range, sewn across the belt so it catches light differently from the cloth",
+   "why": "a belt is one object: one fill for band, knot and tails, with one grain of its own (15 deg) that differs from every grain of the jacket it lies on",
    "unsure": true,
    "name_ko": "띠 몸통"
   },
@@ -216,10 +216,10 @@
     32
    ],
    "layer": 11,
-   "type": "satin_band",
-   "direction": "across",
+   "type": "fill",
+   "direction": 15,
    "group": "belt",
-   "why": "knot is the topmost part of the belt: loops first, centre last",
+   "why": "a belt is one object: one fill for band, knot and tails, with one grain of its own (15 deg) that differs from every grain of the jacket it lies on",
    "name_ko": "띠 매듭"
   },
   {

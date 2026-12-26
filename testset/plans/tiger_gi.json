@@ -4,7 +4,7 @@
   162.6,
   200.0
  ],
- "judge": "written by hand from pieces_*.jpg, first draft",
+ "judge": "written by hand from pieces_*.jpg; revised to the house style: one object one technique, cloth and fur areas are flat fills under the line work, a belt is a fill with a grain of its own, a lapel row is a satin, hands and feet of one figure are sewn the same way",
  "objects": [
   {
    "name": "tail, orange",
@@ -74,7 +74,7 @@
    "type": "blob",
    "direction": "across",
    "why": "light toe pads 3.6-4.4 mm mean width: one satin across each; both feet must be sewn the same way",
-   "group": "toes"
+   "group": "paws"
   },
   {
    "name": "toes, folded foot",
@@ -88,7 +88,7 @@
    "type": "blob",
    "direction": "across",
    "why": "twin of the other foot: same satin, so neither foot stands out",
-   "group": "toes"
+   "group": "paws"
   },
   {
    "name": "trousers, standing leg",
@@ -237,9 +237,9 @@
     53
    ],
    "layer": 11,
-   "type": "split_satin",
-   "direction": "across",
-   "why": "6.3-6.8 mm mean width, 8-9 at the widest",
+   "type": "fill",
+   "direction": 15,
+   "why": "a belt is one object: one fill for band, knot and tails, with one grain of its own (15 deg) that differs from every grain of the jacket it lies on; 8-9 mm at the widest, too wide for a plain satin",
    "group": "belt",
    "unsure": true
   },
@@ -252,9 +252,9 @@
     51
    ],
    "layer": 12,
-   "type": "satin_band",
-   "direction": "across",
-   "why": "2-2.7 mm wide pieces of the band either side of the fist",
+   "type": "fill",
+   "direction": 15,
+   "why": "a belt is one object: one fill for band, knot and tails, with one grain of its own (15 deg) that differs from every grain of the jacket it lies on",
    "group": "belt",
    "unsure": true
   },
@@ -266,9 +266,10 @@
     48
    ],
    "layer": 13,
-   "type": "blob",
-   "direction": "across",
-   "why": "topmost part of the belt"
+   "type": "fill",
+   "direction": 15,
+   "why": "a belt is one object: one fill for band, knot and tails, with one grain of its own (15 deg) that differs from every grain of the jacket it lies on",
+   "group": "belt"
   },
   {
    "name": "forearm on the knee",
@@ -310,8 +311,8 @@
    "layer": 15,
    "type": "blob",
    "direction": "across",
-   "why": "light finger pads: one satin across each",
-   "group": "fingers"
+   "why": "light finger pads: sewn like the toes - hands and feet of one figure are sewn the same way",
+   "group": "paws"
   },
   {
    "name": "fingers, left hand",
@@ -326,8 +327,8 @@
    "layer": 15,
    "type": "blob",
    "direction": "across",
-   "why": "twin of the other hand",
-   "group": "fingers"
+   "why": "twin of the other hand; sewn like the toes",
+   "group": "paws"
   },
   {
    "name": "head, orange",

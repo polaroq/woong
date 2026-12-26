@@ -4,7 +4,7 @@
   162.4,
   200.0
  ],
- "judge": "written by hand from pieces_*.jpg, first draft",
+ "judge": "written by hand from pieces_*.jpg; revised to the house style: one object one technique, cloth and fur areas are flat fills under the line work, a belt is a fill with a grain of its own, a lapel row is a satin, hands and feet of one figure are sewn the same way",
  "objects": [
   {
    "name": "swoosh",
@@ -85,8 +85,8 @@
    "layer": 6,
    "type": "blob",
    "direction": "across",
-   "why": "small rounded shapes 2-3.5 mm wide: one satin across each; both feet identical",
-   "group": "toes"
+   "why": "small rounded shapes 2-3.5 mm wide: one satin across each if every one of them can be - hands and feet of one figure are sewn the same way",
+   "group": "paws"
   },
   {
    "name": "toes, right foot",
@@ -101,7 +101,7 @@
    "type": "blob",
    "direction": "across",
    "why": "twin of the left foot; 41 (2 mm2) is enlarged to sewable size",
-   "group": "toes"
+   "group": "paws"
   },
   {
    "name": "trousers",
@@ -185,9 +185,10 @@
     45
    ],
    "layer": 11,
-   "type": "blob",
-   "direction": "across",
-   "why": "visible only in the opening of the collar, under the lapels"
+   "type": "fill",
+   "direction": 60,
+   "why": "visible only in the opening of the collar, under the lapels: a small flat area",
+   "group": "chest fur"
   },
   {
    "name": "chest fur",
@@ -196,9 +197,10 @@
     8
    ],
    "layer": 11,
-   "type": "strokes",
-   "direction": "along",
-   "why": "a tuft: one satin along it"
+   "type": "fill",
+   "direction": 60,
+   "why": "same fur as the neck beside it: one flat area, not a satin beside a fill",
+   "group": "chest fur"
   },
   {
    "name": "lapel under (left rows)",
@@ -236,9 +238,9 @@
     61
    ],
    "layer": 14,
-   "type": "split_satin",
-   "direction": "across",
-   "why": "hang in front of the jacket skirt; 4.6-5.5 mm mean, 7.2 at the widest",
+   "type": "fill",
+   "direction": 90,
+   "why": "a belt is one object: one fill for band, knot and tails, with one grain of its own (90 deg) that differs from every grain of the jacket it lies on; up to 7.2 mm wide",
    "group": "belt",
    "unsure": true
   },
@@ -250,9 +252,9 @@
     58
    ],
    "layer": 15,
-   "type": "satin_band",
-   "direction": "across",
-   "why": "2.2-3.3 mm wide: satin range",
+   "type": "fill",
+   "direction": 90,
+   "why": "a belt is one object: one fill for band, knot and tails, with one grain of its own (90 deg) that differs from every grain of the jacket it lies on",
    "group": "belt",
    "unsure": true
   },
@@ -263,9 +265,10 @@
     59
    ],
    "layer": 16,
-   "type": "blob",
-   "direction": "across",
-   "why": "topmost part of the belt"
+   "type": "fill",
+   "direction": 90,
+   "why": "a belt is one object: one fill for band, knot and tails, with one grain of its own (90 deg) that differs from every grain of the jacket it lies on",
+   "group": "belt"
   },
   {
    "name": "forearm across the chest",
@@ -304,8 +307,8 @@
    "layer": 18,
    "type": "blob",
    "direction": "across",
-   "why": "small light shapes on the hand: one satin each",
-   "group": "fingers"
+   "why": "small light shapes on the hand: sewn like the toes",
+   "group": "paws"
   },
   {
    "name": "head, rust",
@@ -340,10 +343,11 @@
     7
    ],
    "layer": 21,
-   "type": "satin_band",
-   "direction": "across",
-   "why": "a band along the jaw 2.9 mm mean width: one satin turning with the jaw",
-   "unsure": true
+   "type": "fill",
+   "direction": 30,
+   "why": "fur of the face is a flat area under the face lines, like the head it lies on; its own grain sets it off from the rust. Not satin: a band that turns with the jaw and meets the cheek would be sewn as several satin pieces with seams between them",
+   "unsure": true,
+   "group": "face fur"
   },
   {
    "name": "cheek tuft",
@@ -352,9 +356,10 @@
     6
    ],
    "layer": 21,
-   "type": "strokes",
-   "direction": "along",
-   "why": "fur tuft: satin along it"
+   "type": "fill",
+   "direction": 30,
+   "why": "same fur as the muzzle and cheek: sewn the same way, same grain",
+   "group": "face fur"
   },
   {
    "name": "eye",

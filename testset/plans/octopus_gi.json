@@ -7,7 +7,7 @@
  "size_note": "assumed, not given by the user",
  "fabric": "stable woven with backing (default, not confirmed)",
  "thread": "40 wt (default)",
- "judge": "rewritten with kinds, rule numbers and measured widths and axes",
+ "judge": "rewritten with kinds, rule numbers and measured widths and axes; revised to the house style (belt and tentacles are fills)",
  "objects": [
   {
    "name": "bubbles",
@@ -32,10 +32,10 @@
     4
    ],
    "layer": 2,
-   "type": "split_satin",
+   "type": "fill",
    "direction": "across",
    "rule": "S7 B13 S5",
-   "why": "a tube that curls, widest 9.4 mm: between 7 and 10 mm a strongly curved band is split satin across it, not fill; behind the jacket so sewn before it",
+   "why": "a tentacle is a body surface 7-10 mm wide that curls and forks: a flat fill across it under the line work; all tentacles are sewn the same way (as satin, some of them cannot be covered by one column, and a figure with satin and fill tentacles side by side reads as a mistake)",
    "group": "tentacles"
   },
   {
@@ -46,10 +46,10 @@
     7
    ],
    "layer": 2,
-   "type": "split_satin",
+   "type": "fill",
    "direction": "across",
    "rule": "S7 B13 S5",
-   "why": "a tube that curls, widest 7.2 mm: between 7 and 10 mm a strongly curved band is split satin across it, not fill; behind the jacket so sewn before it",
+   "why": "a tentacle is a body surface 7-10 mm wide that curls and forks: a flat fill across it under the line work; all tentacles are sewn the same way (as satin, some of them cannot be covered by one column, and a figure with satin and fill tentacles side by side reads as a mistake)",
    "group": "tentacles"
   },
   {
@@ -60,10 +60,10 @@
     6
    ],
    "layer": 2,
-   "type": "split_satin",
+   "type": "fill",
    "direction": "across",
    "rule": "S7 B13 S5",
-   "why": "a tube that curls, widest 9.0 mm: between 7 and 10 mm a strongly curved band is split satin across it, not fill; behind the jacket so sewn before it",
+   "why": "a tentacle is a body surface 7-10 mm wide that curls and forks: a flat fill across it under the line work; all tentacles are sewn the same way (as satin, some of them cannot be covered by one column, and a figure with satin and fill tentacles side by side reads as a mistake)",
    "group": "tentacles"
   },
   {
@@ -74,10 +74,10 @@
     8
    ],
    "layer": 2,
-   "type": "split_satin",
+   "type": "fill",
    "direction": "across",
    "rule": "S7 B13 S5",
-   "why": "a tube that curls, widest 9.5 mm: between 7 and 10 mm a strongly curved band is split satin across it, not fill; behind the jacket so sewn before it",
+   "why": "a tentacle is a body surface 7-10 mm wide that curls and forks: a flat fill across it under the line work; all tentacles are sewn the same way (as satin, some of them cannot be covered by one column, and a figure with satin and fill tentacles side by side reads as a mistake)",
    "group": "tentacles"
   },
   {
@@ -88,10 +88,10 @@
     5
    ],
    "layer": 2,
-   "type": "split_satin",
+   "type": "fill",
    "direction": "across",
    "rule": "S7 B13 S5",
-   "why": "a tube that curls, widest 7.6 mm: between 7 and 10 mm a strongly curved band is split satin across it, not fill; behind the jacket so sewn before it",
+   "why": "a tentacle is a body surface 7-10 mm wide that curls and forks: a flat fill across it under the line work; all tentacles are sewn the same way (as satin, some of them cannot be covered by one column, and a figure with satin and fill tentacles side by side reads as a mistake)",
    "group": "tentacles"
   },
   {
@@ -237,10 +237,10 @@
     113
    ],
    "layer": 9,
-   "type": "satin_band",
-   "direction": "across",
+   "type": "fill",
+   "direction": 150,
    "rule": "G6 S4 G7",
-   "why": "the octopus pulls its belt tight: tails run from the knot into the fists, the ends stick out below; widest 5.5-7.0 mm, up to 7 mm a belt is satin across its length; sewn before the fists that grip it",
+   "why": "a belt is one object: one fill for band, knot and tails, with one grain of its own (150 deg) that differs from every grain of the jacket it lies on",
    "group": "belt"
   },
   {
@@ -251,10 +251,10 @@
     2
    ],
    "layer": 10,
-   "type": "split_satin",
+   "type": "fill",
    "direction": "across",
    "rule": "S7 B13 S5 L3",
-   "why": "same thing as the other tentacles, widest 8.7 mm; grips the belt so it comes after it",
+   "why": "a tentacle is a body surface 7-10 mm wide that curls and forks: a flat fill across it under the line work; all tentacles are sewn the same way (as satin, some of them cannot be covered by one column, and a figure with satin and fill tentacles side by side reads as a mistake)",
    "group": "tentacles"
   },
   {
@@ -265,10 +265,10 @@
     3
    ],
    "layer": 10,
-   "type": "split_satin",
+   "type": "fill",
    "direction": "across",
    "rule": "S7 B13 S5 L3",
-   "why": "widest 9.7 mm",
+   "why": "a tentacle is a body surface 7-10 mm wide that curls and forks: a flat fill across it under the line work; all tentacles are sewn the same way (as satin, some of them cannot be covered by one column, and a figure with satin and fill tentacles side by side reads as a mistake)",
    "group": "tentacles"
   },
   {
@@ -282,10 +282,10 @@
     116
    ],
    "layer": 11,
-   "type": "blob",
-   "direction": "across",
+   "type": "fill",
+   "direction": 150,
    "rule": "G7 S4",
-   "why": "knot pieces 2.6-4.5 mm wide; the knot is the top of the belt",
+   "why": "a belt is one object: one fill for band, knot and tails, with one grain of its own (150 deg) that differs from every grain of the jacket it lies on",
    "group": "belt"
   },
   {
