@@ -258,7 +258,7 @@
  "no_trim_gap_mm": {
   "value": 3.0,
   "source": "measured",
-  "note": "Q7, J36: a gap up to 3 mm is crossed without a trim (74 of 84 fonts); also the scoring limit for a jump that counts as a trim"
+  "note": "Q7, J36: a gap up to 3 mm is crossed without a trim (74 of 84 fonts, measured between letters of one colour); only where the thread does not show (visible_hop_max_mm); also the scoring limit for a jump that counts as a trim"
  },
  "touch_gap_mm": {
   "value": 0.5,
@@ -429,5 +429,10 @@
   "value": 0.8,
   "source": "guess",
   "note": "object plan: a piece named as one satin (satin_band, split_satin, blob) is sewn as one column only if that column covers at least this share of it; otherwise it is sewn by the stroke logic and reported in not_honoured"
+ },
+ "visible_hop_max_mm": {
+  "value": 1.0,
+  "source": "page",
+  "note": "Q7: a move left untrimmed may cross at most this much stitching of another colour that nothing sewn later covers (high-end retail limit 1 mm); a short move that would show more is trimmed. Over bare cloth no_trim_gap_mm stands (that is where it was measured)"
  }
 }

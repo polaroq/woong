@@ -610,10 +610,12 @@ def order_group(group, pos, done_ids):
         if 'tree' not in cur: cur['tree'] = cKDTree(cur['bpts'])
     return out, out[-1]['bpts'].mean(0)
 
-def connect(seq, lastidx, deny=()):
+def connect(seq, lastidx, deny=(), tcol=None):
     """For each pair of consecutive objects in one stop: where the first ends, where the next starts, and how the thread gets there.
-    touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it).  hop: a bare move no longer than
-    the no-trim distance.  trim: everything else."""
+    touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it).  hop: a straight move no longer
+    than the no-trim distance of which no more than visible_hop_max_mm crosses stitching of another thread that nothing sewn
+    later covers (over bare cloth the measured no-trim distance stands; those hops are counted).  trim: everything else; a
+    short move that would show on another colour is trimmed too."""
     H, W = lastidx.shape; m0, m1 = R('travel_min_margin_mm') * PPM, R('travel_margin_mm') * PPM; hop = R('no_trim_gap_mm') * PPM
     longest = R('seconds_per_trim') * R('machine_spm') / 60 * R('run_stitch_mm') * PPM       # beyond this a trim is quicker than the travel
     stats = dict(touch=0, travel=0, hop=0, trim=0, travel_mm=0.0); conns = []; ids = []
@@ -639,6 +641,14 @@ def connect(seq, lastidx, deny=()):
                     step = np.hypot(*np.diff(path, axis=0).T) if len(path) > 1 else np.zeros(0); open_ = depth[tb[:, 0], tb[:, 1]] < m0
                     bare = float(step[open_[1:] & open_[:-1]].sum()) + float(step[open_[1:] ^ open_[:-1]].sum()) / 2      # length not under later stitching
                     if bare <= hop and L <= longest: how = 'hop' if L <= hop else 'travel'; pa, pb = path[0], path[-1]
+        if how in ('hop', 'trim') and tcol is not None and np.hypot(*(pb - pa)) <= hop:        # Ink/Stitch sews a move this short as one stitch: does it show?
+            n = max(int(np.hypot(*(pb - pa))) + 1, 2); q = (pa + (pb - pa) * np.linspace(0, 1, n)[:, None]).round().astype(int)
+            j = lastidx[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)]; cov = np.array([tcol[v] if v >= 0 else -1 for v in j])
+            ln = float(np.hypot(*(pb - pa))) / n; vis = float(((j < i) & (j >= 0) & (cov != tcol[i])).sum()) * ln; cloth = float((j < 0).sum()) * ln
+            if vis > R('visible_hop_max_mm') * PPM: how = 'trim'; A['trim_after'] = True; stats['trims_to_hide'] = stats.get('trims_to_hide', 0) + 1
+            else:
+                how = 'hop'; stats['hop_over_other_colour_mm'] = round(stats.get('hop_over_other_colour_mm', 0.0) + vis / PPM, 2)
+                stats['hop_over_cloth_mm'] = round(stats.get('hop_over_cloth_mm', 0.0) + cloth / PPM, 2); stats['hops_over_cloth'] = stats.get('hops_over_cloth', 0) + (cloth > 0.5 * PPM)
         A['exit'], B['entry'] = pa, pb; stats[how] += 1
         if how == 'trim': stats.setdefault('trims_at', []).append([A['stop'], A['kind'], B['kind'], round(g / PPM, 1), [round(float(v) / PPM, 1) for v in pa], [round(float(v) / PPM, 1) for v in pb]])
         if A['kind'] == 'net': A['last'] = int(np.argmin(np.hypot(*(A['nodes'] - pa).T))); A['exit'] = pa = A['nodes'][A['last']]
@@ -1209,7 +1219,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
         if 'pid' in o: first.setdefault(o['pid'], i); continue
         for v in np.unique(pmap[o['sl']][o['m'] & M[o['color']][o['sl']]]):
             if v: first.setdefault(int(v), i)
-    route, conns = connect(seq, lastidx, deny)
+    route, conns = connect(seq, lastidx, deny, [thread[o['color']] for o in seq])
     # checks: is every part sewn in one texture, do like parts agree, how much is satin
     rank = {pid: n + 1 for n, (pid, _) in enumerate(sorted(first.items(), key=lambda t: t[1]))}; mixed = []; actual = {}
     for p in parts:
@@ -1246,6 +1256,8 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
             doc.out.append(f'<g id="stop_{cur}" inkscape:groupmode="layer" inkscape:label="stop {cur + 1} {hexof(rgb[o["color"]])}">')
         col = hexof(rgb[o['color']]); getattr(doc, o['kind'])(o, col)
         if o.get('travel') is not None: doc.run(o['travel'], col, R('run_stitch_mm'), 0)
+        if o.get('trim_after'):                                     # the thread is cut after this object even though the next one is near
+            k = max(n for n, t in enumerate(doc.out) if t.startswith('<path')); doc.out[k] = doc.out[k][:-2] + ' inkstitch:trim_after="true"/>'
     if cur is not None: doc.out.append('</g>')
     plan['color_stops'] = len(stops_rgb); plan['stop_colors'] = [hexof(x) for x in stops_rgb]; plan['objects'] = len(seq); plan['route'] = route
     plan['three_layer_mm2'] = round(float((layers > R('max_cover_layers')).sum()) / PPM ** 2, 1)
