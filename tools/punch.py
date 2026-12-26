@@ -27,6 +27,7 @@ from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 from skimage.graph import MCP_Geometric
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+from skimage.morphology import skeletonize
 import vectorize as V, geom
 from geom import mm
 sys.setrecursionlimit(20000)
@@ -325,12 +326,60 @@ def net_tour(net, root, last):
     for _, k, pts, other in way: visit(n); seq.append((pts, True)); seen_n.add(other); n = other
     visit(n); return seq
 
-def stroke_objects(mask):
+def side_labels(PI, mask):
+    """A number on everything that is not line work: each colour piece, each solid dark area, and one number for the rest
+    (background, standalone pieces). 0 on the line work itself."""
+    lab = PI['comp'].astype(np.int32).copy(); n = int(lab.max()); cc, k = ndi.label(PI['solid']); lab[cc > 0] = cc[cc > 0] + n
+    lab[(lab == 0) & ~mask & ~PI['line']] = n + k + 1; lab[mask] = 0; return lab      # line colour sewn elsewhere (a mark the plan names) is no neighbour: it stays 0
+
+def ink_structure(mask, lab):
+    """The line colour read by what it separates, not by how wide it is (lab: side_labels).
+    outline: line colour between two different neighbours. Its centre line is where the nearest neighbour changes, its
+             edges are the two neighbours, so it is one band however a wedge hangs on it.
+    mark:    line colour with the same neighbour on every side: a fold wedge, a spot, a shadow inside one piece.
+    -> centre lines of the outline (a few px wide), marks"""
+    lab = lab.copy(); lab[mask] = 0; d, ix = ndi.distance_transform_edt(lab == 0, return_indices=True); near = lab[ix[0], ix[1]]; del ix
+    ridge = mask & (ndi.maximum_filter(near, 3) != ndi.minimum_filter(near, 3))
+    if not ridge.any(): return ridge, mask.copy()
+    dr, ir = ndi.distance_transform_edt(~ridge, return_indices=True); half = d[ir[0], ir[1]]; del ir
+    band = mask & (dr <= half + 1.5); m0 = mask & ~band; cc, k = ndi.label(m0)
+    if not k: return ridge, m0
+    reach = np.concatenate([[0], np.atleast_1d(ndi.maximum(ndi.distance_transform_edt(~band), cc, range(1, k + 1)))])    # a rim along the band is not a mark
+    return ridge, (reach >= R('mark_min_reach_mm') * PPM)[cc] & m0
+
+def ink_objects(mask, lab):
+    """Line work -> satin columns and run drawings, by structure: every mark is sewn by the stroke logic and tucked under the
+    outline it hangs on; the outline is sewn after it, one column along each centre line between two neighbours, chained
+    through the junctions where three neighbours meet."""
+    ridge, marks = ink_structure(mask, lab)
+    if not ridge.any(): return stroke_objects(mask)
+    band = mask & ~marks; mk = (geom.grow(marks, R('overlap_design_mm')) & mask) if marks.any() else marks
+    # a mark keeps its own centre line; only its end runs on under the outline (grown on all sides, its base would fan out and fork)
+    oa, ra, ca, ia, ua = stroke_objects(mk, skeletonize(marks)) if mk.any() else ([], mk, np.zeros(mask.shape, np.uint8), {}, mk)
+    ob, rb, cb, ib, ub = stroke_objects(band, ridge)
+    lab_a = np.zeros(mask.shape, np.int32)
+    for j, o in enumerate(oa):
+        if o['kind'] == 'satin': cv2.fillPoly(lab_a, [o['poly']], j + 1)
+        else:
+            for _, _, pts in o['edges']: cv2.polylines(lab_a, [np.asarray(pts).round().astype(np.int32)], False, j + 1, 3)
+    for o in ob:
+        o['deps'] = {j + len(oa) for j in o.get('deps', ())}
+        if o['kind'] != 'satin': continue
+        x, y, w, h = cv2.boundingRect(o['poly']); one = np.zeros((h, w), np.uint8); cv2.fillPoly(one, [o['poly'] - np.array([x, y])], 1)
+        hit = np.unique(lab_a[y:y + h, x:x + w][:one.shape[0], :one.shape[1]][one[:min(h, lab_a.shape[0] - y), :min(w, lab_a.shape[1] - x)] > 0]) if x >= 0 and y >= 0 else []
+        o['deps'] |= {int(v) - 1 for v in hit if v > 0}                # a mark is sewn before the outline that covers its end
+    cov = ca + cb; info = dict(ib)
+    for k, v in ia.items(): info[k] = info.get(k, 0) + v
+    info.update(outline_columns=sum(o['kind'] == 'satin' for o in ob), mark_columns=sum(o['kind'] == 'satin' for o in oa), marks=int(ndi.label(marks)[1]))
+    return oa + ob, (ra | rb) & (cov == 0), cov, info, ua | ub
+
+def stroke_objects(mask, centre=None):
     """Narrow part of one colour -> satin columns and run drawings (nets), plus what neither could cover (rest).
     At a junction the most collinear pair of branches becomes one through column if it turns less than the corner limit;
-    every other branch stops the rulebook overlap inside the through stroke and must be sewn before it."""
+    every other branch stops the rulebook overlap inside the through stroke and must be sewn before it.
+    centre: centre lines to use in place of the skeleton of the mask (the outline's, from ink_structure)."""
     H, W = mask.shape
-    paths, dt = geom.skeleton_paths(mask, 0.3)
+    paths, dt = geom.skeleton_paths(mask, 0.3, centre)
     def at(p): return float(dt[int(round(p[1])) % H, int(round(p[0])) % W])
     allP = []
     for p, f0, f1, r0, r1 in paths:
@@ -703,7 +752,7 @@ def piece_table(PI, H, W):
     """Every piece the line work cuts a part into, numbered: colour pieces first, then solid dark areas, then standalone dark pieces.
     -> pc (piece id on its own pixels), reg (piece id on its own pixels and the line work it owns), roles"""
     pc = PI['comp'].copy(); n = int(pc.max()); roles = ['paint'] * n
-    r = R('dark_shape_min_mm') * PPM / 2; core = edt(PI['line']) > r; shape = (edt(~core) <= r) & PI['line'] if core.any() else np.zeros((H, W), bool)
+    shape = ink_structure(PI['line'], side_labels(PI, PI['line']))[1] if PI['line'].any() else np.zeros((H, W), bool)      # marks: line colour inside one piece
     lab, k = ndi.label(shape); big = np.concatenate([[False], np.atleast_1d(ndi.sum(shape, lab, range(1, k + 1))) >= R('dark_shape_min_mm2') * PPM ** 2]) if k else np.zeros(1, bool)
     shape = big[lab]
     for role, m in (('solid', PI['solid']), ('alone', PI['alone']), ('shape', shape)):
@@ -1024,7 +1073,7 @@ def write_pieces(out_dir, lbl, rgb, PI, pc, reg, roles, pdef):
         d = pdef.get(pid, {}) if roles[i - 1] != 'shape' else dict(type='strokes (satin along it, on top of what it lies on)')
         touches = sorted([dict(id=j, via='solid dark' if roles[j - 1] == 'solid' or roles[i - 1] == 'solid' else 'another colour, directly' if (i, j) in direct else 'line work') for a_, j in through | direct if a_ == i], key=lambda t: t['id'])
         touches = [t for k, t in enumerate(touches) if k == 0 or touches[k - 1]['id'] != t['id']]
-        e = dict(id=i, role={'paint': 'colour piece', 'solid': 'solid dark area', 'alone': 'standalone dark piece', 'shape': 'dark shape inside the line work'}[roles[i - 1]], colour=hexof(rgb[c]), area_mm2=round(area, 1), widest_mm=round(wmax, 1),
+        e = dict(id=i, role={'paint': 'colour piece', 'solid': 'solid dark area', 'alone': 'standalone dark piece', 'shape': 'dark mark inside one piece'}[roles[i - 1]], colour=hexof(rgb[c]), area_mm2=round(area, 1), widest_mm=round(wmax, 1),
                  mean_width_mm=round(mean_w, 1), length_to_width=round((max(ra, rb) + 1) / (min(ra, rb) + 1), 1), centroid_mm=[round(float(xs.mean() + sl[1].start) / PPM, 1), round(float(ys.mean() + sl[0].start) / PPM, 1)],
                  band_like=bool(R('thin_satin_below_mm') <= mean_w <= 10 and wmax <= 1.6 * mean_w and area / max(mean_w, 0.1) >= 3 * mean_w), part=pid, touches=touches,
                  touches_background=bool(i in on_bg or near_free[sl][q].any()), default=d, labelled=False)
@@ -1116,7 +1165,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
                 if (M[c][y0:y1, x0:x1] & disc & ~(lb[y0:y1, x0:x1] == j)).any(): dropped += 1; continue
                 enlarged += 1
             pre.append(dot_)
-        objs, rest, covered, info, as_run = stroke_objects(strokeG[c] & ~blob_m); cc, n = ndi.label(rest); dots = pockets = left_out = 0; run_area |= as_run
+        sm = strokeG[c] & ~blob_m; objs, rest, covered, info, as_run = ink_objects(sm, side_labels(PI0, sm)) if c == ink else stroke_objects(sm); cc, n = ndi.label(rest); dots = pockets = left_out = 0; run_area |= as_run
         for o in pre: one = np.zeros((H, W), np.uint8); cv2.fillPoly(one, [o['poly']], 1); covered += one
         objs = objs + pre; info.update(blobs=len(pre) - enlarged, enlarged=enlarged, dropped=dropped)
         if dropped: plan['warnings'].append(f'{hexof(rgb[c])}: {dropped} dot(s) too small to sew and too close to a neighbour to enlarge - dropped')

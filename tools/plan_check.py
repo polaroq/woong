@@ -57,7 +57,7 @@ def check(snap, plan_path):
         if o.get('kind') == 'limb' and o['type'] == 'fill' and all(info[i]['widest_mm'] <= 10 for i in o['pieces'] if i in info): add('B13/S7', o, o['pieces'], 'a limb up to 10 mm wide: satin or split satin across it')
         if o.get('kind') == 'garment' and o['type'] != 'fill': add('G1', o, o['pieces'], 'a garment piece is one fill')
         if o.get('kind') == 'hand' and o['type'] != 'fill' and len(o['pieces']) > 2: add('B12', o, o['pieces'], 'fingers are not made one by one: one mitten shape, finger lines on top')
-    left = [i for i, p in info.items() if p['role'] != 'dark shape inside the line work' and i not in listed and p['area_mm2'] >= 1]
+    left = [i for i, p in info.items() if p['role'] not in ('dark shape inside the line work', 'dark mark inside one piece') and i not in listed and p['area_mm2'] >= 1]
     if left: add('-', None, left, 'pieces not given to any object')
     exc = {r for e in plan.get('exceptions', []) for r in e['rule'].replace('/', ' ').split()}
     return [r + (('allowed: ' + next(e['why'] for e in plan['exceptions'] if set(r[0].replace('/', ' ').split()) & set(e['rule'].replace('/', ' ').split()))) if set(r[0].replace('/', ' ').split()) & exc else '',) for r in out]

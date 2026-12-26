@@ -398,12 +398,12 @@
  "dark_shape_min_mm": {
   "value": 3.5,
   "source": "guess",
-  "note": "line work thicker than this (half the widest satin) is offered as a numbered dark shape, so that whoever names the objects can turn it into a fill; by default it stays satin"
+  "note": "no longer used: dark shapes were cut out of the line work by this width; they are now found by structure (ink_structure)"
  },
  "dark_shape_min_mm2": {
-  "value": 15,
+  "value": 4,
   "source": "guess",
-  "note": "smallest dark shape that gets a number"
+  "note": "smallest dark mark that gets a number (was 15, when marks were cut out by width)"
  },
  "dot_row_gap_mm": {
   "value": 3.0,
@@ -434,5 +434,10 @@
   "value": 1.0,
   "source": "page",
   "note": "Q7: a move left untrimmed may cross at most this much stitching of another colour that nothing sewn later covers (high-end retail limit 1 mm); a short move that would show more is trimmed. Over bare cloth no_trim_gap_mm stands (that is where it was measured)"
+ },
+ "mark_min_reach_mm": {
+  "value": 0.5,
+  "source": "guess",
+  "note": "line colour with the same neighbour on every side is a mark (fold wedge, spot, shadow) only if it reaches at least this far from the outline band; a thinner rim along the band stays with the band"
  }
 }

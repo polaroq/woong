@@ -66,9 +66,10 @@ def trace(sk):
     free = lambda p: deg.get(p, 0) <= 1
     return [(np.array(p)[:, ::-1].astype(float), free(p[0]), free(p[-1])) for p in paths]   # (x,y) arrays
 
-def skeleton_paths(mask, min_mm=1.0):
-    """Skeleton -> smoothed centre lines, with short spurs pruned."""
-    sk = skeletonize(mask)
+def skeleton_paths(mask, min_mm=1.0, sk=None):
+    """Skeleton -> smoothed centre lines, with short spurs pruned. sk: centre lines found another way (1 px wide), used
+    in place of the skeleton of the mask."""
+    sk = skeletonize(mask) if sk is None else skeletonize(sk & mask)
     dt = ndi.distance_transform_edt(mask)
     for _ in range(2):                  # prune spurs shorter than the local width
         for pts, f0, f1 in trace(sk):
