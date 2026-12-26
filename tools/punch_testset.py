@@ -36,3 +36,9 @@ if __name__ == '__main__':
         print(f"{kind:10s} {len(ok)}/{n} sewn | stitches med {med('stitches')} max {mx('stitches')} | st/cm2 art med {med('st_per_cm2_art')} bbox med {med('st_per_cm2_bbox')} max {mx('st_per_cm2_bbox')} | "
               f"trims/1000 med {med('trims_per_1000')} max {mx('trims_per_1000')} | stops med {med('color_stops')} max {mx('color_stops')} | longest {mx('longest_stitch_mm')} mm, >7mm med {med('over_7mm')} max {mx('over_7mm')} | "
               f"<0.5mm med {med('under_0_5mm')} | uncovered % med {med('uncovered_pct')} max {mx('uncovered_pct')} | minutes med {med('minutes')} max {mx('minutes')}")
+        has = [x for x in ok if x.get('mixed_worst') is not None]; g = lambda k: [x[k] for x in ok if x.get(k) is not None]
+        if has and g('two_stop_mm2'):
+            print(f"{'':10s} one texture per part: worst share {min(x['mixed_worst'] for x in has)}, parts below 0.95: {sum(x['mixed_below_0_95'] for x in has)} of {sum(x['parts_checked'] for x in has)} | "
+                  f"groups sewn in two textures: {sum(x['groups_mixed'] for x in ok)} | satin objects med {med('satin_objects')} max {mx('satin_objects')} | satin share of sewn area med {med('satin_share')} max {mx('satin_share')} | "
+                  f"two stops deep mm2 med {round(st.median(g('two_stop_mm2')))} max {round(max(g('two_stop_mm2')))} | three stops med {round(st.median(g('three_stop_mm2')))} max {round(max(g('three_stop_mm2')))} | "
+                  f"round pieces under 0.8 overlap: {sum(g('blobs_below_0_8'))} of {sum(g('blobs'))} | bare connectors: {sum(x.get('connectors_bare', 0) for x in ok)}")

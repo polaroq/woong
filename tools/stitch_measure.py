@@ -19,7 +19,7 @@ def is_blob(q):
     return area / max(int(hm.sum()), 1) >= R('blob_solidity') and (max(a, b) + 1) / (min(a, b) + 1) <= R('blob_max_aspect')
 
 def measure(picture, out_dir, size_mm, plan=None):
-    plan = plan or json.load(open(os.path.join(out_dir, 'plan.json'))); a = V.analyse(picture, size_mm); lbl, rgb = a['lbl'], a['rgb']; H, W = lbl.shape
+    plan = plan or json.load(open(os.path.join(out_dir, 'plan.json'))); cv2.setRNGSeed(0); a = V.analyse(picture, size_mm); lbl, rgb = a['lbl'], a['rgb']; H, W = lbl.shape
     shift = np.array(plan['origin_px'], float); hexes = ['#%02x%02x%02x' % tuple(int(v) for v in c) for c in rgb]
     count = np.zeros((H, W), np.uint8); cur = np.zeros((H, W), np.uint8); thin = np.zeros((H, W), np.uint8); top_c = np.full((H, W), -1, np.int16); ci = 0; last = None
     stop_col = plan['stop_colors']; k7 = np.ones((7, 7), np.uint8)
