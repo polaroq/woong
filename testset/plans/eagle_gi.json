@@ -1,0 +1,466 @@
+{
+ "picture": "eagle_gi",
+ "size_mm": [
+  162.4,
+  200.0
+ ],
+ "judge": "written by hand from pieces_*.jpg, first draft",
+ "objects": [
+  {
+   "name": "motion marks",
+   "pieces": [
+    38,
+    39
+   ],
+   "layer": 1,
+   "type": "satin_band",
+   "direction": "across",
+   "group": "motion marks",
+   "why": "two separate tapering bands 4-5.6 mm wide; one satin each, nothing lies on them",
+   "name_ko": "효과선"
+  },
+  {
+   "name": "trousers, left knee",
+   "pieces": [
+    21
+   ],
+   "layer": 2,
+   "type": "fill",
+   "direction": 30,
+   "group": "trousers",
+   "details": "on_top",
+   "why": "broad cloth surface; folds are drawn on it, so it is filled under them",
+   "name_ko": "바지 왼무릎"
+  },
+  {
+   "name": "trousers, right knee",
+   "pieces": [
+    20
+   ],
+   "layer": 2,
+   "type": "fill",
+   "direction": 150,
+   "group": "trousers",
+   "details": "on_top",
+   "why": "twin of the left knee: same treatment, mirrored angle",
+   "name_ko": "바지 오른무릎"
+  },
+  {
+   "name": "jacket skirt, left of belt tails",
+   "pieces": [
+    13,
+    16,
+    18,
+    19,
+    22,
+    23,
+    25,
+    26
+   ],
+   "layer": 3,
+   "type": "fill",
+   "direction": 90,
+   "group": "jacket skirt",
+   "details": "on_top",
+   "why": "one piece of cloth cut up by folds; small fragments must not become objects of their own",
+   "name_ko": "윗옷 자락(왼)"
+  },
+  {
+   "name": "jacket skirt, right of belt tails",
+   "pieces": [
+    14,
+    15,
+    17,
+    24
+   ],
+   "layer": 3,
+   "type": "fill",
+   "direction": 90,
+   "group": "jacket skirt",
+   "details": "on_top",
+   "why": "same cloth on the other side of the belt tail",
+   "name_ko": "윗옷 자락(오른)"
+  },
+  {
+   "name": "jacket body and upper sleeve, left",
+   "pieces": [
+    7,
+    10
+   ],
+   "layer": 4,
+   "type": "fill",
+   "direction": 45,
+   "group": "jacket body",
+   "details": "on_top",
+   "why": "broad cloth; angle differs from the trousers and from the other half so the halves read as separate",
+   "name_ko": "윗옷 몸판(왼)"
+  },
+  {
+   "name": "jacket body and upper sleeve, right",
+   "pieces": [
+    9
+   ],
+   "layer": 4,
+   "type": "fill",
+   "direction": 135,
+   "group": "jacket body",
+   "details": "on_top",
+   "why": "twin of the left half, mirrored",
+   "name_ko": "윗옷 몸판(오른)"
+  },
+  {
+   "name": "forearm sleeve, left",
+   "pieces": [
+    11
+   ],
+   "layer": 5,
+   "type": "fill",
+   "direction": 120,
+   "group": "forearm sleeve",
+   "details": "on_top",
+   "why": "lies in front of the body; its own angle sets it off from the upper sleeve",
+   "name_ko": "아래팔 소매(왼)"
+  },
+  {
+   "name": "forearm sleeve, right",
+   "pieces": [
+    12
+   ],
+   "layer": 5,
+   "type": "fill",
+   "direction": 60,
+   "group": "forearm sleeve",
+   "details": "on_top",
+   "why": "twin of the left forearm, mirrored",
+   "name_ko": "아래팔 소매(오른)"
+  },
+  {
+   "name": "fold shadows on the uniform",
+   "pieces": [
+    77,
+    78,
+    79,
+    80
+   ],
+   "layer": 6,
+   "type": "split_satin",
+   "direction": "across",
+   "group": "fold shadows",
+   "details": "on_top",
+   "why": "same kind of thing as the other fold shadows, only a little wider than 7 mm; treated like them (laid on the cloth), not cut out as areas of their own",
+   "name_ko": "주름 그림자",
+   "with_dark_shapes_on": true
+  },
+  {
+   "name": "lapel under (runs down to the right)",
+   "pieces": [
+    1,
+    2,
+    4,
+    5
+   ],
+   "layer": 7,
+   "type": "satin_band",
+   "direction": "across",
+   "group": "lapel",
+   "why": "a lapel is a thing of its own; each quilted row is 2.1-2.8 mm wide, so one satin per row across its length gives the ribbed look; dark rows between them go on top",
+   "name_ko": "깃(밑)"
+  },
+  {
+   "name": "lapel over (runs down to the left)",
+   "pieces": [
+    3,
+    6,
+    8
+   ],
+   "layer": 8,
+   "type": "satin_band",
+   "direction": "across",
+   "group": "lapel",
+   "why": "the lapel that lies on top is sewn after the one under it",
+   "name_ko": "깃(위)"
+  },
+  {
+   "name": "belt tails",
+   "pieces": [
+    35,
+    36
+   ],
+   "layer": 9,
+   "type": "split_satin",
+   "direction": "across",
+   "group": "belt",
+   "why": "hang in front of the jacket skirt; 6.6-7.2 mm mean width, 8.4-9.3 at the widest, so satin across with a split",
+   "unsure": true,
+   "name_ko": "띠 끝"
+  },
+  {
+   "name": "belt band",
+   "pieces": [
+    30,
+    31
+   ],
+   "layer": 10,
+   "type": "satin_band",
+   "direction": "across",
+   "group": "belt",
+   "why": "3.1-4.8 mm wide: inside the satin range, sewn across the belt so it catches light differently from the cloth",
+   "unsure": true,
+   "name_ko": "띠 몸통"
+  },
+  {
+   "name": "belt knot",
+   "pieces": [
+    33,
+    34,
+    32
+   ],
+   "layer": 11,
+   "type": "satin_band",
+   "direction": "across",
+   "group": "belt",
+   "why": "knot is the topmost part of the belt: loops first, centre last",
+   "name_ko": "띠 매듭"
+  },
+  {
+   "name": "head and neck, dark plumage",
+   "pieces": [
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    40,
+    41,
+    42,
+    44,
+    45,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    27,
+    28,
+    29,
+    76,
+    81,
+    84,
+    85,
+    88,
+    90,
+    93,
+    89,
+    91,
+    92,
+    94,
+    95
+   ],
+   "layer": 12,
+   "base": "line_colour",
+   "type": "fill",
+   "direction": 60,
+   "why": "the head is a black-feathered head, not grey shapes with lines on them: black is the object's own colour here, so the whole head and neck silhouette is one black fill",
+   "name_ko": "머리·목 바탕",
+   "knocked_out_by": [
+    43,
+    46
+   ]
+  },
+  {
+   "name": "grey highlights on the head",
+   "pieces": [
+    62,
+    64,
+    65,
+    66
+   ],
+   "layer": 13,
+   "type": "strokes",
+   "direction": "along",
+   "group": "head highlights",
+   "details": "on_top",
+   "why": "feather-shaped highlights 2-4 mm wide lying on the black: one satin along each feather",
+   "name_ko": "머리 회색 깃털"
+  },
+  {
+   "name": "neck feathers, cream",
+   "pieces": [
+    52,
+    51,
+    50,
+    49,
+    48,
+    47,
+    45
+   ],
+   "layer": 14,
+   "type": "strokes",
+   "direction": "along",
+   "group": "neck feathers",
+   "details": "on_top",
+   "why": "tufts 1.4-4.2 mm wide: one satin along each tuft, lowest first so each overlaps the one below",
+   "unsure": true,
+   "name_ko": "목 크림 깃털"
+  },
+  {
+   "name": "face, cream",
+   "pieces": [
+    40,
+    42,
+    44,
+    41
+   ],
+   "layer": 15,
+   "type": "strokes",
+   "direction": "along",
+   "group": "face feathers",
+   "details": "on_top",
+   "why": "brow band and cheek tufts, same treatment as the neck feathers",
+   "name_ko": "얼굴 크림 깃털"
+  },
+  {
+   "name": "beak",
+   "pieces": [
+    43,
+    46
+   ],
+   "layer": 16,
+   "type": "satin_band",
+   "direction": "across",
+   "details": "knock_out",
+   "why": "largest light shape on the head (137 mm2): cut out of the black under it so the dark does not show through; stitches across the beak, turning with its curve",
+   "name_ko": "부리"
+  },
+  {
+   "name": "eyes",
+   "pieces": [
+    27,
+    29,
+    28
+   ],
+   "layer": 17,
+   "type": "blob",
+   "direction": "across",
+   "group": "eyes",
+   "why": "small and the focus of the face: sewn late, pupil and lid line (line colour) on top; the far eye (28, 2 mm2) is enlarged to the sewable minimum, not dropped",
+   "name_ko": "눈"
+  },
+  {
+   "name": "left hand, dark base",
+   "pieces": [
+    68,
+    73,
+    74,
+    115,
+    116,
+    117,
+    53,
+    56,
+    57,
+    60
+   ],
+   "layer": 18,
+   "base": "line_colour",
+   "type": "fill",
+   "direction": 100,
+   "group": "hands",
+   "why": "a black feathered hand: one black fill for the whole hand silhouette, everything else lies on it",
+   "name_ko": "왼손 바탕"
+  },
+  {
+   "name": "right hand, dark base",
+   "pieces": [
+    69,
+    70,
+    71,
+    72,
+    75,
+    114,
+    119,
+    54,
+    55,
+    58,
+    59,
+    61
+   ],
+   "layer": 18,
+   "base": "line_colour",
+   "type": "fill",
+   "direction": 80,
+   "group": "hands",
+   "why": "twin of the left hand",
+   "name_ko": "오른손 바탕"
+  },
+  {
+   "name": "left hand, grey finger feathers",
+   "pieces": [
+    68,
+    73,
+    74
+   ],
+   "layer": 19,
+   "type": "strokes",
+   "direction": "along",
+   "group": "finger feathers",
+   "details": "on_top",
+   "why": "one satin along each finger from root to tip, rear finger first; the palm end of each sits under the next",
+   "name_ko": "왼손 손가락 깃털"
+  },
+  {
+   "name": "right hand, grey finger feathers",
+   "pieces": [
+    69,
+    71,
+    72,
+    75
+   ],
+   "layer": 19,
+   "type": "strokes",
+   "direction": "along",
+   "group": "finger feathers",
+   "details": "on_top",
+   "why": "twin of the left hand; 70 is below sewable size and is dropped",
+   "name_ko": "오른손 손가락 깃털"
+  },
+  {
+   "name": "left hand, claw tips",
+   "pieces": [
+    53,
+    56,
+    57,
+    60
+   ],
+   "layer": 20,
+   "type": "strokes",
+   "direction": "along",
+   "group": "claw tips",
+   "details": "on_top",
+   "why": "V-shaped light tips 1.6-2.1 mm mean width: one satin along each prong, sewn after the fingers",
+   "name_ko": "왼손 발톱 끝"
+  },
+  {
+   "name": "right hand, claw tips",
+   "pieces": [
+    54,
+    55,
+    58,
+    59,
+    61
+   ],
+   "layer": 20,
+   "type": "strokes",
+   "direction": "along",
+   "group": "claw tips",
+   "details": "on_top",
+   "why": "twin of the left hand",
+   "name_ko": "오른손 발톱 끝"
+  }
+ ],
+ "line_work": {
+  "layer": 21,
+  "why": "fold lines, lapel rows, feather lines and the outline last, each region's lines after its own fills"
+ }
+}

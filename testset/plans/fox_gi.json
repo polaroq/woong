@@ -1,0 +1,402 @@
+{
+ "picture": "fox_gi",
+ "size_mm": [
+  162.4,
+  200.0
+ ],
+ "judge": "written by hand from pieces_*.jpg, first draft",
+ "objects": [
+  {
+   "name": "swoosh",
+   "name_ko": "뒤쪽 회오리 띠",
+   "pieces": [
+    54,
+    55,
+    56
+   ],
+   "layer": 1,
+   "type": "fill",
+   "direction": 20,
+   "why": "lies behind the whole figure; 7-13 mm wide, too wide for satin; one angle so the three visible stretches read as one band",
+   "group": "swoosh"
+  },
+  {
+   "name": "tail, rust",
+   "name_ko": "꼬리(적갈색)",
+   "pieces": [
+    46,
+    48
+   ],
+   "layer": 2,
+   "type": "fill",
+   "direction": 60,
+   "why": "the tail is behind the body; two stretches of one tail cut apart by the black band, same angle",
+   "group": "tail",
+   "details": "on_top"
+  },
+  {
+   "name": "tail, cream tip",
+   "name_ko": "꼬리 끝(크림)",
+   "pieces": [
+    3
+   ],
+   "layer": 3,
+   "type": "fill",
+   "direction": 45,
+   "why": "broad fur area; its own angle sets the tip off from the rust",
+   "details": "on_top"
+  },
+  {
+   "name": "foot, left",
+   "name_ko": "왼발",
+   "pieces": [
+    50,
+    53
+   ],
+   "layer": 5,
+   "type": "fill",
+   "direction": 80,
+   "why": "feet go into the trouser legs, so they are sewn before the trousers",
+   "group": "feet",
+   "details": "on_top"
+  },
+  {
+   "name": "foot, right",
+   "name_ko": "오른발",
+   "pieces": [
+    51,
+    52
+   ],
+   "layer": 5,
+   "type": "fill",
+   "direction": 100,
+   "why": "twin of the left foot: same treatment, mirrored",
+   "group": "feet",
+   "details": "on_top"
+  },
+  {
+   "name": "toes, left foot",
+   "name_ko": "왼발 발가락",
+   "pieces": [
+    38,
+    39,
+    40
+   ],
+   "layer": 6,
+   "type": "blob",
+   "direction": "across",
+   "why": "small rounded shapes 2-3.5 mm wide: one satin across each; both feet identical",
+   "group": "toes"
+  },
+  {
+   "name": "toes, right foot",
+   "name_ko": "오른발 발가락",
+   "pieces": [
+    35,
+    36,
+    37,
+    41
+   ],
+   "layer": 6,
+   "type": "blob",
+   "direction": "across",
+   "why": "twin of the left foot; 41 (2 mm2) is enlarged to sewable size",
+   "group": "toes"
+  },
+  {
+   "name": "trousers",
+   "name_ko": "바지",
+   "pieces": [
+    32
+   ],
+   "layer": 7,
+   "type": "fill",
+   "direction": 75,
+   "why": "one broad piece of cloth; folds are drawn on it and stay on top",
+   "details": "on_top"
+  },
+  {
+   "name": "jacket skirt",
+   "name_ko": "윗옷 자락",
+   "pieces": [
+    24,
+    25,
+    26,
+    27,
+    29,
+    30,
+    33
+   ],
+   "layer": 8,
+   "type": "fill",
+   "direction": 0,
+   "why": "the part of the jacket below the belt: one cloth, cut up only by the belt tails and folds",
+   "details": "on_top"
+  },
+  {
+   "name": "jacket body, left with sleeve",
+   "name_ko": "윗옷 몸판(왼)",
+   "pieces": [
+    13,
+    19
+   ],
+   "layer": 9,
+   "type": "fill",
+   "direction": 45,
+   "why": "broad cloth; angle differs from trousers and from the other half",
+   "group": "jacket body",
+   "details": "on_top"
+  },
+  {
+   "name": "jacket body, right",
+   "name_ko": "윗옷 몸판(오른)",
+   "pieces": [
+    17,
+    20,
+    21,
+    22,
+    23
+   ],
+   "layer": 9,
+   "type": "fill",
+   "direction": 135,
+   "why": "twin half, mirrored; small fragments between folds belong to it",
+   "group": "jacket body",
+   "details": "on_top"
+  },
+  {
+   "name": "right sleeve",
+   "name_ko": "오른 소매",
+   "pieces": [
+    15,
+    18
+   ],
+   "layer": 10,
+   "type": "fill",
+   "direction": 110,
+   "why": "heavily folded sleeve: still one piece of cloth, filled under the folds",
+   "details": "on_top"
+  },
+  {
+   "name": "neck",
+   "name_ko": "목",
+   "pieces": [
+    44,
+    45
+   ],
+   "layer": 11,
+   "type": "blob",
+   "direction": "across",
+   "why": "visible only in the opening of the collar, under the lapels"
+  },
+  {
+   "name": "chest fur",
+   "name_ko": "가슴 털",
+   "pieces": [
+    8
+   ],
+   "layer": 11,
+   "type": "strokes",
+   "direction": "along",
+   "why": "a tuft: one satin along it"
+  },
+  {
+   "name": "lapel under (left rows)",
+   "name_ko": "깃(밑)",
+   "pieces": [
+    9,
+    10,
+    12
+   ],
+   "layer": 12,
+   "type": "satin_band",
+   "direction": "across",
+   "why": "lapel rows 1.6-1.9 mm wide: one satin per row",
+   "group": "lapel"
+  },
+  {
+   "name": "lapel over (right rows)",
+   "name_ko": "깃(위)",
+   "pieces": [
+    11,
+    14,
+    16
+   ],
+   "layer": 13,
+   "type": "satin_band",
+   "direction": "across",
+   "why": "the lapel on top is sewn after the one under it",
+   "group": "lapel"
+  },
+  {
+   "name": "belt tails",
+   "name_ko": "띠 끝",
+   "pieces": [
+    60,
+    61
+   ],
+   "layer": 14,
+   "type": "split_satin",
+   "direction": "across",
+   "why": "hang in front of the jacket skirt; 4.6-5.5 mm mean, 7.2 at the widest",
+   "group": "belt",
+   "unsure": true
+  },
+  {
+   "name": "belt band",
+   "name_ko": "띠 몸통",
+   "pieces": [
+    57,
+    58
+   ],
+   "layer": 15,
+   "type": "satin_band",
+   "direction": "across",
+   "why": "2.2-3.3 mm wide: satin range",
+   "group": "belt",
+   "unsure": true
+  },
+  {
+   "name": "belt knot",
+   "name_ko": "띠 매듭",
+   "pieces": [
+    59
+   ],
+   "layer": 16,
+   "type": "blob",
+   "direction": "across",
+   "why": "topmost part of the belt"
+  },
+  {
+   "name": "forearm across the chest",
+   "name_ko": "왼팔(가슴 앞)",
+   "pieces": [
+    47
+   ],
+   "layer": 17,
+   "type": "fill",
+   "direction": 100,
+   "why": "in front of jacket and lapel; rows across the forearm",
+   "group": "arms",
+   "details": "on_top"
+  },
+  {
+   "name": "hanging arm",
+   "name_ko": "오른팔",
+   "pieces": [
+    49
+   ],
+   "layer": 17,
+   "type": "fill",
+   "direction": 160,
+   "why": "same treatment as the other arm, rows across it",
+   "group": "arms",
+   "details": "on_top"
+  },
+  {
+   "name": "fingers",
+   "name_ko": "손가락 끝(크림)",
+   "pieces": [
+    28,
+    31,
+    34
+   ],
+   "layer": 18,
+   "type": "blob",
+   "direction": "across",
+   "why": "small light shapes on the hand: one satin each",
+   "group": "fingers"
+  },
+  {
+   "name": "head, rust",
+   "name_ko": "머리(적갈색)",
+   "pieces": [
+    42,
+    43
+   ],
+   "layer": 19,
+   "type": "fill",
+   "direction": 120,
+   "why": "the face is one head, not a set of chips between the face lines: one fill, face lines on top",
+   "details": "on_top"
+  },
+  {
+   "name": "inner ears",
+   "name_ko": "귀 안쪽",
+   "pieces": [
+    1,
+    2
+   ],
+   "layer": 20,
+   "type": "satin_band",
+   "direction": "across",
+   "why": "two ears: same treatment; satin across each, narrowing to the tip",
+   "group": "ears"
+  },
+  {
+   "name": "muzzle and cheek",
+   "name_ko": "주둥이·볼(크림)",
+   "pieces": [
+    7
+   ],
+   "layer": 21,
+   "type": "satin_band",
+   "direction": "across",
+   "why": "a band along the jaw 2.9 mm mean width: one satin turning with the jaw",
+   "unsure": true
+  },
+  {
+   "name": "cheek tuft",
+   "name_ko": "볼 털",
+   "pieces": [
+    6
+   ],
+   "layer": 21,
+   "type": "strokes",
+   "direction": "along",
+   "why": "fur tuft: satin along it"
+  },
+  {
+   "name": "eye",
+   "name_ko": "눈",
+   "pieces": [
+    5,
+    4
+   ],
+   "layer": 22,
+   "type": "blob",
+   "direction": "across",
+   "why": "focus of the face: sewn late, pupil and lid line on top; enlarged if below sewable size",
+   "group": "eyes"
+  },
+  {
+   "name": "tail, black bands",
+   "name_ko": "꼬리 검은 띠",
+   "pieces": [
+    62,
+    63,
+    64
+   ],
+   "layer": 23,
+   "type": "fill",
+   "direction": 120,
+   "why": "wide black areas (7-12 mm) are surfaces, not lines: filled, cut out of the rust under them, sewn with the rest of the black at the end",
+   "details": "knock_out"
+  },
+  {
+   "name": "mark",
+   "name_ko": "별표",
+   "pieces": [
+    65
+   ],
+   "layer": 24,
+   "type": "strokes",
+   "direction": "along",
+   "why": "standalone mark: one satin along each arm"
+  }
+ ],
+ "line_work": {
+  "layer": 25,
+  "why": "fold lines, lapel rows, face lines, whiskers and the outline last"
+ }
+}
