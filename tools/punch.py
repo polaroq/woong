@@ -926,7 +926,8 @@ def piece_satins(q, typ):
             col = t()
             if col is None: continue
             one = np.zeros(q.shape, np.uint8); cv2.fillPoly(one, [col['poly']], 1); share = float((one > 0)[q].mean())
-            if share < R('band_min_cover'): why = f'one satin across it covers only {share:.0%} of it'; continue
+            left = cv2.morphologyEx((q & (one == 0)).astype(np.uint8), cv2.MORPH_OPEN, geom.ell(R('satin_min_draw_mm'))).sum() / PPM ** 2
+            if share < R('band_min_cover') or left > max(R('satin_leftover_max_mm2'), R('satin_leftover_max_share') * a2): why = f'one satin across it covers only {share:.0%} of it'; continue
             if col.get('turn', 0) > R('junction_turn_max_deg'): why = f'it turns {col["turn"]:.0f} degrees within its own width'; continue
             return [col], cv2.morphologyEx((q & (one == 0)).astype(np.uint8), cv2.MORPH_OPEN, geom.ell(R('satin_min_draw_mm'))).astype(bool), none, None
         if round_ and why is None: return dot()
@@ -1032,6 +1033,28 @@ def plan_objects(op, M, rgb, lum, thread, ink, art, PI, pc, roles, acc):
         for un in us:
             if un['dir'] is None and given: un['dir'] = given[0]
         if len(angles) > 2 or (len(angles) == 2 and abs(angles[0] + angles[1] - 180) > 1): note(us[0]['name'], 'group', f'group {g!r} gives angles {angles} that are neither equal nor mirrored: each sewn as given')
+    # 1b. a satin is named only where a satin can be made. Every piece of a satin object is tried before anything is laid out
+    #     (one column, else the stroke logic, which with --satin ins is Ink/Stitch's Fill to Satin). If the columns leave more than
+    #     a sliver uncovered, or one is wider than a split satin goes, the whole object is a fill, and its group with it: one
+    #     object, one texture, decided here and not patched afterwards.
+    def satin_fits(un):
+        for i in un['ids']:
+            sl = sls[i - 1]; pad = 14; bx = (slice(max(sl[0].start - pad, 0), min(sl[0].stop + pad, H)), slice(max(sl[1].start - pad, 0), min(sl[1].stop + pad, W)))
+            q = pc[bx] == i; a2 = q.sum() / PPM ** 2; geom.init(*q.shape)
+            try: objs, rest, as_run, why = piece_satins(q, un['typ'])
+            finally: geom.init(H, W)
+            left = rest.sum() / PPM ** 2; wide = max((o.get('width', 0) for o in objs if o['kind'] == 'satin'), default=0)
+            if left > max(R('satin_leftover_max_mm2'), R('satin_leftover_max_share') * a2): return f'piece {i}: satin columns leave {left:.0f} of its {a2:.0f} mm2 uncovered'
+            if wide > R('split_satin_max_width_mm'): return f'piece {i}: a column {wide:.1f} mm wide, more than a split satin goes ({R("split_satin_max_width_mm")} mm)'
+        return None
+    for un in U:
+        if un['typ'] in BAND and un['typ'] != 'blob':
+            why = satin_fits(un)
+            if why: note(un['name'], 'type', f'{why}: the whole object is sewn as one fill, not {un["typ"]}'); un['typ'] = FILL; un['dir'] = None; un['refit'] = True
+    for g, us in groups.items():                                   # one group, one kind: if one member cannot be satin, none is
+        if any(u.get('refit') for u in us):
+            for u in us:
+                if u['typ'] != FILL: note(u['name'], 'type', f'group {g!r} has a member that cannot be satin: sewn as a fill with it'); u['typ'] = FILL; u['dir'] = None
     for un in U:
         d = un['dir']
         if un['typ'] == FILL:

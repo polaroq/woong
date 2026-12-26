@@ -444,5 +444,20 @@
   "value": 0.5,
   "source": "guess",
   "note": "a wide area of the line colour is a solid dark area of its own only if at most this share of its edge is a cut inside the line colour; otherwise it is the thick part of an outline and stays line work"
+ },
+ "satin_leftover_max_mm2": {
+  "value": 1.0,
+  "source": "guess",
+  "note": "one object, one texture: a piece named as satin may leave at most this much uncovered by its columns (a sliver that is closed with a small fill); more and the whole object is sewn as a fill instead"
+ },
+ "satin_leftover_max_share": {
+  "value": 0.03,
+  "source": "guess",
+  "note": "the same limit as a share of the piece, whichever is larger"
+ },
+ "split_satin_max_width_mm": {
+  "value": 10.0,
+  "source": "rulebook, as cited in the object plans (a curved band of 7 to 10 mm is split satin)",
+  "note": "a satin column wider than this is not sewn as satin at all, split or not: the object is a fill"
  }
 }
