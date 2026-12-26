@@ -3,7 +3,8 @@
 1. moves: every move between two objects of one colour stop that is sewn without a trim (0.5-3 mm, no trim_after) - how much
    of it lies on bare cloth or on stitching of another colour that nothing sewn later covers (Q7, J34, J36)
 2. satin ends: how the ends of satin columns of one colour meet - tucked under another column (J18, J21), butted against
-   one with no overlap, open; and columns shorter than two widths (stubs)
+   one with no overlap, open; and stubs: columns shorter than two widths that meet another column (a scrap of a line).
+   A short column that stands by itself is a dot, not a stub; all short columns are counted as short_columns.
 3. seams: per colour, how many columns touch another column of that colour (a join the eye can find)
 --map draws every satin column as its own patch next to the picture (fills grey, runs green).
 Exit code 1 if a limit in LIMITS is passed."""
@@ -12,7 +13,7 @@ import numpy as np, cv2
 
 LIMITS = dict(move_on_other_colour_mm=1.0,      # Q7: one untrimmed move may show at most this much on another colour
               butted_share=0.10,                # J21: ends that meet another column overlap it; at most this share may merely butt
-              stub_share=0.05)                  # columns shorter than two widths
+              stub_share=0.05)                  # columns shorter than two widths that meet another column
 
 def subpaths(d):
     out = []
@@ -72,6 +73,7 @@ def satin_ends(objs, Wmm, Hmm, ppm=20):
     for col in sorted({o['col'] for o in objs if 'poly' in o}):
         cs = [o for o in objs if o['col'] == col and 'poly' in o]; masks = [mask_of(o, H, W, ppm).astype(np.uint8) for o in cs]; cover = np.zeros((H, W), np.int32); res = collections.Counter(); seams = 0
         for m in masks: cover += m
+        stubs = 0
         for k, o in enumerate(cs):
             touch = False
             for e in (0, -1):
@@ -80,9 +82,9 @@ def satin_ends(objs, Wmm, Hmm, ppm=20):
                 x0, x1, y0, y1 = max(x - 3 * ppm, 0), min(x + 3 * ppm, W), max(y - 3 * ppm, 0), min(y + 3 * ppm, H); oth = (cover[y0:y1, x0:x1] - masks[k][y0:y1, x0:x1]) > 0
                 inside = cv2.distanceTransform(oth.astype(np.uint8), cv2.DIST_L2, 3)[y - y0, x - x0] / ppm; away = cv2.distanceTransform((~oth).astype(np.uint8), cv2.DIST_L2, 3)[y - y0, x - x0] / ppm
                 kind = 'pointed' if w < 0.4 else 'tucked' if inside >= 0.3 else 'butted' if away <= 0.5 else 'open'; res[kind] += 1; touch |= kind in ('tucked', 'butted')
-            seams += touch
+            seams += touch; stubs += touch and o['len'] < 2 * o['w']
         n = len(cs); meet = res['tucked'] + res['butted']
-        out[col] = dict(columns=n, ends=dict(res), butted_share=round(res['butted'] / meet, 2) if meet else 0.0, stubs=sum(o['len'] < 2 * o['w'] for o in cs), stub_share=round(sum(o['len'] < 2 * o['w'] for o in cs) / n, 2), columns_joined_to_another=seams)
+        out[col] = dict(columns=n, ends=dict(res), butted_share=round(res['butted'] / meet, 2) if meet else 0.0, stubs=int(stubs), stub_share=round(stubs / n, 2), short_columns=sum(o['len'] < 2 * o['w'] for o in cs), columns_joined_to_another=seams)
     return out
 
 def column_map(objs, Wmm, Hmm, picture, out, box, ppm=24):

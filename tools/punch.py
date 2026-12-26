@@ -432,11 +432,13 @@ def stroke_objects(mask, centre=None):
                 stopped_ends=sum(len(cols[i]['under']) > 0 for i in keep), satin_by='ins')
     return objs + nets, rest, covered, info, as_run
 
-def own_stroke_objects(mask, centre=None):
+def own_stroke_objects(mask, centre=None, all_run=False):
     """Narrow part of one colour -> satin columns and run drawings (nets), plus what neither could cover (rest).
     At a junction the most collinear pair of branches becomes one through column if it turns less than the corner limit;
     every other branch stops the rulebook overlap inside the through stroke and must be sewn before it.
-    centre: centre lines to use in place of the skeleton of the mask (the outline's, from ink_structure)."""
+    centre: centre lines to use in place of the skeleton of the mask (the outline's, from ink_structure).
+    all_run: everything is drawn as run lines along its centre, whatever its width (asked for by layers.py for thin things
+    whose like are run lines)."""
     H, W = mask.shape
     paths, dt = geom.skeleton_paths(mask, 0.3, centre)
     def at(p): return float(dt[int(round(p[1])) % H, int(round(p[0])) % W])
@@ -464,8 +466,8 @@ def own_stroke_objects(mask, centre=None):
         for wi, li in ws:
             acc += li
             if acc >= 0.9 * tot: w90 = wi; break
-        if w < R('run_max_width_mm') or (w < R('thin_satin_below_mm') and h < R('run_letter_below_mm') and w90 < R('uniform_thin_factor') * R('thin_satin_below_mm')):   # outline runs only for evenly thin lettering
-            bean[k] = w; small += len(height.get(k, [])) >= 2 and h < R('small_letter_warn_mm')
+        if all_run or w < R('run_max_width_mm') or (w < R('thin_satin_below_mm') and h < R('run_letter_below_mm') and w90 < R('uniform_thin_factor') * R('thin_satin_below_mm')):   # outline runs only for evenly thin lettering
+            bean[k] = min(w, 0.99 * R('run_max_width_mm')) if all_run else w; small += len(height.get(k, [])) >= 2 and h < R('small_letter_warn_mm')
     claimed = np.zeros((H, W), np.uint8); run_edges = []; rings = []
     for k in bean:
         if bean[k] < R('run_max_width_mm'): continue               # 1.0-1.5 mm strokes: two run lines, one along each edge, a quarter width in
@@ -655,10 +657,12 @@ def own_stroke_objects(mask, centre=None):
         for _, _, pts in nt['edges']: cv2.polylines(drawn, [np.asarray(pts).round().astype(np.int32)], False, 1, int(R('thin_satin_below_mm') * PPM) + 2)
     return objs + nets, rest, covered, info, (claimed > 0) & mask & (drawn > 0)
 
-def blob_column(c, mask):
-    """A small compact leftover (a dot, an eye): one satin across it along its long axis."""
+def blob_column(c, mask, lengthwise=False, axis=None):
+    """A small compact leftover (a dot, an eye): one satin across it along its long axis.
+    lengthwise: the stitches lie along the long axis instead (a dot too narrow for a stitch across it, long enough for one along it).
+    axis: the direction (unit vector) the column runs in, for a round dot that has no direction of its own; the stitches lie across it."""
     H, W = mask.shape; ys, xs = np.nonzero(c); pts = np.stack([xs, ys], 1).astype(float); mu = pts.mean(0)
-    w, v = np.linalg.eigh(np.cov((pts - mu).T)); ax = v[:, 1]; t = (pts - mu) @ ax
+    w, v = np.linalg.eigh(np.cov((pts - mu).T)); ax = np.asarray(axis, float) if axis is not None else v[:, 0 if lengthwise else 1]; t = (pts - mu) @ ax
     line = mu + np.linspace(t.min(), t.max(), max(4, int(t.max() - t.min())))[:, None] * ax
     col = geom.column(line, False, False, c, edt(c), mm(0.2))
     if col is None: return None
@@ -867,9 +871,14 @@ def min_dot(xs, ys, off=(0, 0)):
     o = dict(kind='satin', top=True, blob=True, c=cl_, L=cl_ - hh, R=cl_ + hh, width=2 * hw / PPM, length=2 * hl / PPM, chain=-1, poly=np.vstack([cl_ - hh, (cl_ + hh)[::-1]]).round().astype(np.int32), deps=set())
     return o, hl > (ra + 1) / 2 or hw > (rb + 1) / 2, (cx, cy), rr
 
-def band_column(q):
+def band_column(q, thin_pct=50, ground=None, ext=0.0):
     """One satin over a whole piece: stitches across it, the column following the piece's own longest centre line even where
-    it curves. -> obj (with the sharpest turn within one width, in degrees, as obj['turn']) or None"""
+    it curves. -> obj (with the sharpest turn within one width, in degrees, as obj['turn']) or None
+    thin_pct: the piece is too thin for satin if this percentile of its widths is below the run limit. 50 judges it by its
+    middle width; 70 keeps a wedge that is wide at its foot and runs out to a point as one tapered satin.
+    ground, ext: where an end of the piece runs into ground (stitching that is sewn over it later, a crop like q) the column
+    does not follow the cut into its corner: it goes straight on under the ground, at the width it has, to ext px beyond the
+    farthest corner of the cut (J21). obj['feet'] counts those ends."""
     H, W = q.shape; paths, dt = geom.skeleton_paths(q, 0.3); paths = [(np.asarray(p, float), bool(f0), bool(f1)) for p, f0, f1, _, _ in paths if len(p) >= 2]
     if not paths: return None
     ends = np.array([p[k] for p, _, _ in paths for k in (0, -1)]); node = list(range(len(ends)))
@@ -896,10 +905,46 @@ def band_column(q):
     qi = pts.round().astype(int); half = float(np.median(dt[qi[:, 1].clip(0, H - 1), qi[:, 0].clip(0, W - 1)]))
     k = int(min((len(pts) - 1) // 2 * 2 - 1, 2 * int(half / 4) + 1))   # the centre line is calmed over about half a width, so the stitches do not swing with every bump of the outline
     if k >= 3: pts = np.stack([np.convolve(np.pad(pts[:, i], k // 2, mode='reflect', reflect_type='odd'), np.ones(k) / k, 'valid') for i in (0, 1)], 1)
-    col = geom.column(pts, f0, f1, q, dt, mm(0.2))
+    foot = [0.0, 0.0]; q2 = q; lean = [False, False]
+    if ground is not None and ground.any() and len(pts) >= 4:
+        dg = edt(~ground); k3 = np.ones((3, 3), np.uint8); edge, ne = ndi.label(q & (cv2.dilate(ground.astype(np.uint8), k3) > 0), np.ones((3, 3)))
+        at = lambda p: (min(max(int(round(p[1])), 0), H - 1), min(max(int(round(p[0])), 0), W - 1))
+        for e in (0, 1):
+            if not (f0, f1)[e] or not ne: continue
+            T = pts if e == 1 else pts[::-1]; k = len(T) - 1
+            while k > 0 and dg[at(T[k])] <= dt[at(T[k])] + 1.5: k -= 1      # the run into a corner of the cut: there the widest circle rests on the ground
+            wk = float(dt[at(T[k])])
+            if k == len(T) - 1: continue                            # a tip of its own
+            if k < max(3, len(T) // 3) or arc(T[k:]) > 3 * wk + 10: lean[e] = True; continue      # it lies along the ground (a strip beside a line, a pocket between lines): it does not run into it
+            m_ = min(max(4, int(round(wk / 2))), k); u = T[k] - T[k - m_]; n = float(np.hypot(*u))
+            if n <= 0: continue
+            u = u / n; inq = lambda p, m: 0 <= int(round(p[1])) < H and 0 <= int(round(p[0])) < W and bool(m[int(round(p[1])), int(round(p[0]))]); s_ = 0
+            while s_ < 6 * wk + 60 and inq(T[k] + u * (s_ + 1), q): s_ += 1
+            if not any(inq(T[k] + u * (s_ + j), ground) for j in (1, 2, 3)): continue
+            ys, xs = np.nonzero(edge); j = int(np.argmin((ys - (T[k][1] + u[1] * s_)) ** 2 + (xs - (T[k][0] + u[0] * s_)) ** 2)); ys, xs = np.nonzero(edge == edge[ys[j], xs[j]])
+            pr = xs * u[0] + ys * u[1]; lv = float(pr.max()) + ext; add = np.zeros(q.shape, np.uint8)
+            for t in range(1, int(math.ceil(lv - pr.min())) + 1):   # the foot: what lies behind the cut along the column's own direction, squared off ext beyond its farthest corner
+                y2, x2 = ys + int(round(u[1] * t)), xs + int(round(u[0] * t)); ok = (y2 >= 0) & (y2 < H) & (x2 >= 0) & (x2 < W); add[y2[ok], x2[ok]] = 1
+            add = (cv2.dilate(add, k3) > 0) & ground & ~q; yy, xx = np.nonzero(add); far = xx * u[0] + yy * u[1] > lv; add[yy[far], xx[far]] = False
+            if not add.any(): continue
+            q2 = q2 | add; s2 = 0
+            while s2 < 12 * wk + 120 and inq(T[k] + u * (s2 + 1), q2): s2 += 1
+            if s2 < 2: continue
+            T = np.vstack([T[:k + 1], T[k] + u * np.append(np.arange(2.0, s2 - 0.5, 2.0), s2 - 0.5)[:, None]]); foot[e] = float(s2); pts = T if e == 1 else T[::-1]
+        if ext > 0:
+            q2 = q2 | (geom.grow(q, ext / PPM) & ground)                # and its sides lap under the ground where it lies along it
+            for e in (0, 1):                                            # so does an end that lies along it
+                if not lean[e]: continue
+                T = pts if e == 1 else pts[::-1]; u = T[-1] - T[-min(5, len(T))]; n = float(np.hypot(*u)); s2 = 0
+                if n <= 0: continue
+                u = u / n; lim = float(dt[at(T[-1])]) + ext + 2
+                while s2 < lim and 0 <= int(round(T[-1][1] + u[1] * (s2 + 1))) < H and 0 <= int(round(T[-1][0] + u[0] * (s2 + 1))) < W and q2[int(round(T[-1][1] + u[1] * (s2 + 1))), int(round(T[-1][0] + u[0] * (s2 + 1)))]: s2 += 1
+                if s2 < 2: continue
+                T = np.vstack([T, T[-1] + u * np.append(np.arange(2.0, s2 - 0.5, 2.0), s2 - 0.5)[:, None]]); foot[e] = float(s2); pts = T if e == 1 else T[::-1]
+    col = geom.column(pts, f0 and not foot[0], f1 and not foot[1], q2, dt, mm(0.2), tuple(foot))
     if col is None: return None
     c, nrm, wl, wr = col; width = float(np.median(wl + wr)) / PPM
-    if len(c) < 3 or width < R('run_max_width_mm'): return None
+    if len(c) < 3 or float(np.percentile(wl + wr, thin_pct)) / PPM < R('run_max_width_mm'): return None
     g = geom.resample(c, 2.0); turn = 0.0
     for i in range(3, len(g) - 3):
         hw = max(float(dt[int(round(g[i][1])) % H, int(round(g[i][0])) % W]), 2.0); k = int(min(max(3, round(hw / 2 * 1.2)), i, len(g) - 1 - i))
@@ -909,7 +954,7 @@ def band_column(q):
     if len(idx) < 3: return None
     poly = np.vstack([c + nrm * np.maximum(wl, 1.0)[:, None], (c - nrm * np.maximum(wr, 1.0)[:, None])[::-1]]).round().astype(np.int32)
     return dict(kind='satin', c=c[idx], L=(c + nrm * np.maximum(wl, lo)[:, None])[idx], R=(c - nrm * np.maximum(wr, lo)[:, None])[idx],
-                width=width, length=len(c) * 0.2, chain=-1, poly=poly, deps=set(), turn=turn)
+                width=width, length=len(c) * 0.2, chain=-1, poly=poly, deps=set(), turn=turn, feet=sum(f > 0 for f in foot))
 
 def piece_satins(q, typ):
     """Satin for one piece of a plan object (q is a crop; geom is set to its size).
@@ -1536,10 +1581,11 @@ def score(out_dir, art, stops_rgb, plan):
                 spill_mm2=round(float(spill.sum()) / PPM ** 2, 1), minutes=round(minutes, 1), thread_m=round(float(lens.sum()) / 1000, 1),
                 connectors=len(conns), connectors_found=sum(1 for f in found if f), connectors_bare=bare_n, connectors_bare_mm=round(bare_mm, 1), bare_ids=bare_ids, flags=flags)
 
-def punch(path, out_dir, size_mm=100, do_sew=True, plan_path=None):
-    t0 = time.time(); os.makedirs(out_dir, exist_ok=True); deny = set(); passes = 0
+def punch(path, out_dir, size_mm=100, do_sew=True, plan_path=None, engine='classic'):
+    t0 = time.time(); os.makedirs(out_dir, exist_ok=True); deny = set(); passes = 0; make = build
+    if engine == 'layers': import layers; make = layers.build      # things first, one technique per thing, whole silhouettes (see layers.py)
     while True:
-        plan, art, stops_rgb = build(path, out_dir, size_mm, deny, plan_path); plan['build_seconds'] = round(time.time() - t0, 1); result = dict(plan=plan, score=None, sew=None); passes += 1
+        plan, art, stops_rgb = make(path, out_dir, size_mm, deny, plan_path); plan['build_seconds'] = round(time.time() - t0, 1); result = dict(plan=plan, score=None, sew=None); passes += 1
         if not do_sew: break
         ok, log = sew(out_dir); result['sew'] = log; plan['sew_seconds'] = sum(x['seconds'] for x in log)
         if not ok: break
@@ -1559,7 +1605,8 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('image'); ap.add_argument('out_dir'); ap.add_argument('--mm', type=float, default=100); ap.add_argument('--no-sew', action='store_true')
     ap.add_argument('--satin', choices=('own', 'ins'), help="who makes the satin columns of line work: own, or ins = Ink/Stitch's Fill to Satin")
     ap.add_argument('--plan', help='object plan (json) for this picture at this size; without it, object_plan.json in out_dir if there is one, else the defaults')
+    ap.add_argument('--engine', choices=('classic', 'layers'), default='classic', help='layers: the redesigned judgement and layer splitting (layers.py)')
     a = ap.parse_args()
-    if a.satin: SATIN_BY = a.satin
-    r = punch(a.image, a.out_dir, a.mm, not a.no_sew, a.plan)
+    if a.satin: SATIN_BY = a.satin; os.environ['SATIN_BY'] = a.satin      # layers.py loads this file again as a module and reads the choice there
+    r = punch(a.image, a.out_dir, a.mm, not a.no_sew, a.plan, a.engine)
     print(json.dumps(dict(image=r['plan']['image'], objects=r['plan']['objects'], stops=r['plan']['color_stops'], route=r['plan']['route'], sew=r['sew'], score=r['score'])))

@@ -95,18 +95,22 @@ def skeleton_paths(mask, min_mm=1.0, sk=None):
         out.append((pts, f0, f1, r0, r1))
     return out, dt
 
-def column(pts, f0, f1, mask, dt, step):
-    """Centre line -> list of (centre, normal, half-width)."""
-    # extend free ends to the tip of the shape
+def column(pts, f0, f1, mask, dt, step, held=(0.0, 0.0)):
+    """Centre line -> list of (centre, normal, half-width).
+    A free end is run on to the tip of the shape. Beyond the end of its centre line the column keeps the reach it has there, so
+    a shape that is cut off square ends square and is not run out to a point.
+    held: px of centre line the caller has added at each end beyond the shape's own centre line (a foot under other stitching;
+    mask holds that part too): the reach is kept over them as well."""
     def tip(p, q, free):
         if not free: return None
         w = dt[int(round(p[1])) % H, int(round(p[0])) % W]
         d = p - q; n = np.hypot(*d)
         return p + d / n * w * 0.9 if n > 0 and w > 1 else None
+    na, nb = float(held[0]), float(held[1])
     if len(pts) >= 2:
         a = tip(pts[0], pts[min(4, len(pts) - 1)], f0); b = tip(pts[-1], pts[-min(5, len(pts))], f1)
-        if a is not None: pts = np.vstack([a, pts])
-        if b is not None: pts = np.vstack([pts, b])
+        if a is not None: na += float(np.hypot(*(a - pts[0]))); pts = np.vstack([a, pts])
+        if b is not None: nb += float(np.hypot(*(b - pts[-1]))); pts = np.vstack([pts, b])
     c = resample(pts, step)
     if len(c) < 2: return None
     t = np.gradient(c, axis=0); t /= np.maximum(np.hypot(t[:, 0], t[:, 1]), 1e-6)[:, None]
@@ -117,6 +121,8 @@ def column(pts, f0, f1, mask, dt, step):
     ci = c.round().astype(int); ci[:, 0] = ci[:, 0].clip(0, W - 1); ci[:, 1] = ci[:, 1].clip(0, H - 1)
     base = dt[ci[:, 1], ci[:, 0]]
     cap = base * 1.5 + 4
+    if na > 0: j = min(int(na / step) + 1, len(c) - 1); cap[:j] = cap[j]          # beyond the end of its centre line the column keeps its reach
+    if nb > 0: j = max(len(c) - 2 - int(nb / step), 0); cap[j + 1:] = cap[j]
     def cast(sign):
         w = np.zeros(len(c)); alive = np.ones(len(c), bool)
         for k in range(1, int(cap.max()) + 2):

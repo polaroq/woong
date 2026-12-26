@@ -52,16 +52,27 @@ or `fill` with direction `across`, do not merge it back into its neighbour.
 
 ## Output: object_plan.json
 
-A list of objects. Fields:
+`{"objects": [...], "line_work": {"layer": N}}`. Fields of an object:
 
-- `name`: what it is, in plain words
-- `pieces`: ids from the piece map
-- `layer`: integer, lower is sewn earlier and lies underneath
-- `type`: `fill` | `satin_band` | `split_satin` | `strokes` | `blob` | `default`
-- `direction`: degrees, or `along`, `across`, `default`
-- `group`: shared name for things that must be treated identically
-- `details`: `on_top` | `knock_out` | `default` for line work and dark shapes on it
+- `name`: what it is, in plain words (`name_ko`: the same in Korean, shown on the layer sheet)
+- `pieces`: ids from the piece map. Pieces of one colour named together are one thing and are sewn one way.
+- `layer`: integer, lower is sewn earlier and lies underneath. A thing with a layer above `line_work.layer` is sewn
+  on top of the line work, at its own size (dots on a dark ground).
+- `type`: `fill` | `satin_band` | `split_satin` | `strokes` | `blob` | `default`. `fill` is taken as said. The satin
+  types are a wish: the program tries the satin on the very shape that will be sewn. If one column (or one column
+  per named piece) covers it and is no wider than a split satin goes, it is sewn so; if not, the whole thing is one
+  fill and the plan's `not_honoured` says why. A thing is never part satin and part fill.
+- `direction`: degrees, or `along`, `across`, `default`. A number is kept as said.
+- `group`: shared name for things that must be treated identically (if one of them has to be a fill, all are).
+- `base`: `"line_colour"` for a ground in the line colour that other things lie on (dots in a row are not islands:
+  the dark ground is laid whole and the dots go on it). `pieces` are then the pieces that lie on that ground; the
+  line colour on and around them becomes one fill, with no outline inside it.
 - `why`: one line, the reason; this is what the user corrects and what becomes a rule
 
-Pieces left out keep the geometric default, and the plan records that.
+`line_work.layer`: where the line colour comes in the order (default: after every colour).
+
+Not used any more: `details`, `with_dark_shapes_on`, `knocked_out_by`. A mark (fold, crease, spot) always lies on
+the thing it is drawn on; a dark area wider than a satin goes is always a fill of its own, cut out of what is under it.
+
+Pieces left out are grouped by the program: pieces of one colour joined through the line work on them are one thing.
 Uncertain cases are marked `"unsure": true` so they can be shown to a person.
