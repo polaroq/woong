@@ -1,0 +1,149 @@
+"""Satin columns of a line-work shape, made by Ink/Stitch's own Fill to Satin tool.
+We decide only where a shape is cut and which two arms of a junction run through:
+  rung   a line across the shape: the shape is cut there and the stitches lie along it
+  bridge a line from one rung of a junction to another: those two arms are one column through the junction
+At every junction the largest circle that fits touches the edge at the concave corners between the arms; the straight line
+between two neighbouring corners is the mouth of one arm, and the rung sits just outside it. Ink/Stitch then takes the rails
+from the real outline of the shape.   satins(mask, ...) -> list of columns (rails, rungs, outline polygon, width, length)"""
+import os, re, tempfile
+import numpy as np, cv2
+from scipy import ndimage as ndi
+from shapely.geometry import LineString
+import geom, ink
+PPM = geom.PPM if hasattr(geom, 'PPM') else 10.0
+
+def _cast(m, p, v, far):
+    """Walk from p along v until the shape ends -> the point 2 px beyond, or None if it does not end within `far`."""
+    h, w = m.shape; q = np.array(p, float); v = np.asarray(v, float); n = np.hypot(*v)
+    if n < 1e-9: return None
+    v = v / n
+    for _ in range(int(far * 2) + 2):
+        x, y = int(round(q[0])), int(round(q[1]))
+        if not (0 <= x < w and 0 <= y < h and m[y, x]): return q + v * 2
+        q = q + v * 0.5
+    return None
+
+def cuts(m, turn_max_deg=70, min_r=3.0):
+    """-> (rungs, bridges, number of junctions cut, junctions with a through pair)"""
+    h, w = m.shape; dt = ndi.distance_transform_edt(m); paths = geom.skeleton_paths(m, 0.3)[0]
+    def rung(p, v, far):
+        a, b = _cast(m, p, v, far), _cast(m, p, -np.asarray(v, float), far)
+        return None if a is None or b is None else (a, b)
+    nodes = []
+    for p in paths:
+        for q, free in ((p[0][0], p[1]), (p[0][-1], p[2])):
+            if not free and all(np.hypot(*(q - c)) > 8 for c in nodes): nodes.append(np.asarray(q, float))
+    edge = m & ~ndi.binary_erosion(m, np.ones((3, 3), bool)); rungs, bridges, cores = [], [], []; through = 0
+    for nd in nodes:
+        x, y = int(round(nd[0])), int(round(nd[1])); ya, yb, xa, xb = max(y - 5, 0), min(y + 6, h), max(x - 5, 0), min(x + 6, w)
+        if ya >= yb or xa >= xb: continue
+        k = int(np.argmax(dt[ya:yb, xa:xb])); cy, cx = ya + k // (xb - xa), xa + k % (xb - xa); r = float(dt[cy, cx])
+        if r < min_r: continue
+        rad = int(r + 4); by0, bx0 = max(cy - rad, 0), max(cx - rad, 0); ey, ex = np.nonzero(edge[by0:cy + rad + 1, bx0:cx + rad + 1]); ey += by0; ex += bx0
+        dist = np.hypot(ey - cy, ex - cx); near = dist <= r + 1.6
+        if near.sum() < 3: continue
+        ang = np.arctan2(ey[near] - cy, ex[near] - cx); o = np.argsort(ang); ang, py, px, dd = ang[o], ey[near][o], ex[near][o], dist[near][o]
+        cut = np.nonzero(np.diff(np.concatenate([ang, [ang[0] + 2 * np.pi]])) > 0.5)[0]            # the touching points fall into groups, one per corner
+        if len(cut) < 3: continue
+        grp = [np.arange(cut[i - 1] + 1, cut[i] + 1) if i else np.concatenate([np.arange(cut[-1] + 1, len(ang)), np.arange(0, cut[0] + 1)]) for i in range(len(cut))]
+        T = np.array([(px[g[np.argmin(dd[g])]], py[g[np.argmin(dd[g])]]) for g in grp if len(g)], float); c = np.array([cx, cy], float)
+        cores.append((c, r)); mine = []
+        for i in range(len(T)):                                      # one arm leaves between two neighbouring corners
+            a, b = T[i], T[(i + 1) % len(T)]; mid = (a + b) / 2; nv = mid - c; ln = np.hypot(*(b - a))
+            if np.hypot(*nv) < 1e-6 or ln < 2: continue
+            nv /= np.hypot(*nv); rg = rung(mid + nv * 3.0, b - a, 1.2 * ln + 8)
+            if rg is None: continue
+            mine.append((nv, ln, (rg[0] + rg[1]) / 2)); rungs.append(rg)
+        best = None                                                  # the pair that runs most nearly straight through; of equals, the wider
+        for i in range(len(mine)):
+            for j in range(i + 1, len(mine)):
+                s = -float(mine[i][0] @ mine[j][0]) + 0.02 * min(mine[i][1], mine[j][1]) / PPM
+                if best is None or s > best[0]: best = (s, i, j)
+        if best:                                                     # a junction always belongs to someone: the straightest pair runs through, however much it turns
+            a, b = mine[best[1]][2], mine[best[2]][2]; v = (b - a) / max(np.hypot(*(b - a)), 1e-9); bridges.append((a - v * 1.5, b + v * 1.5)); through += 1
+    for p in paths:                                                  # rungs along the arms, away from the junctions: the stitches stay square to the stroke
+        q = geom.resample(p[0], 2.0)
+        for i in range(6, len(q) - 6, 12):
+            if any(np.hypot(*(q[i] - c)) < r + 9 for c, r in cores): continue
+            t = q[i + 2] - q[i - 2]; hw = float(dt[int(q[i][1]) % h, int(q[i][0]) % w]); rg = rung(q[i], (-t[1], t[0]), 2.5 * hw + 6)
+            if rg is not None: rungs.append(rg)
+    return rungs, bridges, len(cores), through
+
+def _write(m, rungs, bridges, path):
+    h, w = m.shape; cs, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    def dpath(c):
+        c = cv2.approxPolyDP(c, 0.6, True)[:, 0, :]; return 'M ' + ' L '.join(f'{x / PPM:.2f},{y / PPM:.2f}' for x, y in c) + ' Z'
+    L = lambda a, b: f'M {a[0] / PPM:.2f},{a[1] / PPM:.2f} L {b[0] / PPM:.2f},{b[1] / PPM:.2f}'
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" {ink.NS} width="{w / PPM}mm" height="{h / PPM}mm" viewBox="0 0 {w / PPM} {h / PPM}">',
+         '<metadata><inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version></metadata>',
+         f'<g id="all"><path id="ink" d="{" ".join(dpath(c) for c in cs if len(c) > 8)}" style="fill:#000000;fill-rule:evenodd;stroke:none"/>']
+    s += [f'<path id="r{i}" d="{L(a, b)}" style="fill:none;stroke:#ff0000;stroke-width:0.1"/>' for i, (a, b) in enumerate(rungs)]
+    s += [f'<path id="b{i}" d="{L(a, b)}" style="fill:none;stroke:#0000ff;stroke-width:0.1"/>' for i, (a, b) in enumerate(bridges)]
+    open(path, 'w').write('\n'.join(s) + '</g></svg>')
+
+def _arc(p): return float(np.hypot(*np.diff(p, axis=0).T).sum()) if len(p) > 1 else 0.0
+
+def _along(r, s):
+    """The point at arc distance s from the start of polyline r (its last point if r is shorter)."""
+    for k in range(len(r) - 1):
+        d = float(np.hypot(*(r[k + 1] - r[k])))
+        if d >= s: return r[k] + (r[k + 1] - r[k]) * (s / max(d, 1e-9))
+        s -= d
+    return r[-1]
+
+def satins(mask, tuck_px=5.5, turn_max_deg=70, keep=None):
+    """-> (columns, info). A column: L, R (rails, px), rungs [(a, b)], poly (int32 outline), width and length in mm,
+    inner (which of its two ends lies inside the shape, i.e. meets other line work), tucked_under (indices it lies under)."""
+    m = mask.astype(bool); h, w = m.shape
+    if m.sum() < 30: return [], dict(junctions=0, through=0, rungs=0)
+    rungs, bridges, nj, nthrough = cuts(m, turn_max_deg); info = dict(junctions=nj, through=nthrough, rungs=len(rungs), bridges=len(bridges))
+    if not rungs: return [], info
+    d = keep or tempfile.mkdtemp(prefix='f2s_'); src, out = os.path.join(d, 'in.svg'), os.path.join(d, 'out.svg'); _write(m, rungs, bridges, src)
+    ok, said = ink.run('fill_to_satin', src, out, ids=['all'], limit=900, skip_end_section=False, pull_compensation_mm=0, center=False, contour=False, zigzag=False, keep='none')
+    if not ok: info['failed'] = said[:300]; return [], info
+    cols = []
+    for dd in re.findall(r'<path d="([^"]+)"[^>]*satin_column="True"', open(out, errors='replace').read()):
+        subs = [np.array([[float(v) for v in p.split()] for p in re.findall(r'[\d.\-e]+ [\d.\-e]+', s)]) * PPM for s in dd.split('M') if s.strip()]
+        subs = [s for s in subs if len(s) >= 2]
+        if len(subs) < 2: continue
+        r1, r2 = subs[0], subs[1]
+        if np.hypot(*(r1[0] - r2[0])) + np.hypot(*(r1[-1] - r2[-1])) > np.hypot(*(r1[0] - r2[-1])) + np.hypot(*(r1[-1] - r2[0])): r2 = r2[::-1]
+        cols.append(dict(L=r1, R=r2, rungs=[(s[0], s[-1]) for s in subs[2:]], poly0=np.vstack([r1, r2[::-1]]).astype(np.float32)))
+    def inside(p): x, y = int(round(p[0])), int(round(p[1])); return 0 <= x < w and 0 <= y < h and m[y, x]
+    box = [(float(o['poly0'][:, 0].min()), float(o['poly0'][:, 1].min()), float(o['poly0'][:, 0].max()), float(o['poly0'][:, 1].max())) for o in cols]
+    for i, c in enumerate(cols):                                     # an end that lies inside the shape runs on under whatever it meets
+        c['inner'] = [False, False]; c['under'] = set()
+        for e in (0, 1):
+            a, b = (c['L'][0], c['R'][0]) if e == 0 else (c['L'][-1], c['R'][-1]); mid = (a + b) / 2
+            back = max(8.0, 0.6 * float(np.hypot(*(a - b))))          # direction of the column at this end: from a point a good half width back along both rails
+            la, lb = _along(c['L'] if e == 0 else c['L'][::-1], back), _along(c['R'] if e == 0 else c['R'][::-1], back)
+            v = mid - (la + lb) / 2; n = np.hypot(*v)
+            if n < 1e-6: continue
+            v /= n
+            if not inside(mid + v * 3): continue                     # a free tip
+            c['inner'][e] = True; wend = float(np.hypot(*(a - b))); gap = None; reach = 0.0
+            for st in np.arange(1.0, 81.0, 1.0):                     # Ink/Stitch leaves the strip between a stopping end and the column it meets empty: find that column
+                q = mid + v * st
+                if not (inside(q) and inside(q + (a - mid) * 0.6) and inside(q + (b - mid) * 0.6)): break      # the whole width must stay on the shape
+                reach = st
+                hit = [j for j, o in enumerate(cols) if j != i and box[j][0] <= q[0] <= box[j][2] and box[j][1] <= q[1] <= box[j][3]
+                       and cv2.pointPolygonTest(o['poly0'], (float(q[0]), float(q[1])), False) >= 0]
+                if hit: gap = st; c['under'].add(hit[0]); break
+            if gap is None: gap, t = 0.0, min(reach - 1, 1.2 * wend)  # nobody there (a junction no column runs through): the end runs on into it
+            else: t = gap + tuck_px
+            if t <= 1: continue
+            near = [(a + v * gap, b + v * gap)] if gap > 1.5 else []  # full width up to the neighbour, then a tongue a little narrower under it
+            far = (a + v * t + (mid - a) * 0.3, b + v * t + (mid - b) * 0.3); add = near + [far]
+            if e == 0: c['L'] = np.vstack([p[0] for p in add[::-1]] + [c['L']]); c['R'] = np.vstack([p[1] for p in add[::-1]] + [c['R']])
+            else: c['L'] = np.vstack([c['L']] + [p[0] for p in add]); c['R'] = np.vstack([c['R']] + [p[1] for p in add])
+    for i, c in enumerate(cols):
+        c['under'] = {j for j in c['under'] if i not in cols[j]['under']}      # two ends pushed into each other: neither waits
+        c['poly'] = np.vstack([c['L'], c['R'][::-1]]).round().astype(np.int32)
+        n = 24; f = lambda r: np.stack([np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(r)), r[:, k]) for k in (0, 1)], 1)
+        c['width'] = float(np.median(np.hypot(*(f(c['L']) - f(c['R'])).T))) / PPM; c['length'] = (_arc(c['L']) + _arc(c['R'])) / 2 / PPM
+        rl, rr = LineString(c['L']), LineString(c['R']); good = []
+        for a, b in c['rungs']:                                      # a rung must cross each rail exactly once
+            g = LineString([a, b]); x1, x2 = g.intersection(rl), g.intersection(rr)
+            if x1.geom_type == 'Point' and x2.geom_type == 'Point': good.append((a, b))
+        c['rungs'] = good[:1] if len(good) == 2 else good            # exactly two rungs cannot be told from rails
+    return cols, info

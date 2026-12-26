@@ -28,12 +28,13 @@ from scipy.spatial import cKDTree
 from skimage.graph import MCP_Geometric
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from skimage.morphology import skeletonize
-import vectorize as V, geom
+import vectorize as V, geom, f2s
 from geom import mm
 sys.setrecursionlimit(20000)
 
 RULES = json.load(open(os.path.join(HERE, 'rules.json')))
 def R(k): return RULES[k]['value']
+SATIN_BY = os.environ.get('SATIN_BY', 'own')      # who makes the satin columns of line work: 'own' (our centre-line columns) or 'ins' (Ink/Stitch's Fill to Satin)
 INK = os.environ.get('INKSTITCH_DIR', '/home/user/inkstitch/inkstitch')
 INK_PY = os.environ.get('INKSTITCH_PYTHON', '/tmp/claude-0/s/364799766322/scratchpad/isv/bin/python')
 PPM = V.PPM
@@ -356,6 +357,7 @@ def ink_objects(mask, lab):
     """Line work -> satin columns and run drawings, by structure: every mark is sewn by the stroke logic and tucked under the
     outline it hangs on; the outline is sewn after it, one column along each centre line between two neighbours, chained
     through the junctions where three neighbours meet."""
+    if SATIN_BY == 'ins': return stroke_objects(mask)             # marks and outline are cut apart at the mouths of the junctions, not by neighbours
     ridge, marks = ink_structure(mask, lab)
     if not ridge.any(): return stroke_objects(mask)
     band = mask & ~marks; mk = (geom.grow(marks, R('overlap_design_mm')) & mask) if marks.any() else marks
@@ -406,6 +408,29 @@ def junction_parts(mask, paths, dt):
     return np.where(cores > 0, cores + n_arm, arms).astype(np.int32), n_arm
 
 def stroke_objects(mask, centre=None):
+    """Line work -> satin columns and run drawings. With SATIN_BY = 'ins' we only say where the shape is cut and which arms run
+    through a junction (f2s.cuts); Ink/Stitch's Fill to Satin makes the columns from the real outline, with rungs. Thin strokes
+    and small lettering stay run drawings, found as before."""
+    if SATIN_BY != 'ins': return own_stroke_objects(mask, centre)
+    objs0, rest0, cov0, info, as_run = own_stroke_objects(mask, centre); nets = [o for o in objs0 if o['kind'] == 'net']
+    thick = mask & ~as_run; cols, fi = f2s.satins(thick, R('overlap_design_mm') * PPM, R('junction_turn_max_deg'))
+    if 'failed' in fi: print('  fill to satin failed, own columns used:', fi['failed'][:120], flush=True); return objs0, rest0, cov0, info, as_run
+    keep = [i for i, c in enumerate(cols) if c['width'] >= R('run_max_width_mm') and len(c['L']) >= 2 and len(c['R']) >= 2 and cv2.contourArea(c['poly']) >= 0.5 * PPM ** 2]
+    new = {i: n for n, i in enumerate(keep)}; objs = []; covered = np.zeros(mask.shape, np.uint8)
+    for i in keep:
+        c = cols[i]; n = max(len(c['L']), len(c['R'])); f = lambda r: np.stack([np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(r)), r[:, k]) for k in (0, 1)], 1)
+        objs.append(dict(kind='satin', c=(f(c['L']) + f(c['R'])) / 2, L=c['L'], R=c['R'], rungs=c['rungs'], width=c['width'], length=c['length'], chain=new[i], poly=c['poly'], deps=set(), inner=c['inner']))
+        one = np.zeros(mask.shape, np.uint8); cv2.fillPoly(one, [c['poly']], 1); covered += one
+    for i in keep:                                                 # an end pushed under another column is sewn before it
+        for j in cols[i]['under']:
+            if j in new: objs[new[j]]['deps'].add(new[i])
+    for o in nets: o['deps'] = set()
+    rest = cv2.morphologyEx((mask & (covered == 0) & ~as_run).astype(np.uint8), cv2.MORPH_OPEN, geom.ell(0.6)).astype(bool)
+    info = dict(info, satins=len(objs), junctions_through=fi.get('through', 0), junctions_cut=fi.get('junctions', 0), rungs=fi.get('rungs', 0),
+                stopped_ends=sum(len(cols[i]['under']) > 0 for i in keep), satin_by='ins')
+    return objs + nets, rest, covered, info, as_run
+
+def own_stroke_objects(mask, centre=None):
     """Narrow part of one colour -> satin columns and run drawings (nets), plus what neither could cover (rest).
     At a junction the most collinear pair of branches becomes one through column if it turns less than the corner limit;
     every other branch stops the rulebook overlap inside the through stroke and must be sewn before it.
@@ -794,6 +819,7 @@ class Doc:
         else: ul = f'inkstitch:contour_underlay="true" inkstitch:contour_underlay_inset_mm="{R("underlay_contour_inset_mm")}" inkstitch:zigzag_underlay="true" inkstitch:zigzag_underlay_max_stitch_length_mm="{R("satin_max_stitch_mm")}"'
         pc = R('satin_pull_comp_thin_mm') if w < R('thin_satin_below_mm') else R('satin_pull_comp_wide_mm') if w >= R('wide_satin_from_mm') else R('satin_pull_comp_mm')
         d = 'M ' + ' L '.join(P(x, y) for x, y in o['L']) + ' M ' + ' L '.join(P(x, y) for x, y in o['R'])
+        d += ''.join(f' M {P(*a)} L {P(*b)}' for a, b in (o.get('rungs') or (pair_rungs(o) if SATIN_BY == 'ins' else ())))
         self.out.append(f'<path id="{i}" d="{d}" style="fill:none;stroke:{color};stroke-width:0.1" inkstitch:satin_column="true" '
                         f'inkstitch:zigzag_spacing_mm="{R("satin_spacing_mm")}" inkstitch:pull_compensation_mm="{pc}" '
                         f'inkstitch:max_stitch_length_mm="{R("satin_max_stitch_mm")}" inkstitch:split_method="staggered" {ul}/>'); self.cmds(i, o)
@@ -908,12 +934,29 @@ def piece_satins(q, typ):
     if why: why += f': sewn as {sum(o["kind"] == "satin" for o in objs)} column(s) and {sum(o["kind"] == "net" for o in objs)} run drawing(s) along its branches'
     return objs, rest, as_run, why
 
+def pair_rungs(o):
+    """Rungs for a column whose two rails were built point for point: every few points one, a little past both rails;
+    kept only if it crosses each rail once and no rung before it."""
+    L, Rr = np.asarray(o['L'], float), np.asarray(o['R'], float)
+    if len(L) < 2 or len(Rr) < 2: return []
+    if len(L) != len(Rr) or len(L) < 4:
+        n = 12; f = lambda r: np.stack([np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(r)), r[:, k]) for k in (0, 1)], 1); L, Rr = f(L), f(Rr)
+    from shapely.geometry import LineString
+    rl, rr = LineString(np.asarray(o['L'], float)), LineString(np.asarray(o['R'], float)); out = []; step = max(1, len(L) // 8)
+    for i in range(1, len(L) - 1, step):
+        v = L[i] - Rr[i]; n = np.hypot(*v)
+        if n < 2: continue
+        a, b = L[i] + v / n * 3, Rr[i] - v / n * 3; g = LineString([a, b])
+        if g.intersection(rl).geom_type == 'Point' and g.intersection(rr).geom_type == 'Point' and not any(g.intersects(LineString(q)) for q in out): out.append((a, b))
+    return out[:1] if len(out) == 2 else out
+
 def moved(o, dx, dy):
     """An object built on a crop, moved to its place in the picture."""
     d = np.array([dx, dy], float)
     if o['kind'] == 'net': o['nodes'] = np.asarray(o['nodes'], float) + d; o['edges'] = [(a, b, np.asarray(p, float) + d) for a, b, p in o['edges']]
     else:
         for k in ('c', 'L', 'R'): o[k] = np.asarray(o[k], float) + d
+        if o.get('rungs'): o['rungs'] = [(np.asarray(a, float) + d, np.asarray(b, float) + d) for a, b in o['rungs']]
         o['poly'] = o['poly'] + np.array([dx, dy], np.int32)
     return o
 
@@ -1489,6 +1532,9 @@ def punch(path, out_dir, size_mm=100, do_sew=True, plan_path=None):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('image'); ap.add_argument('out_dir'); ap.add_argument('--mm', type=float, default=100); ap.add_argument('--no-sew', action='store_true')
+    ap.add_argument('--satin', choices=('own', 'ins'), help="who makes the satin columns of line work: own, or ins = Ink/Stitch's Fill to Satin")
     ap.add_argument('--plan', help='object plan (json) for this picture at this size; without it, object_plan.json in out_dir if there is one, else the defaults')
-    a = ap.parse_args(); r = punch(a.image, a.out_dir, a.mm, not a.no_sew, a.plan)
+    a = ap.parse_args()
+    if a.satin: SATIN_BY = a.satin
+    r = punch(a.image, a.out_dir, a.mm, not a.no_sew, a.plan)
     print(json.dumps(dict(image=r['plan']['image'], objects=r['plan']['objects'], stops=r['plan']['color_stops'], route=r['plan']['route'], sew=r['sew'], score=r['score'])))
