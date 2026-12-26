@@ -45,14 +45,15 @@ def main(picture, snap, plan_path, out):
                 cum[m] = rgb; cum[m & hatch((H, W), o['direction'], 1.4, 0.22)] = lighten(rgb); tmap[m] = BLUE
             else:
                 ids = list(o['pieces'])
-                if o.get('also'): ids += [i for i, p in info.items() if p['role'] != 'colour piece' and i not in used_dark]
+                if o.get('with_dark_shapes_on'): ids += [i for i, p in info.items() if p['role'] != 'colour piece' and i not in used_dark]
                 m = np.zeros((H, W), bool)
                 for i in ids:
                     q = L == i
                     if not q.any(): continue
-                    if o.get('also') and info[i]['role'] != 'colour piece' and i not in o['pieces']:
+                    if o.get('with_dark_shapes_on') and info[i]['role'] != 'colour piece' and i not in o['pieces']:
                         ys, xs = np.nonzero(q); host = near[ys[0], xs[0]]
-                        if not any(host in f['pieces'] and f['type'] == 'fill' and not f.get('base') for f in plan['objects']): continue
+                        w = o['with_dark_shapes_on']; names = None if w is True else set(w if isinstance(w, list) else [w])      # true: on any plain fill object; or the names of the fill objects
+                        if not any(host in f['pieces'] and f['type'] == 'fill' and not f.get('base') and (names is None or f['name'] in names) for f in plan['objects']): continue
                     rgb = hexrgb(info[i]['colour']); ys, xs = np.nonzero(q)
                     (_, (ra, rb), ang) = cv2.minAreaRect(np.stack([xs, ys], 1).astype(np.float32)); long_ang = -(ang if ra >= rb else ang + 90)
                     across = o['direction'] == 'across'

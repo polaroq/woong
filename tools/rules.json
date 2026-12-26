@@ -424,5 +424,10 @@
   "value": 0.5,
   "source": "guess",
   "note": "dots on a ground are only taken from a colour of which at least this share of the area is such dots; compact fragments of a colour that is mostly larger shapes stay part of those shapes"
+ },
+ "band_min_cover": {
+  "value": 0.8,
+  "source": "guess",
+  "note": "object plan: a piece named as one satin (satin_band, split_satin, blob) is sewn as one column only if that column covers at least this share of it; otherwise it is sewn by the stroke logic and reported in not_honoured"
  }
 }
