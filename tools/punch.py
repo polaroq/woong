@@ -378,6 +378,33 @@ def ink_objects(mask, lab):
     info.update(outline_columns=sum(o['kind'] == 'satin' for o in ob), mark_columns=sum(o['kind'] == 'satin' for o in oa), marks=int(ndi.label(marks)[1]))
     return oa + ob, (ra | rb) & (cov == 0), cov, info, ua | ub
 
+def junction_parts(mask, paths, dt):
+    """Cut a stroke shape into arms and junction cores. At every junction the largest circle that fits touches the edge at the
+    concave corners between the arms; the polygon between those points is the core, and each of its sides is the straight
+    cut across the mouth of one arm (a through stroke's edge runs along that side, not into the branch).
+    -> label image (0 outside; 1..n_arm arms; above n_arm cores), n_arm"""
+    H, W = mask.shape; nodes = []
+    for pts, f0, f1 in ((p[0], p[1], p[2]) for p in paths):
+        for q, free in ((pts[0], f0), (pts[-1], f1)):
+            if not free and all(np.hypot(*(q - n)) > 8 for n in nodes): nodes.append(np.asarray(q, float))
+    core = np.zeros((H, W), np.uint8); edge = mask & ~cv2.erode(mask.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    for n in nodes:
+        x, y = int(round(n[0])), int(round(n[1])); y0, y1, x0, x1 = max(y - 5, 0), min(y + 6, H), max(x - 5, 0), min(x + 6, W)
+        if y0 >= y1 or x0 >= x1: continue
+        k = int(np.argmax(dt[y0:y1, x0:x1])); cy, cx = y0 + k // (x1 - x0), x0 + k % (x1 - x0); r = float(dt[cy, cx])
+        if r < R('run_max_width_mm') * PPM / 2: continue             # thinner than a satin: nothing to cut
+        rad = int(r + 4); by0, bx0 = max(cy - rad, 0), max(cx - rad, 0); ey, ex = np.nonzero(edge[by0:cy + rad + 1, bx0:cx + rad + 1]); ey += by0; ex += bx0
+        dist = np.hypot(ey - cy, ex - cx); near = dist <= r + 1.6
+        if near.sum() < 3: continue
+        ang = np.arctan2(ey[near] - cy, ex[near] - cx); o = np.argsort(ang); ang, py, px, dd = ang[o], ey[near][o], ex[near][o], dist[near][o]
+        cut = np.nonzero(np.diff(np.concatenate([ang, [ang[0] + 2 * np.pi]])) > 0.5)[0]      # the touching points fall into groups, one per corner
+        if len(cut) < 3: continue
+        grp = [np.arange(cut[i - 1] + 1, cut[i] + 1) if i else np.concatenate([np.arange(cut[-1] + 1, len(ang)), np.arange(0, cut[0] + 1)]) for i in range(len(cut))]
+        poly = np.array([(px[g[np.argmin(dd[g])]], py[g[np.argmin(dd[g])]]) for g in grp if len(g)], np.int32)
+        cv2.fillPoly(core, [poly], 1); cv2.polylines(core, [poly], True, 1, 2)
+    cm = (core > 0) & mask; arms, n_arm = ndi.label(mask & ~cm); cores, _ = ndi.label(cm, np.ones((3, 3), int))
+    return np.where(cores > 0, cores + n_arm, arms).astype(np.int32), n_arm
+
 def stroke_objects(mask, centre=None):
     """Narrow part of one colour -> satin columns and run drawings (nets), plus what neither could cover (rest).
     At a junction the most collinear pair of branches becomes one through column if it turns less than the corner limit;
@@ -488,10 +515,38 @@ def stroke_objects(mask, centre=None):
     raw = [np.vstack([Pth[c]['pts'] if p == 0 else Pth[c]['pts'][::-1] for c, p in seq]) for seq in chains]
     cend = [((seq[0][0], seq[0][1]), (seq[-1][0], 1 - seq[-1][1])) for seq in chains]
     cfree = [(Pth[e0[0]]['free'][e0[1]], Pth[e1[0]]['free'][e1[1]]) for e0, e1 in cend]
+    # which chain sews which arm and which core: a core goes whole to the chain(s) passing through it, else to the widest chain ending in it;
+    # every other chain ending there only runs the overlap under it
+    jp, n_arm = junction_parts(mask, paths, dt); n_all = int(jp.max()); own, tips = {}, {}
+    for k in range(len(chains)):
+        q = np.asarray(raw[k]); v = jp[q[:, 1].round().astype(int).clip(0, H - 1), q[:, 0].round().astype(int).clip(0, W - 1)]; v = v[v > 0]
+        sq = [int(a_) for i, a_ in enumerate(v) if i == 0 or a_ != v[i - 1]]
+        for i, a_ in enumerate(sq): (own if a_ <= n_arm or 0 < i < len(sq) - 1 else tips).setdefault(a_, []).append(k)
+    for a_, ks in tips.items():
+        if a_ not in own: own[a_] = [max(ks, key=lambda k: float(np.median([at(p_) for p_ in np.asarray(raw[k])[::5]])))]
+    if n_all:
+        pr = np.concatenate([np.stack([jp[:, :-1].ravel(), jp[:, 1:].ravel()], 1), np.stack([jp[:-1].ravel(), jp[1:].ravel()], 1)])
+        pr = pr[(pr[:, 0] != pr[:, 1]) & (pr > 0).all(1)]; uq, cnt = np.unique(np.concatenate([pr, pr[:, ::-1]]), axis=0, return_counts=True); adj = {}
+        for (u_, v_), c_ in zip(uq, cnt): adj.setdefault(int(u_), []).append((int(c_), int(v_)))
+        for _ in range(3):                                           # a part no chain runs through (a pruned spur, a sliver) goes to the neighbour it shares most edge with
+            for u_ in range(1, n_all + 1):
+                if u_ not in own:
+                    cand = [cv for cv in adj.get(u_, []) if cv[1] in own]
+                    if cand: own[u_] = own[max(cand)[1]][:1]
+    parts_of = {}
+    for a_, ks in own.items():
+        for k in ks: parts_of.setdefault(k, []).append(a_)
+    tuck = int(round(R('overlap_design_mm') * PPM)) + 2
+    def region(k):                             # where chain k may lay stitches: its arms and cores, and the overlap under its neighbours
+        lut = np.zeros(n_all + 1, bool); lut[parts_of.get(k, [])] = True; reg = lut[jp]
+        if not reg.any(): return mask
+        ys_, xs_ = np.nonzero(reg); y0, y1, x0, x1 = max(ys_.min() - tuck, 0), min(ys_.max() + tuck + 1, H), max(xs_.min() - tuck, 0), min(xs_.max() + tuck + 1, W)
+        reg[y0:y1, x0:x1] = (cv2.dilate(reg[y0:y1, x0:x1].astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * tuck + 1, 2 * tuck + 1))) > 0) & mask[y0:y1, x0:x1]
+        return reg
     polys = {}
     def through_poly(k):                       # outline of a whole chain, before any of its ends are cut
         if k not in polys:
-            col = geom.column(raw[k], cfree[k][0], cfree[k][1], mask, dt, mm(0.2)); polys[k] = None
+            col = geom.column(raw[k], cfree[k][0], cfree[k][1], region(k), dt, mm(0.2)); polys[k] = None
             if col is not None:
                 c, nrm, wl, wr = col; wl, wr = calm(wl), calm(wr)
                 polys[k] = np.vstack([c + nrm * wl[:, None], (c - nrm * wr[:, None])[::-1]]).round().astype(np.int32)
@@ -544,9 +599,9 @@ def stroke_objects(mask, centre=None):
             elif s['kind'] == 'loop': q = extend(q, R('loop_overlap_mm') * PPM / 2)
             else: q = extend(q, 0.9 * s['half'])
             pts = q[::-1] if rev else q
-        pieces = split_corners(pts)
+        pieces = split_corners(pts); reg_k = region(k)
         for n, piece in enumerate(pieces):
-            col = geom.column(piece, f0 and n == 0, f1 and n == len(pieces) - 1, mask, dt, mm(0.2))
+            col = geom.column(piece, f0 and n == 0, f1 and n == len(pieces) - 1, reg_k, dt, mm(0.2))
             if col is None: continue
             c, nrm, wl, wr = col; wl, wr = calm(wl), calm(wr); width = float(np.median(wl + wr)) / PPM; length = len(c) * 0.2
             if length < 1.2 * width or length < 1.5: continue
