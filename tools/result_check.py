@@ -64,16 +64,31 @@ def sewable(art, ppm):
     r = max(1, int(round(RULES['satin_min_draw_mm']['value'] * ppm / 2)))
     return cv2.morphologyEx(np.asarray(art, np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))).astype(bool)
 
-def holes_of(art, cov, ppm):
+def holes_of(art, cov, ppm, ids=None):
     """What of the drawing nothing covers. cov: what the planned objects cover (a thread is about 0.4 mm wide and pull
-    compensation adds more: 0.15 mm of spread is taken off here).
+    compensation adds more: 0.15 mm of spread is taken off here). ids: which object covers every pixel (0: none).
     -> labels of the bare pieces, hole[label], clipped[label], area mm2[label]
        hole: hole_min_mm2 or more of it lies in the sewable part of the drawing - bare cloth that should be thread
-       clipped: a piece that large of which less than that could be sewn - a tip too narrow to sew that nothing reaches"""
-    art = np.asarray(art, bool); bare = art & ~ndi.binary_dilation(cov, iterations=max(int(0.15 * ppm), 1)); lab, k = ndi.label(bare); lim = RULES['hole_min_mm2']['value']
+       clipped: a piece that large that is no bare cloth inside the design, only a blunter silhouette:
+         - less than that of it could be sewn - a tip too narrow to sew that nothing reaches; or
+         - (with ids) a thin skin on the rim of the drawing beside ONE object: nowhere deeper than the narrowest satin
+           (satin_min_draw_mm) from the thread and nowhere further than that from the cloth around the drawing. No stitch
+           of its own fits in it: it is the corner of a stroke end that its column stops a thread short of - where a
+           satin pushes out anyway when it is sewn ('you want your satin to cut short as it pushes out towards the ends',
+           Ink/Stitch). Counted, but no hole: a thing is not sewn another way because of it.
+           A bare piece between two objects is a gap in the design, however thin: a hole."""
+    art = np.asarray(art, bool); thread = ndi.binary_dilation(cov, iterations=max(int(0.15 * ppm), 1)); bare = art & ~thread; lab, k = ndi.label(bare); lim = RULES['hole_min_mm2']['value']
     a = np.bincount(lab.ravel(), minlength=k + 1) / ppm ** 2; a[0] = 0.0
     ac = np.bincount(lab[sewable(art, ppm)], minlength=k + 1) / ppm ** 2; ac[0] = 0.0
-    hole = ac >= lim; return lab, hole, (a >= lim) & ~hole, a
+    hole = ac >= lim
+    if ids is not None and hole.any():
+        idx = np.arange(k + 1); thin = RULES['satin_min_draw_mm']['value'] * ppm; H, W = art.shape
+        skin = hole & (np.asarray(ndi.maximum(ndi.distance_transform_edt(~thread), lab, idx), float) < thin) & (np.asarray(ndi.maximum(ndi.distance_transform_edt(art), lab, idx), float) < thin)
+        for j, sl in enumerate(ndi.find_objects(lab), 1):
+            if sl is None or not skin[j]: continue
+            bx = tuple(slice(max(s_.start - 4, 0), min(s_.stop + 4, n_)) for s_, n_ in zip(sl, (H, W))); near = ndi.binary_dilation(lab[bx] == j, np.ones((3, 3), bool), iterations=3)
+            if len(set(np.unique(ids[bx][near]).tolist()) - {0}) == 1: hole[j] = False
+    return lab, hole, (a >= lim) & ~hole, a
 
 def mates(cols):
     """Columns that are one stroke going on under another column (the second bar of an X: sewn as two arms that stop

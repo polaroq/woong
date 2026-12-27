@@ -57,6 +57,31 @@ def split_by_width(m):
     wide = (edt(~core) <= r) & m if core.any() else np.zeros_like(m)
     return attach_stubs(m, wide, dt)
 
+def split_thin(m):
+    """A shape that is sewn as a fill, and the parts of it that no fill can be sewn in: long stretches thinner than
+    figure_line_below_mm (hairlines: a whisker on a head, a thread between two masses), which meet the area with a step.
+    Where the shape only narrows and widens again (next to the thin stretch it is less than hairline_step_ratio times as
+    wide) it is one band, and all of it stays with the area: one line is not cut into area and line by turns. So do tips
+    and short stubs, and a stretch that only dips below that width. -> (area, hairlines)"""
+    dt = edt(m); lim = R('figure_line_below_mm')
+    def opened(mm):
+        r = mm * PPM / 2; core = dt > r; return (edt(~core) <= r) & m if core.any() else np.zeros_like(m)
+    wide = opened(lim); thin = m & ~opened(R('figure_line_dip_share') * lim); cc, n = ndi.label(m & ~wide)
+    if n: keep = np.zeros(n + 1, bool); keep[np.unique(cc[thin])] = True; keep[0] = False; wide = wide | (m & ~wide & ~keep[cc])
+    wide, narrow = attach_stubs(m, wide, dt)
+    if wide.any() and narrow.any():
+        H, W = m.shape; cc, n = ndi.label(narrow); k3 = np.ones((3, 3), np.uint8)
+        for i, sl in enumerate(ndi.find_objects(cc), 1):
+            c0 = cc[sl] == i; half = np.sort(dt[sl][c0])[int(0.9 * (c0.sum() - 1))] / 0.9; wc = 2 * half      # its width: the 90th percentile of the distance to its edge is 0.9 of half of it
+            reach = int(round(R('hairline_reach_widths') * wc)) + 2
+            bx = tuple(slice(max(s.start - reach, 0), min(s.stop + reach, lim_)) for s, lim_ in zip(sl, (H, W))); c = cc[bx] == i
+            tl, tk = ndi.label((cv2.dilate(c.astype(np.uint8), k3) > 0) & wide[bx], structure=np.ones((3, 3)))
+            for j in range(1, tk + 1):
+                zone = (edt(tl != j) <= reach - 2) & wide[bx]
+                if 2 * float(dt[bx][zone].max()) < R('hairline_step_ratio') * wc: wide[bx] |= c; break      # no step there: the same band goes on
+        narrow = m & ~wide
+    return wide, narrow
+
 def attach_stubs(m, wide, dt=None):
     """Narrow rims and short stubs of m that hang on its wide part join it. -> (wide, narrow)"""
     dt = edt(m) if dt is None else dt; wide = wide & m; narrow = m & ~wide
@@ -97,7 +122,7 @@ def line_colour(M, colors, lum, art):
     rest = sum(thick(M[d]) * int(M[d].sum()) for d in colors if d != ink) / max(sum(int(M[d].sum()) for d in colors if d != ink), 1)
     return ink if contact >= R('line_colour_min_contact') and thick(M[ink]) < R('line_colour_max_thickness_ratio') * rest else None
 
-def plan_parts(M, colors, lum, art, ink, thread=None, bodies=False):
+def plan_parts(M, colors, lum, art, ink, thread=None, bodies=False, areas=None):
     """The picture as whole parts, and one decision per part.
     Roles: the line colour (if any) is split into standalone pieces (touch no other colour), solid areas (a disc of the widest
     satin fits, plus what hangs on them) and line work (outline, inner lines, wedges). Every line-work pixel belongs to the
@@ -109,6 +134,8 @@ def plan_parts(M, colors, lum, art, ink, thread=None, bodies=False):
     bodies: a standalone piece of the line colour that is wider than a split satin goes is read like the rest of the line
     colour: where a disc of the widest satin fits it is a solid area (its body), what hangs on that is line work. (Without
     it such a piece is one thing, sewn one way: a body with lines on it becomes one fill, its lines included.)
+    areas: the objects of a figure in one colour that are sewn as fills (layers.py, step 0), as a mask: each is a solid area
+    whatever its width, tips and narrow parts included; only what is too thin for any fill is line work on it (split_thin).
     -> wide[c] (fill area of key c with what it runs under), info"""
     H, W = art.shape; k3 = np.ones((3, 3), np.uint8); r_own = R('line_owner_max_mm') * PPM; thread = thread or {c: c for c in colors}
     comp = np.zeros((H, W), np.int32); piece_col = [-1]
@@ -155,10 +182,13 @@ def plan_parts(M, colors, lum, art, ink, thread=None, bodies=False):
         lab, n = ndi.label(M[ink]); hit = np.zeros(n + 1, bool)
         hit[np.unique(lab[(cv2.dilate((art & ~M[ink]).astype(np.uint8), k3) > 0) & M[ink]])] = True; hit[0] = False
         alone = M[ink] & ~hit[lab]; netm = M[ink] & hit[lab]
-        if bodies and alone.any():
-            al, ka = ndi.label(alone); wmax = np.atleast_1d(ndi.maximum(edt(alone), al, range(1, ka + 1))) if ka else np.zeros(0)
-            big = np.concatenate([[False], 2 * wmax / PPM > R('split_satin_max_width_mm')])[al]; netm = netm | big; alone = alone & ~big
-        solid = split_by_width(netm | ground)[0]
+        if areas is not None:
+            big = alone & areas; netm = netm | big; alone = alone & ~big; solid = split_thin(netm)[0]
+        else:
+            if bodies and alone.any():
+                al, ka = ndi.label(alone); wmax = np.atleast_1d(ndi.maximum(edt(alone), al, range(1, ka + 1))) if ka else np.zeros(0)
+                big = np.concatenate([[False], 2 * wmax / PPM > R('split_satin_max_width_mm')])[al]; netm = netm | big; alone = alone & ~big
+            solid = split_by_width(netm | ground)[0]
         solid = solid & netm; cc, k = ndi.label(solid)
         if k:                                                        # wide line colour is a thing of its own only if the drawing bounds it: where most of
             ring = (cv2.dilate(cc.astype(np.float32), np.ones((5, 5), np.uint8)).astype(np.int32)) * (cc == 0)      # its edge is a cut inside the line colour it is the thick part of an outline

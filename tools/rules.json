@@ -370,6 +370,36 @@
   "source": "guess",
   "note": "a thing is a body, sewn as a fill, if at least this share of its area is wider than a plain satin goes (a disc of satin_max_width_mm fits there): columns along it would be split satins that meet in fans. Unless the judge asked for a split satin (layers.py). Principle from the pages: 'satin up to about 7 mm, wider areas are fills; a split satin is the exception'. The number is mine: of the test pictures' things that the stroke maker can cover cleanly, the share is 0.16-0.17 for those that read well as satin columns (the bars of an hourglass frame, a beetle's jaws and limbs) and 0.41-0.78 for those that do not (a lobe of a cloud, a nose hole, the tails of a belt)"
  },
+ "figure_fill_min_share": {
+  "value": 0.5,
+  "source": "guess",
+  "note": "a drawing in one colour is one figure, sewn in one texture (layers.py 3d0). It is tatami if one of its objects cannot be satin, or if at least this share of its area is objects that are fills by themselves; else satin. Behind it: defects D23 (one treatment per surface: stitch type sets sheen and relief), the auto-digitizing fault \"satin in some parts and fill in others ... converted to one type\" (Ricoma side-by-side), and the owner's own rule: a small symbol in one colour is nearly always tatami only"
+ },
+ "figure_area_min_share": {
+  "value": 0.5,
+  "source": "guess",
+  "note": "in a figure that is tatami, an object by itself is an area (one fill) if at least this share of it is as wide as figure_line_below_mm; below that it is a line: thin satin or run (layers.py 3d0)"
+ },
+ "figure_line_below_mm": {
+  "value": 1.0,
+  "source": "guess",
+  "note": "in a figure in one colour that is tatami, only what is thinner than this is line work (a run line); everything else is part of the fill of its object. Set at the width below which a line is a run line anyway (run_max_width_mm): there a line of thread and a fill one stitch wide look alike, so the change of technique does not show; at 2 mm (fill_narrow_part_mm: the expert rule for switching a narrow part to satin) satin and tatami lie side by side and the change shows - the owner: a small symbol in one colour is nearly always tatami only, and no patchwork of satin and tatami in one object. Cost: lines 1-2 mm wide are sewn as fill, which experts name as a fault of automatic punching (thin lines rendered as fills); all_check.py counts it as narrow_fill_mm2"
+ },
+ "figure_line_dip_share": {
+  "value": 0.8,
+  "source": "guess",
+  "note": "punch.split_thin: a thin stretch is a hairline only if somewhere it is thinner than this share of figure_line_below_mm; one that only dips below that width stays with the area"
+ },
+ "hairline_step_ratio": {
+  "value": 2.0,
+  "source": "guess",
+  "note": "punch.split_thin: a stretch of an area that is too thin for a fill (figure_line_below_mm) is a line of its own only where it meets the area with a step: within hairline_reach_widths of its end the area is at least this many times as wide as the line. Without a step the shape only narrows and widens again (one band), and all of it stays with the area. Behind it: defects D23 (one treatment per surface); the owner: no change of technique along one object"
+ },
+ "hairline_reach_widths": {
+  "value": 2.0,
+  "source": "guess",
+  "note": "see hairline_step_ratio: how far from the end of a thin stretch the width of the area is looked at, in widths of the stretch"
+ },
  "band_min_aspect": {
   "value": 8,
   "source": "guess",
@@ -394,6 +424,36 @@
   "value": 2.0,
   "source": "guess",
   "note": "ink_parts (layers.py): ... and stand within this many of its widths from it"
+ },
+ "over_edge_width_ratio": {
+  "value": 1.6,
+  "source": "guess",
+  "note": "outline_over_areas (layers.py): the line work at the two ends of a stretch of edge that belongs to a dark area is one outline if its widths there are within this factor. Measured on the test pictures: an outline before and after an area 1.0-1.3; an outline and a detail line 1.9 or more"
+ },
+ "over_edge_end_split_deg": {
+  "value": 135,
+  "source": "guess",
+  "note": "outline_over_areas: a line ends at the side of an area (and does not run on along its edge) if the edge of the area runs apart from its two rails by this angle or more"
+ },
+ "over_edge_corner_deg": {
+  "value": 55,
+  "source": "guess",
+  "note": "outline_over_areas: a sharp turn of the edge, measured between two chords of one line width"
+ },
+ "over_edge_corner_every_widths": {
+  "value": 8.0,
+  "source": "guess",
+  "note": "outline_over_areas: an outline has no more than one sharp turn in this many of its widths; an edge with more is jagged (fur, flames): the edge of the area itself, no satin is laid along it"
+ },
+ "over_edge_keep_share": {
+  "value": 0.5,
+  "source": "guess",
+  "note": "outline_over_areas: with its outlines taken off, at least this share of the area must be left, and at least this share of what is left must be as wide as a fill needs (fill_min_width_mm); otherwise the area stays whole"
+ },
+ "over_edge_colour_max_share": {
+  "value": 0.2,
+  "source": "guess",
+  "note": "layers.outline_over_areas: the outline runs on over the edge of a dark area only along bare cloth. If more than this share of the stretch lies next to another colour, the dark fill covers that join and no band of satin is laid in the dark object (seen on a patch: bands around white paws on a dark body read as satin and tatami mixed in one object)"
  },
  "part_tip_stroke_below_mm": {
   "value": 2.0,
@@ -603,7 +663,7 @@
  "hole_min_mm2": {
   "value": 0.3,
   "source": "guess",
-  "note": "the smallest bare piece of the drawing that counts (thread spread 0.15 mm taken off). It is a hole if that much of it lies in the part of the drawing a satin can sew at all (not narrower than satin_min_draw_mm); as much bare drawing that is narrower is a clipped tip - the silhouette a little blunter, counted by itself. One definition (result_check.holes_of) for the checker all_check.py and for the engine's own check in layers.py"
+  "note": "the smallest bare piece of the drawing that counts (thread spread 0.15 mm taken off). It is a hole if that much of it lies in the part of the drawing a satin can sew at all (not narrower than satin_min_draw_mm); as much bare drawing that is narrower is a clipped tip - the silhouette a little blunter, counted by itself. So is a thin skin on the rim of the drawing beside one object (nowhere deeper than satin_min_draw_mm from the thread, nowhere further than that from the cloth around): the corner of a stroke end that its column stops a thread short of, where a satin pushes out when sewn (Ink/Stitch: cut the satin short at its ends) - before, such a corner of 0.3-0.5 mm2 counted as a hole and turned whole objects from satin into tatami. A bare piece between two objects stays a hole however thin. One definition (result_check.holes_of) for the checker all_check.py and for the engine's own check in layers.py"
  },
  "fill_min_width_mm": {
   "value": 5.0,

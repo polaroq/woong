@@ -14,6 +14,19 @@ Inputs
 
 ## Order of thought
 
+0. Say what kind of picture it is, before anything else (`picture`, see Output).
+   - One colour of thread (a symbol, a flash drawing, a word): a `figure`. All of it is one surface and is sewn in one
+     texture. Small one-colour symbols are nearly always all tatami. Satin only when the whole figure can be drawn in
+     clean plain satin: every stroke no wider than a plain satin goes (7 mm), of steady width, with smooth edges, no
+     sharp corners and no small protruding details - a word, a line drawing. If one object of it is hard to sew in satin,
+     the whole figure is tatami, also the objects that could have been satin by themselves. Never satin in the narrow
+     places and tatami in the wide ones of one object: that is the named fault of automatic punching (stitch type
+     chosen by local width, 'one treatment per surface').
+   - Several colours (a mascot, a patch): an `illustration`. Colour surfaces are fills, the outline and the folds are
+     satin laid on top; a large black mass (a shadow) is a fill laid first, and the outline laps onto it. Satin and
+     tatami are used together by role (surface / line), never by the width of one and the same object.
+   - A logo that is a symbol with lettering in one colour: name the symbol and the word as objects and say the type of
+     each (the program alone takes the whole picture as one figure).
 1. Name the objects. An object is a thing, not a colour: uniform body, sleeve,
    trouser leg, lapel, belt, knot, belt tail, head, ear, eye, muzzle, hand,
    foot, tail, effect mark. Boundaries are where things end, not where lines
@@ -52,7 +65,14 @@ or `fill` with direction `across`, do not merge it back into its neighbour.
 
 ## Output: object_plan.json
 
-`{"objects": [...], "line_work": {"layer": N}}`. Fields of an object:
+`{"picture": {...}, "objects": [...], "line_work": {"layer": N}}`.
+
+`picture` (optional; without it the program decides by the number of thread colours):
+- `kind`: `figure` (one surface, one texture) | `illustration`
+- `texture`: `fill` (tatami) | `satin`, for a figure. `satin` is a wish like the satin types below: if one object of the
+  figure cannot be sewn along its strokes, the whole figure is tatami and things.json says which object and why.
+
+Fields of an object:
 
 - `name`: what it is, in plain words (`name_ko`: the same in Korean, shown on the layer sheet)
 - `pieces`: ids from the piece map. Pieces of one colour named together are one thing and are sewn one way.
