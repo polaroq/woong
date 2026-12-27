@@ -745,6 +745,11 @@
   "source": "guess",
   "note": "strokes.py: an edge that turns more than this in one place between two branches is a notch (the waist between the two bowls of a B), not an edge that carries on from the one into the other"
  },
+ "own_end_turn_max_deg": {
+  "value": 20,
+  "source": "guess",
+  "note": "strokes.py: where more than three branches meet, a short branch to a tip that carries another one on with less turn than this, about as wide, is the end of that stroke (the foot of an R's stem below the bowl); the skeleton's ways into the corners of an end lie at 45 degrees"
+ },
  "counter_max_widths": {
   "value": 5,
   "source": "guess",
