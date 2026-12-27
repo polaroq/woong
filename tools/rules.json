@@ -408,7 +408,7 @@
  "band_min_aspect": {
   "value": 8,
   "source": "guess",
-  "note": "A stroke at least this many times as long as wide is a long band (a ring, a border, a collar row): 'long, so satin'. Measured on the test set: the ring of a clock face 133 x 4.6 mm (29), a beak 36 x 3.8 (9.5), lapel rows 46-77 x 3 (15-25); strokes read out of fur and cloth areas under line work are 2-6."
+  "note": "A stroke at least this many times as long as wide is a long band (a ring, a border, a collar row): 'long, so satin'. Measured on the test set: the ring of a clock face 133 x 4.6 mm (29), a beak 36 x 3.8 (9.5), lapel rows 46-77 x 3 (15-25); strokes read out of fur and cloth areas under line work are 2-6. Also strokes.one_way: from this length on (in widths) the thin lines of a kind count as lines of their own, not as bits between two junctions"
  },
  "band_min_share": {
   "value": 0.75,
@@ -518,7 +518,7 @@
  "visible_hop_max_mm": {
   "value": 0.5,
   "source": "page",
-  "note": "longest stretch of thread between two objects that may lie open on another colour; more, and it is trimmed. Lettering: a thread between two letters is seen at once on a contrasting ground (customer remark 4; LD: untrimmed at most 2 mm, about 1 mm on strong contrast, never across open ground of another colour) - 0.5 mm is about one thread width and disappears between two satin edges"
+  "note": "longest stretch of thread between two objects that may lie open on another colour; more, and it is trimmed. Lettering: a thread between two letters is seen at once on a contrasting ground (customer remark 4; LD: untrimmed at most 2 mm, about 1 mm on strong contrast, never across open ground of another colour) - 0.5 mm is about one thread width and disappears between two satin edges. Where the thread goes across is chosen so that least of it shows (punch.quiet_hop)"
  },
  "cloth_hop_max_mm": {
   "value": 0.5,
@@ -913,7 +913,7 @@
  "like_length_ratio": {
   "value": 1.5,
   "source": "guess",
-  "note": "strokes.one_way: two kinds of thin lines (each: the lines that hang on one stroke) are one kind, wherever they are, if their middle lengths differ by no more than this factor and their middle widths by no more than like_width_ratio; so the left wing is sewn like the right one"
+  "note": "strokes.one_way: two kinds of thin lines (each: the lines that hang on one stroke) are one kind, wherever they are, if their middle lengths differ by no more than this factor and their middle widths by no more than like_width_ratio; so the left wing is sewn like the right one. A branch that is like a kind of run lines (this and like_width_ratio) is a line of its own: it does not carry on as a thicker line"
  },
  "patch_clear_mm": {
   "value": 3.0,
@@ -929,5 +929,45 @@
   "value": 0.3,
   "source": "guess",
   "note": "layers.model, last check: mm2 of a letter that may lie under something sewn later in another colour before it is reported (letters_hidden)"
+ },
+ "letter_pull_mm": {
+  "value": 0.2,
+  "source": "measured",
+  "note": "layers.word_sewing: pull compensation on each side of every stroke of a word with letters of letter_full_from_mm and more, thick strokes and thin ones alike. Hand-punched fonts of Ink/Stitch: of the 60 with the smallest letters 51 set a value, 45 of these one value for 95 percent of their columns or more; the most common are 0.2 (19 fonts) and 0.3 (11); Wilcom's table for lettering: 0.2-0.3 mm"
+ },
+ "letter_pull_small_mm": {
+  "value": 0.1,
+  "source": "page",
+  "note": "layers.word_sewing: the same for letters of letter_small_below_mm and less. Melco, small lettering: pull offset 1 or 2 pt (0.1-0.2 mm) depending on the height; the small versions of seven hand-punched fonts (letters of 4-10 mm, 60 wt thread) have 0.05-0.1 mm where the normal version has 0.2-0.3. With 0.2 on the uprights and 0.05 on the diagonal (by the width of each stroke) a 5.1 mm N looked like an H"
+ },
+ "letter_small_below_mm": {
+  "value": 5.0,
+  "source": "guess",
+  "note": "layers.word_sewing: height of the letters up to which letter_pull_small_mm holds; between this and letter_full_from_mm the compensation grows evenly"
+ },
+ "letter_full_from_mm": {
+  "value": 8.0,
+  "source": "guess",
+  "note": "layers.word_sewing: height of the letters from which letter_pull_mm holds"
+ },
+ "letter_small_spacing_mm": {
+  "value": 0.45,
+  "source": "page",
+  "note": "layers.word_sewing: satin spacing of letters under letter_center_run_below_mm. Melco, small lettering: 4.2-4.8 pt (0.42-0.48 mm); another guide 0.45-0.50 mm for small text with 40 wt thread"
+ },
+ "letter_center_run_below_mm": {
+  "value": 6.0,
+  "source": "page",
+  "note": "layers.word_sewing: letters lower than this get one run down the middle as underlay (LD: up to 6 mm centre run; the small versions of the hand-punched fonts all have a centre walk)"
+ },
+ "group_length_ratio": {
+  "value": 4.0,
+  "source": "guess",
+  "note": "strokes.one_way: thin lines that hang on one line are one kind if none is more than this many times as long as another"
+ },
+ "letter_stroke_shows_min": {
+  "value": 0.5,
+  "source": "measured",
+  "note": "lettering/columns.build: no stroke of a letter disappears under the others. At least this share of every stroke, as it is written (full length, full width), is to be seen when the letter is finished; if a stroke that shares a corner would show less (the diagonal of a bold N under its two uprights reads as an H), the corners are given to the other stroke where that lets every stroke be seen, between equals the stroke written later on top; where no choice does it (a bold M) the usual build stays: two uprights and a small v between them (E-alph font 9 is built so). Measured in the hand-punched satin fonts that come with Ink/Stitch (18 fonts; A E G H K L M N V W Z, 186 letters): the least seen stroke of a letter shows 0.5 or more in 184 of them (the other two 0.43 and 0.45), 0.84 in the middle one; the diagonal of an N 0.54 or more. The order upright, diagonal, upright: every one of them that sews the N in three strokes. Soft Sight US 6,804,573: where lines meet at less than 45 degrees the diagonal is extended and the uprights are shortened; Campbell (M): each stroke over the one before, all run the full height"
  }
 }

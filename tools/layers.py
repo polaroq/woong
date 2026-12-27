@@ -777,12 +777,19 @@ def words_in(path, size_mm, M, art, told=None, rgb=None):
 
 def letter_columns(t, shape, bx, split):
     """The columns of a letter: how it is built is known, its edges are the drawing's (lettering/sew.py). -> done"""
-    l = t['letter']; objs, info = LT.sew.columns(shape, l['ch'], l['turn'], PPM, least=R('satin_min_draw_mm'), short=R('satin_end_short_mm'), depth=R('overlap_small_mm'), oblique=R('overlap_oblique_mm'), lap=R('letter_lap_mm'), good=R('letter_fit_min'), clean=R('letter_off_max_share'))
+    l = t['letter']; objs, info = LT.sew.columns(shape, l['ch'], l['turn'], PPM, least=R('satin_min_draw_mm'), short=R('satin_end_short_mm'), depth=R('overlap_small_mm'), oblique=R('overlap_oblique_mm'), lap=R('letter_lap_mm'), good=R('letter_fit_min'), clean=R('letter_off_max_share'), show=R('letter_stroke_shows_min'))
     if objs is not None and max(o['width'] for o in objs) > split: objs = None; info['why'] = 'a stroke of it is wider than a split satin goes'
     l['read'] = {k: v for k, v in info.items() if k in ('fit', 'bare', 'spill', 'strokes')}
     if objs is None: t['why_not_letter'] = info['why']; return False
     for o in objs: o['dep_objs'] = [objs[j] for j in o['deps']]
     t.update(recipe='strokes', objs=[P.moved(o, bx[1].start, bx[0].start) for o in objs], why=f'the letter {l["ch"]} of "{l["text"]}": one satin column along each of its strokes, the way the letter is written, its edges as drawn'); l['by_strokes'] = True; return True
+
+def word_sewing(w):
+    """How the columns of a word are sewn: every stroke of it alike, by the height of its letters - the smaller they are the less they are widened (their openings would close), the lighter they lie, and one
+    run down the middle is all that goes under them. -> dict(height, pull, spacing, under)"""
+    h = [float(np.ptp(LT.find.uv(np.stack([q['xs'], q['ys']], 1), w['line'])[1]) + 1) / PPM for q in w['cells'] if len(q['xs'])]; h = float(np.median([v for v in h if v >= 0.5 * max(h)])) if h else R('letter_full_from_mm')
+    k = min(max((h - R('letter_small_below_mm')) / (R('letter_full_from_mm') - R('letter_small_below_mm')), 0.0), 1.0); small = h < R('letter_center_run_below_mm')
+    return dict(height=round(h, 1), pull=round(R('letter_pull_small_mm') + k * (R('letter_pull_mm') - R('letter_pull_small_mm')), 3), spacing=R('letter_small_spacing_mm') if small else R('satin_spacing_mm'), under='center' if small else None)
 
 def signs(t, shape, bx, gnd):
     """What is no letter in a line of lettering (a colon, a dash, a full stop): every dot and every bar of it is one column. -> done"""
@@ -1299,7 +1306,8 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
             if 'bpts' not in o: P.finish(o, H, W)
     for t in things[1:]:
         if t.get('letter'):
-            for j, o in enumerate(t['objs']): o['word'] = (t['letter']['word'], t['letter']['nth'], j)
+            if 'sewing' not in words[t['letter']['word']]: words[t['letter']['word']]['sewing'] = word_sewing(words[t['letter']['word']])
+            for j, o in enumerate(t['objs']): o['word'] = (t['letter']['word'], t['letter']['nth'], j); o['sew'] = words[t['letter']['word']]['sewing']
     sol = []
     for t in things[1:]:
         if t['kind'] != 'solid': continue

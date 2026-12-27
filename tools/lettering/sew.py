@@ -58,17 +58,17 @@ def widen(PL, PR, least):
     if m >= least or m < 1e-6: return PL, PR
     c = (PL + PR) / 2; k = least / m; return c + (PL - c) * k, c + (PR - c) * k
 
-def columns(shape, ch, turn=0.0, ppm=10.0, least=0.6, short=0.17, depth=0.3, oblique=0.6, lap=0.4, tol=0.035, good=0.8, clean=0.03):
+def columns(shape, ch, turn=0.0, ppm=10.0, least=0.6, short=0.17, depth=0.3, oblique=0.6, lap=0.4, tol=0.035, good=0.8, clean=0.03, show=0.5):
     """shape: bool mask of one letter (all its pieces), ch: which character it is, turn: how far it leans clockwise (degrees). Lengths in mm:
     least: a satin is never made narrower; short: a free end stops so far before the drawn end; depth, oblique: how far a stroke runs in under the one
-    it stops at (oblique: where they meet at a slant); lap: a ring sews on over its beginning; tol: how far a rail may be off the outline.
+    it stops at (oblique: where they meet at a slant); lap: a ring sews on over its beginning; tol: how far a rail may be off the outline. show: the share of a stroke that is to be seen.
     -> (objects | None, info): objects are satin columns in sewing order, each a dict like the ones strokes.py makes; None if the strokes of that
     character do not explain this shape (then it is sewn like any other shape)"""
     v = layouts(ch); info = dict(ch=ch, turn=round(float(turn), 1))
     if not v: return None, dict(info, why='no strokes are known for it')
     m, back, f = upright(shape, turn)
     if m is None: return None, dict(info, why='nothing there')
-    E = RL.Edge(m); q = f * ppm; s, F, _ = SF.best_fit(E, v); cols, _ = CO.build(E, F, lo=least / 2 * q, short=short * q, depth=depth * q, oblique=oblique * q); bare, spill, _ = CO.measure(E, cols, short * q); info.update(fit=round(float(s), 3), bare=round(bare, 4), spill=round(spill, 4), strokes=len(cols))
+    E = RL.Edge(m); q = f * ppm; s, F, _ = SF.best_fit(E, v); cols, _ = CO.build(E, F, lo=least / 2 * q, short=short * q, depth=depth * q, oblique=oblique * q, show=show); bare, spill, _ = CO.measure(E, cols, short * q); info.update(fit=round(float(s), 3), bare=round(bare, 4), spill=round(spill, 4), strokes=len(cols))
     if s < good and bare + spill > clean / 3 or bare + spill > clean: return None, dict(info, why=f'its strokes do not explain the shape (fit {s:.2f}, {bare:.1%} bare, {spill:.1%} beside it)')
     out = []; E0 = RL.Edge(shape) if f < 0.85 else None
     for n, c in enumerate(cols):

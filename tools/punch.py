@@ -907,6 +907,14 @@ def order_group(group, pos, done_ids):
         own = owner.get(id(cur)); want = ({at[id(own)]} | {at[id(x)] for x in own.get('dep_objs', ()) if x.get('tip') and id(x) in ids}) if own is not None else set()
     return out, out[-1]['bpts'].mean(0)
 
+def quiet_hop(ac, bc, i, lastidx, tc, most):
+    """Two things near each other, their edge points ac and bc: where does the thread go across from the one to the other so that least of it shows? Between the two uprights of an N that is where the
+    diagonal lies between them, not where they are nearest. -> (points on ac, points on bc, mm on another thread, mm on bare cloth, px), the best first; None if they are farther apart than most"""
+    H, W = lastidx.shape; d, j = cKDTree(bc).query(ac); e, k = cKDTree(ac).query(bc); a = np.vstack([ac[d <= most], ac[k[e <= most]]]); b = np.vstack([bc[j[d <= most]], bc[e <= most]])
+    if not len(a): return None
+    n = 25; q = (a[:, None] + (b - a)[:, None] * np.linspace(0, 1, n)[None, :, None]).round().astype(int); u = lastidx[q[..., 1].clip(0, H - 1), q[..., 0].clip(0, W - 1)]; ln = np.hypot(*(b - a).T)
+    vis = ((u < i) & (u >= 0) & (np.where(u >= 0, tc[u], -1) != tc[i])).mean(1) * ln / PPM; cloth = (u < 0).mean(1) * ln / PPM; o = int(np.argmin(20 * (vis + cloth) + ln / PPM)); return a[o], b[o], float(vis[o]), float(cloth[o]), float(ln[o])
+
 def connect(seq, lastidx, deny=(), tcol=None):
     """For each pair of consecutive objects in one stop: where the first ends, where the next starts, and how the thread gets there.
     touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it; no more than travel_open_max_mm of it may lie open on the cloth or on another colour).  hop: a straight move no longer
@@ -941,7 +949,9 @@ def connect(seq, lastidx, deny=(), tcol=None):
                         j = lastidx[y0:y1, x0:x1][tb[:, 0], tb[:, 1]]; open_ = (j < 0) | ((j < i) & (np.array([tcol[v] if v >= 0 else -1 for v in j]) != tcol[i])); shows = float((step * (open_[1:].astype(float) + open_[:-1]) / 2).sum())
                     else: shows = 0.0
                     if bare <= hop and L <= longest and (L <= hop or shows <= R('travel_open_max_mm') * PPM): how = 'hop' if L <= hop else 'travel'; pa, pb = path[0], path[-1]
-        if how in ('hop', 'trim') and tcol is not None and np.hypot(*(pb - pa)) <= hop:        # Ink/Stitch sews a move this short as one stitch: does it show?
+        if how in ('hop', 'trim') and tcol is not None and g <= hop:  # Ink/Stitch sews a move this short as one stitch: does it show?
+            q = quiet_hop(ac, bc, i, lastidx, np.asarray(tcol), hop)
+            if q is not None: pa, pb = q[0], q[1]                    # ... and where does it show least
             n = max(int(np.hypot(*(pb - pa))) + 1, 2); q = (pa + (pb - pa) * np.linspace(0, 1, n)[:, None]).round().astype(int)
             j = lastidx[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)]; cov = np.array([tcol[v] if v >= 0 else -1 for v in j])
             ln = float(np.hypot(*(pb - pa))) / n; vis = float(((j < i) & (j >= 0) & (cov != tcol[i])).sum()) * ln; cloth = float((j < 0).sum()) * ln
@@ -979,16 +989,16 @@ class Doc:
                         f'inkstitch:fill_underlay="{"true" if o["underlay"] else "false"}" inkstitch:fill_underlay_inset_mm="{o.get("inset", R("fill_underlay_inset_mm"))}" '
                         f'inkstitch:fill_underlay_row_spacing_mm="{R("fill_underlay_spacing_mm")}"/>'); self.cmds(i, o)
     def satin(self, o, color):
-        w = o['width']; i = self.nid('satin')
+        w = o['width']; i = self.nid('satin'); sw = o.get('sew') or {}      # (sew: how the word is sewn that this column belongs to)
         if w < R('underlay_none_below_mm'): ul = ''
-        elif w < R('underlay_center_below_mm'): ul = 'inkstitch:center_walk_underlay="true"'
+        elif w < R('underlay_center_below_mm') or sw.get('under') == 'center': ul = 'inkstitch:center_walk_underlay="true"'
         elif w < R('underlay_contour_from_mm'): ul = 'inkstitch:zigzag_underlay="true"'
         else: ul = f'inkstitch:contour_underlay="true" inkstitch:contour_underlay_inset_mm="{R("underlay_contour_inset_mm")}" inkstitch:zigzag_underlay="true" inkstitch:zigzag_underlay_max_stitch_length_mm="{R("satin_max_stitch_mm")}"'
-        pc = R('satin_pull_comp_thin_mm') if w < R('thin_satin_below_mm') else R('satin_pull_comp_wide_mm') if w >= R('wide_satin_from_mm') else R('satin_pull_comp_mm')
+        pc = sw['pull'] if 'pull' in sw else R('satin_pull_comp_thin_mm') if w < R('thin_satin_below_mm') else R('satin_pull_comp_wide_mm') if w >= R('wide_satin_from_mm') else R('satin_pull_comp_mm')
         d = 'M ' + ' L '.join(P(x, y) for x, y in o['L']) + ' M ' + ' L '.join(P(x, y) for x, y in o['R'])
         d += ''.join(f' M {P(*a)} L {P(*b)}' for a, b in (o.get('rungs') or (pair_rungs(o) if SATIN_BY == 'ins' else ())))
         self.out.append(f'<path id="{i}" d="{d}" style="fill:none;stroke:{color};stroke-width:0.1" inkstitch:satin_column="true" '
-                        f'inkstitch:zigzag_spacing_mm="{R("satin_spacing_mm")}" inkstitch:pull_compensation_mm="{pc}" '
+                        f'inkstitch:zigzag_spacing_mm="{sw.get("spacing", R("satin_spacing_mm"))}" inkstitch:pull_compensation_mm="{pc}" '
                         f'inkstitch:max_stitch_length_mm="{R("satin_max_stitch_mm")}" inkstitch:split_method="staggered" {ul}/>'); self.cmds(i, o)
     def run(self, pts, color, length, bean):
         r = geom.resample(np.asarray(pts, float), mm(0.6))

@@ -380,6 +380,30 @@ Evidence strength: **thin** for the shadow; **some** for stroke order and overla
 
 ---
 
+## Added 2026-12-27: own measurements for small letters
+
+Why: on the badges the small line OPN:MT (letters 5.1-7.1 mm high at the finished size of 100 mm) looked wrong: the N read as an H. Two causes were found and measured in the hand-punched satin fonts that come with Ink/Stitch (community fonts, punched by hand; not proven studio work).
+
+### Pull compensation: one value for a whole font, less for small letters
+
+- Read from the files: the 60 satin fonts with the smallest nominal letter size. 51 of them set a pull compensation; 45 of these 51 use one value for 95 % of their columns or more, thick strokes and thin strokes alike.
+- Values of the normal versions: 0.2 mm (19 fonts), 0.3 mm (11), 0.1 (3), 0.4 (2), 0.15 (1), 0 (1).
+- Seven fonts have a separate small or tiny version (made for 60 wt thread, spacing 0.25 mm, mostly with a centre-walk underlay): six of these use 0.05 mm, one 0.1 mm, where the normal version has 0.2-0.3.
+- small_font (5.08 mm letters) uses 0.2 mm with spacing 0.4 mm and a centre walk.
+- Published figure: Melco, small lettering: pull offset 1 or 2 points (0.1-0.2 mm) depending on the height; density 4.2-4.8 points.
+- What our program did: it chose the compensation by the width of each stroke (0.2 mm on the uprights, 0.05 mm on the thin diagonal). On a 5.1 mm N the uprights grew and the diagonal did not.
+- Rule made of it: every stroke of a word gets the same compensation, by the height of the letters (0.1 mm up to 5 mm, rising to 0.2 mm at 8 mm). The two heights are my own choice.
+
+### No stroke of a letter disappears under the others
+
+- N in the 19 satin fonts looked at: 15 sew it in three strokes, and all 15 in the order left upright, diagonal, right upright. The other four use 2, 4, 6 and 7 columns.
+- For every letter A E G H K L M N V W Z of 18 fonts (193 letters) the stroke that shows least was measured: the share of the stroke as it is written (full length and full width) that is still to be seen when the letter is finished. Seven letters gave 0 because a stroke was matched to the wrong column; the other 186: percentiles 1/5/10/25/50 = 0.49 / 0.56 / 0.64 / 0.72 / 0.84. Two of the 186 are under 0.5 (W of kalinux 0.43, A of tt_masters 0.45).
+- Least and middle value by letter: N 0.54 / 0.75, M 0.50 / 0.76, W 0.43 / 0.74, V 0.71 / 0.90, A 0.45 / 0.74, K 0.58 / 0.86, Z 0.60 / 0.82, L 0.50 / 0.91, E 0.55 / 0.85, G 0.51 / 0.88, H 0.59 / 0.76.
+- What our program did: both uprights of the N ran full length and lay over the diagonal, which showed only 29-39 % of itself on the badges.
+- Agrees with: Soft Sight, US 6,804,573 (where lines meet at less than 45 degrees the uprights are shortened where they meet the diagonal); Campbell on the M (each stroke over the one before, all run the full height).
+- Rule made of it: a build of a letter in which a stroke that shares a corner would show less than half of itself is not used when another choice of who fills the corner shows every stroke at least by half; between equal choices the stroke written later lies on top. Where no choice does it (a very bold M) the usual build stays.
+- Limit: L corners are done both ways in the fonts (upright complete or bar complete), so nothing is claimed about which one is right.
+
 ## What a program should do
 
 Each rule is marked **supported by sources** or **my inference**. "Supported" means the sources above say it; it does not mean the evidence is strong (see each section).

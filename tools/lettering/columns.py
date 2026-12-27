@@ -251,9 +251,26 @@ def order(pc):
         go = next((i for i in left if not (before[i] & set(left))), left[0]); out.append(go); left.remove(go)
     return out
 
-def build(E, F, step=2.0, lo=3.0, short=1.7, depth=3.0, oblique=6.0, cut_deg=105.0, clean=0.004, gain=0.002):
+def drawn(E, A, B):
+    """The place a column takes, stitch by stitch (it may run over itself)"""
+    im = np.zeros(E.m.shape, np.uint8)
+    for z in np.round(np.stack([A[:-1], A[1:], B[1:], B[:-1]], 1) * 16).astype(np.int32): cv2.fillConvexPoly(im, z, 1, shift=4)
+    return im > 0
+
+def shows(E, L, pc, cols):
+    """How much of every stroke, as it is written (its full length and width), shows when the letter is finished: {stroke: share}"""
+    top = np.full(E.m.shape, -1, np.int16)
+    for c in cols: top[drawn(E, c['PL'], c['PR'])] = pc[c['n']]['k']
+    out = {}
+    for k in {p['k'] for p in pc}:
+        T = L[k]['T']; N = np.stack([-T[:, 1], T[:, 0]], 1) * L[k]['H'][:, None]; full = drawn(E, L[k]['C'] + N, L[k]['C'] - N) & E.m; out[k] = float((full & (top == k)).sum()) / max(int(full.sum()), 1)
+    return out
+
+def build(E, F, step=2.0, lo=3.0, short=1.7, depth=3.0, oblique=6.0, cut_deg=105.0, clean=0.004, gain=0.002, show=0.5):
     """-> [dict(PL, PR, closed, ends, stroke)] in sewing order. Where two strokes share a corner and the letter is not covered cleanly, it is tried whether it is if the
-    other one fills that corner (the bars of a Z, not its diagonal)"""
+    other one fills that corner (the bars of a Z, not its diagonal). And no stroke disappears under the others: if less than `show` of one that shares a corner would be seen (the
+    diagonal of a bold N under its two uprights: an H), the corners are given so that every stroke is seen, if that can be, and between choices that are as good the stroke written
+    later lies on the one before it (N: upright, diagonal, upright)"""
     F = merge(E, F); got = pieces(E, F, step, cut_deg); keep = [list(p['ends']) for p in got[1]]
     def make(flip):
         for p, z in zip(got[1], keep): p['ends'] = [list(x) if isinstance(x, list) else x for x in z]
@@ -263,6 +280,21 @@ def build(E, F, step=2.0, lo=3.0, short=1.7, depth=3.0, oblique=6.0, cut_deg=105
         for k in range(len(best[2])):
             t = make(flip | {k})
             if t[0] < best[0] - gain: best = t; flip.add(k)
+    if best[2] and len(best[2]) <= 6:
+        at = {got[1][x]['k'] for i, _, j, _ in best[2] for x in (i, j)}; seen = lambda t: min(v for k, v in shows(E, got[0], got[1], t[1]).items() if k in at)
+        def late(t):                                                 # corners where the stroke written earlier lies on the later one
+            on = lambda i, e, j: isinstance(t[3][i][e], list) and j in t[3][i][e]      # (piece i ends under piece j)
+            return sum(on(j, f, i) if i < j else on(i, e, j) for i, e, j, f in t[2])
+        low = seen(best)
+        if low < show:
+            v = [(low, best)]
+            for x in range(2 ** len(best[2])):
+                fl = {k for k in range(len(best[2])) if x >> k & 1}
+                if fl == flip: continue
+                t = make(fl)
+                if t[0] <= max(best[0], clean): v.append((seen(t), t))      # (and none that leaves the point of a stroke sticking out beside the one that lies on it)
+            m = max(q[0] for q in v)
+            if m >= show: best = min((q for q in v if q[0] >= max(m - 0.05, show)), key=lambda q: (late(q[1]), -q[0]))[1]      # (where no choice does it the usual one stays: a bold M is two uprights and a small v between them)
     for p, z in zip(got[1], best[3]): p['ends'] = z
     return best[1], got[1]
 
@@ -340,9 +372,5 @@ def measure(E, cols, slack=0.0):
     """-> (share of the ink left bare, share laid beside it, where it is bare). slack: gaps up to so wide beside a column count as covered (a thread is wider than its line, and
     a free end stops a little before the drawn end on purpose)"""
     cov = np.zeros(E.m.shape, bool)
-    for c in cols:
-        im = np.zeros(E.m.shape, np.uint8); A, B = c['PL'], c['PR']
-        q = np.round(np.stack([A[:-1], A[1:], B[1:], B[:-1]], 1) * 16).astype(np.int32)      # stitch by stitch: a column may run over itself
-        for z in q: cv2.fillConvexPoly(im, z, 1, shift=4)
-        cov |= im > 0
+    for c in cols: cov |= drawn(E, c['PL'], c['PR'])
     k3 = np.ones((3, 3), np.uint8); ink = max(int(E.m.sum()), 1); wide = cv2.distanceTransform((~cov).astype(np.uint8), cv2.DIST_L2, 5) <= slack if slack >= 1 else cov; bare = cv2.erode((E.m & ~wide).astype(np.uint8), k3); spill = cv2.erode((cov & ~E.m).astype(np.uint8), k3); return float(bare.sum()) / ink, float(spill.sum()) / ink, bare > 0
