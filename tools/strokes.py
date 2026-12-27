@@ -40,7 +40,7 @@ import numpy as np, cv2
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 from skimage.morphology import skeletonize
-import rails as RL
+import geom, rails as RL
 import linework as LW
 from lettering import sew as SW
 
@@ -1148,7 +1148,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
     while left:                                                      # a piece is drawn once everything that stops under it is drawn (a ring of such pieces is broken at its first)
         go = [n_ for n_ in sorted(left) if not any(n_ in above[m_] for m_ in left if m_ != n_)] or [min(left)]
         paint += go; left -= set(go)
-    for n_ in paint: cv2.fillPoly(body1, [pieces[n_]['poly1']], n_ + 1)
+    for n_ in paint: geom.cover(body1, pieces[n_]['poly1'], n_ + 1)
     # ---- the dots: hubs far wider than the strokes that meet in them
     blobs = {}
     if any(h.get('blob') for h in hubs):
@@ -1275,7 +1275,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
         go = [n_ for n_ in sorted(left) if not any(m_ in left for m_ in above[n_] if m_ != n_)] or [min(left)]
         lay_order += go; left -= set(go)
     for n_ in lay_order:
-        p = pieces[n_]; wait = set(); tgs = [(whom if OWN else targets)(n_, p, side) for side in (0, 1)]; res = p['rails']
+        p = pieces[n_]; wait = set(); tgs = [[x for x in whom(n_, p, side) if x[1] is not None] if OWN else targets(n_, p, side) for side in (0, 1)]; res = p['rails']      # (what has no sides of its own - it is too short - is nothing to stop under)
         if OWN and (tgs[0] or tgs[1]):
             for side in (0, 1):
                 if tgs[side]: n_stop += p['kinds'][side] == 'stop'; wait |= {m_ for m_, _ in tgs[side] if m_ is not None}
@@ -1329,8 +1329,8 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
     for p in fin:
         PL, PR, C = p['fin']
         if p['run']: cv2.polylines(claimed, [C.round().astype(np.int32)], False, 1, max(2, int(p['wmed'] * PPM) + 2))
-        else: nb = min(p['body'] or len(C), len(C)); cv2.fillPoly(covered, [np.vstack([PL[:nb], PR[:nb][::-1]]).round().astype(np.int32)], 1)
-    for bl in blobs.values(): cv2.fillPoly(covered, [bl['poly']], 1)
+        else: nb = min(p['body'] or len(C), len(C)); geom.cover(covered, np.vstack([PL[:nb], PR[:nb][::-1]]))
+    for bl in blobs.values(): geom.cover(covered, bl['poly'])
     # ---- pass 3: what no stroke covers goes to the stroke it borders - first to those that stop (they lie under), then to the others
     free = mask & (covered == 0) & (claimed == 0); free &= ~hangs(free); covered[:] = 0      # (what hangs on the ground uncovered is the ground's, not a stroke's)
     if debug is not None: debug['free0'] = free.copy()
@@ -1361,7 +1361,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
                     if side == 0: PL, PR = (v[::-1] for v in free_end(PL[::-1], PR[::-1], C[::-1], fr))
                     else: PL, PR = free_end(PL, PR, C, fr)
                     C = (PL + PR) / 2
-            p['fin'] = (PL, PR, C); nb = min(p['body'] or len(C), len(C)); cv2.fillPoly(covered, [np.vstack([PL[:nb], PR[:nb][::-1]]).round().astype(np.int32)], 1); free &= covered == 0; covered[:] = 0
+            p['fin'] = (PL, PR, C); nb = min(p['body'] or len(C), len(C)); geom.cover(covered, np.vstack([PL[:nb], PR[:nb][::-1]])); free &= covered == 0; covered[:] = 0
         if left - int(free.sum()) < 0.1 * PPM ** 2: break
     for n_, p in enumerate(pieces):
         if p.get('fin') is None: continue
@@ -1375,7 +1375,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
         if near is not None:
             b0 = [B[i] for i, _ in chains[p['chain']]]; o['outline'] = sum(b['s'][-1] for b in b0 if b['outline']) >= 0.5 * sum(b['s'][-1] for b in b0)
             lab = [b['sides'] for b in b0 if b['outline'] == o['outline']]; o['sides'] = max(set(lab), key=lab.count) if lab else (0, 0)
-        p['obj'] = len(objs); objs.append(o); waits[len(objs) - 1] = wait; one = np.zeros((H, W), np.uint8); cv2.fillPoly(one, [poly], 1); covered += one
+        p['obj'] = len(objs); objs.append(o); waits[len(objs) - 1] = wait; covered += geom.cover(np.zeros((H, W), np.uint8), poly)
     for h, bl in blobs.items():
         C, PL, PR = bl['col']; width = float(np.median(np.hypot(*(PL - PR).T))) / PPM; bl['obj'] = None
         if width < R('run_max_width_mm') or len(C) < 3: continue
@@ -1383,12 +1383,12 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
         PL, PR = (C + (P_ - C) * np.maximum(1, lo / np.maximum(np.hypot(*(P_ - C).T), 1e-6))[:, None] for P_ in (PL, PR))
         bl['obj'] = len(objs); objs.append(dict(kind='satin', c=C[idx], L=PL[idx], R=PR[idx], width=width, length=arc(C) / PPM, chain=-1 - h, poly=bl['poly'], ends=['dot', 'dot'], dot=True, piece=None))
         if near is not None: v = near[bl['shape']]; v = v[v > 0]; objs[-1]['outline'] = False; objs[-1]['sides'] = (int(np.bincount(v).argmax()),) * 2 if len(v) else (0, 0)
-        one = np.zeros((H, W), np.uint8); cv2.fillPoly(one, [bl['poly']], 1); covered += one
+        covered += geom.cover(np.zeros((H, W), np.uint8), bl['poly'])
     # ---- a short piece that lies almost wholly under other columns is not sewn
     drop = set()
     for k, o in enumerate(objs):
         if o.get('dot') or o['length'] >= 2 * o['width']: continue
-        x, y, w_, h_ = cv2.boundingRect(o['poly']); one = np.zeros((h_ + 1, w_ + 1), np.uint8); cv2.fillPoly(one, [o['poly'] - np.array([x, y])], 1); cv_ = covered[y:y + h_ + 1, x:x + w_ + 1]; one = one[:cv_.shape[0], :cv_.shape[1]].astype(bool)
+        x, y, w_, h_ = cv2.boundingRect(o['poly']); one = geom.cover(np.zeros((h_ + 1, w_ + 1), np.uint8), o['poly'] - np.array([x, y])); cv_ = covered[y:y + h_ + 1, x:x + w_ + 1]; one = one[:cv_.shape[0], :cv_.shape[1]].astype(bool)
         if one.any() and float((cv_[one] >= 2).mean()) >= 0.85: drop.add(k); cv_[one] -= 1
     for o in objs: o['deps'] = set()
     for k, wait in waits.items():                                    # a stroke that stops is sewn before what it stops under
@@ -1452,7 +1452,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
                 n2 = len(o2); under = np.zeros((H, W), np.int32)
                 for o in o2: o['second'] = True                     # (its chain numbers are those of the second reading)
                 for i, o in enumerate(o2):
-                    if o['kind'] == 'satin': cv2.fillPoly(under, [np.asarray(o['poly'], np.int32)], i + 1)
+                    if o['kind'] == 'satin': geom.cover(under, o['poly'], i + 1)
                     else: [cv2.polylines(under, [np.asarray(p).round().astype(np.int32)], False, i + 1, 3) for _, _, p in o['edges']]
                 for o in out:
                     o['deps'] = {d + n2 for d in o['deps']}
@@ -1460,7 +1460,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
                     if o['kind'] != 'satin': continue
                     x, y, w_, h_ = cv2.boundingRect(np.asarray(o['poly'], np.int32)); x0, y0 = max(x - 2, 0), max(y - 2, 0); sub = under[y0:y + h_ + 2, x0:x + w_ + 2]
                     if not sub.any(): continue
-                    pm = np.zeros(sub.shape, np.uint8); cv2.fillPoly(pm, [np.asarray(o['poly'], np.int32) - (x0, y0)], 1); pm = cv2.dilate(pm, np.ones((5, 5), np.uint8))
+                    pm = geom.cover(np.zeros(sub.shape, np.uint8), np.asarray(o['poly'], np.int32) - (x0, y0)); pm = cv2.dilate(pm, np.ones((5, 5), np.uint8))
                     o['deps'] |= {int(v) - 1 for v in np.unique(sub[pm > 0]) if v > 0}      # what lies on a stroke of the second reading is sewn after it
                 out = o2 + out; rest = (rest & ~left) | rest2; covered = covered + cov2; as_run = as_run | run2
                 info.update(read_again=n2, satins=info['satins'] + sum(o['kind'] == 'satin' for o in o2), run_drawings=info['run_drawings'] + sum(o['kind'] == 'net' for o in o2), uncovered_mm2=round(float(rest.sum()) / PPM ** 2, 2))

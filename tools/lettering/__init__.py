@@ -10,11 +10,12 @@ here, because a letter is not sewn like a shape: a puncher knows how an R or a í
     walk.py       the outline walked round: which stroke does each part of it belong to
     ownrails.py   the parts of the outline that belong to a stroke become its two rails
     columns.py    where strokes stop, cross, turn; the sewing order inside a letter
+  shadow.py     a second colour that is the letters drawn out or moved: their shadow, and how it is sewn
   hangul.py, kanji.py, latin.py   how characters are built
   data.py       what is fetched once and kept outside the project (KanjiVG, a small reader)"""
 import difflib, unicodedata, numpy as np
 import rails as RL
-from . import find, read, sew, strokefit as SF
+from . import find, read, sew, shadow, strokefit as SF
 
 def _worth(text, p):
     """What a reading is worth against another one of the same shapes: every character counts, a doubtful one little"""
@@ -114,7 +115,7 @@ def words(M, ppm, art, told=None, most=60, rgb=None):
     disc = find.disc_of(art); reader = read.first(); got = []; out = []; H, W = art.shape
     for it in told or ():
         if not isinstance(it, dict) or it.get('lettering') is False: continue
-        b = handed_over(it, M, rgb, ppm, disc); out.append(_finish(b, read.script(b['text']), [], 'told') if b is not None else dict(text=str(it.get('text', '')), state='not found', cells=[], p=0.0, others=[], script=read.script(str(it.get('text', ''))), colour=next(iter(M)), line=dict(type='line', th=0.0), shapes=frozenset(), lb=None))
+        b = handed_over(it, M, rgb, ppm, disc); out.append(dict(_finish(b, read.script(b['text']), [], 'told'), say=it) if b is not None else dict(text=str(it.get('text', '')), state='not found', cells=[], p=0.0, others=[], script=read.script(str(it.get('text', ''))), colour=next(iter(M)), line=dict(type='line', th=0.0), shapes=frozenset(), lb=None))
     none = [it['box'] for it in told or () if isinstance(it, dict) and it.get('lettering') is False and it.get('box')]; mine = np.zeros((H, W), bool)
     for w in out:
         for q in w['cells']: mine[q['ys'], q['xs']] = True

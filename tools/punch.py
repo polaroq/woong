@@ -497,13 +497,13 @@ def ink_objects(mask, lab):
     ob, rb, cb, ib, ub = stroke_objects(band, ridge)
     lab_a = np.zeros(mask.shape, np.int32)
     for j, o in enumerate(oa):
-        if o['kind'] == 'satin': cv2.fillPoly(lab_a, [o['poly']], j + 1)
+        if o['kind'] == 'satin': geom.cover(lab_a, o['poly'], j + 1)
         else:
             for _, _, pts in o['edges']: cv2.polylines(lab_a, [np.asarray(pts).round().astype(np.int32)], False, j + 1, 3)
     for o in ob:
         o['deps'] = {j + len(oa) for j in o.get('deps', ())}
         if o['kind'] != 'satin': continue
-        x, y, w, h = cv2.boundingRect(o['poly']); one = np.zeros((h, w), np.uint8); cv2.fillPoly(one, [o['poly'] - np.array([x, y])], 1)
+        x, y, w, h = cv2.boundingRect(o['poly']); one = np.zeros((h, w), np.uint8); geom.cover(one, o['poly'] - np.array([x, y]))
         hit = np.unique(lab_a[y:y + h, x:x + w][:one.shape[0], :one.shape[1]][one[:min(h, lab_a.shape[0] - y), :min(w, lab_a.shape[1] - x)] > 0]) if x >= 0 and y >= 0 else []
         o['deps'] |= {int(v) - 1 for v in hit if v > 0}                # a mark is sewn before the outline that covers its end
     cov = ca + cb; info = dict(ib)
@@ -853,7 +853,7 @@ def finish(o, H, W):
         o['bpts'] = np.asarray(o['nodes'], float); o['sl'] = None; return o
     if o['kind'] == 'satin':
         p = o['poly']; x0, y0 = min(max(int(p[:, 0].min()) - 1, 0), W - 1), min(max(int(p[:, 1].min()) - 1, 0), H - 1); x1, y1 = min(int(p[:, 0].max()) + 2, W), min(int(p[:, 1].max()) + 2, H)
-        m = np.zeros((max(y1 - y0, 1), max(x1 - x0, 1)), np.uint8); cv2.fillPoly(m, [p - np.array([x0, y0])], 1); o['sl'] = (slice(y0, y0 + m.shape[0]), slice(x0, x0 + m.shape[1])); o['m'] = m.astype(bool)
+        m = geom.cover(np.zeros((max(y1 - y0, 1), max(x1 - x0, 1)), np.uint8), p - np.array([x0, y0])); o['sl'] = (slice(y0, y0 + m.shape[0]), slice(x0, x0 + m.shape[1])); o['m'] = m.astype(bool)
     cs, _ = cv2.findContours(o['m'].astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
     b = np.vstack([k[:, 0, :] for k in cs]) if cs else np.zeros((0, 2), int)
     if len(b) == 0: b = np.array([[0, 0]])
@@ -1046,27 +1046,29 @@ def plan_stamp(op, pc, dark):
         at[str(i)] = [round((x + 0.5) / W, 5), round((y + 0.5) / H, 5), int(bool(dark[y, x]))]
     return dict(op, anchors=at)
 
-def plan_at(op, pc, n0):
+def plan_at(op, pc, n0, dark=None):
     """A stamped plan (plan_stamp) with its piece numbers read again at its anchors, in this reading of the picture: the
     piece that is there now, if it is of the same kind (a colour piece, or a piece of the line colour; n0: the number of
     colour pieces). A dark place is a place, whether or not this reading made a piece of it: every object gets
     'dark_at', the points (px) in the line colour that it speaks about - its dark pieces, and the points it names itself
     ("at": [[x, y], ...], shares of the picture's width and height: for a dark place that has no number).
+    dark: the line colour as it is read now, if the plan itself changed which colour that is (then a piece may have become a place of the line colour, or the other way round).
     -> (plan, [(object name, why)] for the pieces that are no pieces of their own here)"""
     at = op.get('anchors') if isinstance(op, dict) else None
     if not at: return op, []
     H, W = pc.shape; lost = []; objs = []
     for o in op.get('objects', []):
         if isinstance(o, dict) and (isinstance(o.get('pieces'), list) or o.get('at')):
-            ids = []; dark = [[x * W, y * H] for x, y in o.get('at') or []]
+            ids = []; spoken = [[x * W, y * H] for x, y in o.get('at') or []]
             for i in o.get('pieces') or []:
-                a = at.get(str(i)); j = int(pc[min(int(a[1] * H), H - 1), min(int(a[0] * W), W - 1)]) if a else 0
-                if a and a[2]: dark.append([a[0] * W, a[1] * H])
+                a = at.get(str(i)); y_, x_ = (min(int(a[1] * H), H - 1), min(int(a[0] * W), W - 1)) if a else (0, 0); j = int(pc[y_, x_]) if a else 0
+                if a and dark is not None: a = [a[0], a[1], int(bool(dark[y_, x_]))]
+                if a and a[2]: spoken.append([a[0] * W, a[1] * H])
                 if not a: lost.append((o.get('name'), f'piece {i} has no anchor in the plan: not used'))
                 elif a[2] and j <= n0: continue                  # (a dark place without a number of its own now: spoken about by its point)
                 elif j == 0 or (j > n0) != bool(a[2]): lost.append((o.get('name'), f'piece {i} of the plan is no piece of its own in this reading of the picture: what was said about it is not used'))
                 elif j not in ids: ids.append(j)                 # (a piece may be named twice in a plan: by the ground it lies on and by its own object)
-            o = dict(o, pieces=ids, dark_at=dark)
+            o = dict(o, pieces=ids, dark_at=spoken)
         objs.append(o)
     return dict(op, objects=objs), lost
 
@@ -1419,7 +1421,7 @@ def plan_objects(op, M, rgb, lum, thread, ink, art, PI, pc, roles, acc):
             if why: note(un['name'], 'type', f'piece {i}: {why}')
             y0, x0 = bx[0].start, bx[1].start; one = np.zeros(q2.shape, np.uint8)
             for o in objs:
-                if o['kind'] == 'satin': cv2.fillPoly(one, [o['poly']], 1); un['n']['satins'] += 1
+                if o['kind'] == 'satin': geom.cover(one, o['poly']); un['n']['satins'] += 1
                 else: un['n']['runs'] += 1
                 put(moved(o, x0, y0), min(r, len(un['ids'])))       # the listed pieces in the order listed; shapes that joined have no order: each next to the last
             sat = one > 0; laid(bx, sat, False); pock = np.zeros(q2.shape, bool); cc, k = ndi.label(rest)
@@ -1572,7 +1574,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
                 enlarged += 1
             pre.append(dot_)
         sm = strokeG[c] & ~blob_m; objs, rest, covered, info, as_run = ink_objects(sm, side_labels(PI0, sm)) if c == ink else stroke_objects(sm); cc, n = ndi.label(rest); dots = pockets = left_out = 0; run_area |= as_run
-        for o in pre: one = np.zeros((H, W), np.uint8); cv2.fillPoly(one, [o['poly']], 1); covered += one
+        for o in pre: one = np.zeros((H, W), np.uint8); geom.cover(one, o['poly']); covered += one
         objs = objs + pre; info.update(blobs=len(pre) - enlarged, enlarged=enlarged, dropped=dropped)
         if dropped: plan['warnings'].append(f'{hexof(rgb[c])}: {dropped} dot(s) too small to sew and too close to a neighbour to enlarge - dropped')
         for j, sl in enumerate(ndi.find_objects(cc), 1):
@@ -1589,7 +1591,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
             covered[sl] += comp.astype(np.uint8)
         one = np.zeros((H, W), np.uint8)
         for o in objs:
-            if o['kind'] == 'satin': cv2.fillPoly(one, [o['poly']], 1)
+            if o['kind'] == 'satin': geom.cover(one, o['poly'])
         satm[one > 0] = c; all_sat |= one > 0
         layers += np.minimum(covered, 3); kinds += (covered > 0).astype(np.uint8); slay += np.minimum(covered, 3); info.update(dots=dots, pocket_fills=pockets, left_out=left_out, area_mm2=round(float(strokeG[c].sum()) / PPM ** 2, 1)); sinfo[c] = info
         if info['small_text_clusters']: plan['warnings'].append(f'{hexof(rgb[c])}: {info["small_text_clusters"]} run-stitch cluster(s) lower than {R("small_letter_warn_mm")} mm (lettering this small is at the limit of 40 wt thread)')
@@ -1632,7 +1634,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
                 og, pos = order_group([o for o in un['objs'] if o['rank'] == r], pos, done_ids)
                 for o in og: o['stop'] = sid; o['color'] = u; seq.append(o)
             for o in un['objs']:
-                if 'poly' in o: cv2.fillPoly(early, [o['poly']], 1)
+                if 'poly' in o: geom.cover(early, o['poly'])
             continue
         c, has_fill, sob = st
         s = dict(color=hexof(rgb[c]), fills=0, fill_area_mm2=0.0, angles=[], under_lines_mm2=0.0, strokes=len(sob)); plan['stops'].append(s); fobjs = []
@@ -1665,7 +1667,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
         o1, pos = order_group(fobjs, pos, done_ids); o2, pos = order_group(sob, pos, done_ids)
         for o in o1 + o2: o['stop'] = sid; o['color'] = c; seq.append(o)
         for o in sob:
-            if 'poly' in o: cv2.fillPoly(early, [o['poly']], 1)
+            if 'poly' in o: geom.cover(early, o['poly'])
     for c, info in sinfo.items(): plan.setdefault('strokes', {})[hexof(rgb[c])] = info
     lastidx = np.full((H, W), -1, np.int32); first = {}
     for i, o in enumerate(seq):

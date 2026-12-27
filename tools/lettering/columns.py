@@ -266,20 +266,39 @@ def shows(E, L, pc, cols):
         T = L[k]['T']; N = np.stack([-T[:, 1], T[:, 0]], 1) * L[k]['H'][:, None]; full = drawn(E, L[k]['C'] + N, L[k]['C'] - N) & E.m; out[k] = float((full & (top == k)).sum()) / max(int(full.sum()), 1)
     return out
 
-def build(E, F, step=2.0, lo=3.0, short=1.7, depth=3.0, oblique=6.0, cut_deg=105.0, clean=0.004, gain=0.002, show=0.5):
+def build(E, F, step=2.0, lo=3.0, short=1.7, depth=3.0, oblique=6.0, cut_deg=105.0, clean=0.004, gain=0.002, show=0.5, hole=30.0, slant=50.0):
     """-> [dict(PL, PR, closed, ends, stroke)] in sewing order. Where two strokes share a corner and the letter is not covered cleanly, it is tried whether it is if the
     other one fills that corner (the bars of a Z, not its diagonal). And no stroke disappears under the others: if less than `show` of one that shares a corner would be seen (the
     diagonal of a bold N under its two uprights: an H), the corners are given so that every stroke is seen, if that can be, and between choices that are as good the stroke written
-    later lies on the one before it (N: upright, diagonal, upright)"""
+    later lies on the one before it (N: upright, diagonal, upright). A stroke that stops at another one at less than `slant` degrees and leaves the ink beside it bare (the upright of a
+    bold N, cut off along the diagonal) is not cut: it is sewn to the end of the letter, and the other one on top of it. hole: px2 of bare ink in one place that are too much"""
     F = merge(E, F); got = pieces(E, F, step, cut_deg); keep = [list(p['ends']) for p in got[1]]
+    def once(flip, full):
+        for p, z in zip(got[1], keep): p['ends'] = [list(x) if isinstance(x, list) else x for x in z]; p['full'] = set()
+        shared = joints(E, got[0], got[1], got[2], flip)
+        for i, e in full: got[1][i]['full'].add(e)
+        c = _build(E, got, step, lo, short, depth, oblique); b, s, w = measure(E, c, short); return b + s, c, shared, [list(p['ends']) for p in got[1]], int(sum(a for a, _ in spots(w, hole))), w, frozenset(full)
+    less = lambda t, u: t[0] < u[0] - gain or (t[4] < u[4] - hole / 2 and t[0] < u[0])      # t is covered better than u
     def make(flip):
-        for p, z in zip(got[1], keep): p['ends'] = [list(x) if isinstance(x, list) else x for x in z]
-        shared = joints(E, got[0], got[1], got[2], flip); c = _build(E, got, step, lo, short, depth, oblique); b, s, _ = measure(E, c, short); return b + s, c, shared, [list(p['ends']) for p in got[1]]
+        t = once(flip, ())
+        if t[0] <= clean and not t[4]: return t
+        for i, p in enumerate(got[1]):
+            for e in (0, 1):
+                z = t[3][i][e]
+                if not isinstance(z, list) or not t[5].any(): continue
+                C = p['C']; c = C[-1 if e else 0]; w = 2 * float(np.median(p['H'])); d = _u(c - C[max(len(C) - 1 - int(w / step), 0)] if e else c - C[min(int(w / step), len(C) - 1)]); o = got[1][z[0]]; j = int(np.hypot(*(o['C'] - c).T).argmin()); u = o['T'][j]
+                y, x = np.nonzero(t[5]); g = np.stack([x, y], 1) - c; on = g @ d; by = np.abs(g @ np.array([-d[1], d[0]]))
+                if abs(float(d[0] * u[1] - d[1] * u[0])) >= math.sin(math.radians(slant)):
+                    if not ((on > 0) & (on < 2.5 * w) & (by < 0.5 * w)).sum() >= hole / 3: continue      # (or the ink goes on beyond the stroke it stops at: the upright of a 4 that has a foot)
+                elif float(np.hypot(*g.T).min()) > 1.5 * w: continue
+                n = once(flip, t[6] | {(i, e)})
+                if less(n, t): t = n
+        return t
     best = make(()); flip = set()
-    if best[0] > clean and best[2]:
+    if (best[0] > clean or best[4]) and best[2]:
         for k in range(len(best[2])):
             t = make(flip | {k})
-            if t[0] < best[0] - gain: best = t; flip.add(k)
+            if less(t, best): best = t; flip.add(k)
     if best[2] and len(best[2]) <= 6:
         at = {got[1][x]['k'] for i, _, j, _ in best[2] for x in (i, j)}; seen = lambda t: min(v for k, v in shows(E, got[0], got[1], t[1]).items() if k in at)
         def late(t):                                                 # corners where the stroke written earlier lies on the later one
@@ -292,11 +311,11 @@ def build(E, F, step=2.0, lo=3.0, short=1.7, depth=3.0, oblique=6.0, cut_deg=105
                 fl = {k for k in range(len(best[2])) if x >> k & 1}
                 if fl == flip: continue
                 t = make(fl)
-                if t[0] <= max(best[0], clean): v.append((seen(t), t))      # (and none that leaves the point of a stroke sticking out beside the one that lies on it)
+                if t[0] <= max(best[0], clean) and t[4] <= best[4]: v.append((seen(t), t))      # (and none that leaves the point of a stroke sticking out beside the one that lies on it)
             m = max(q[0] for q in v)
             if m >= show: best = min((q for q in v if q[0] >= max(m - 0.05, show)), key=lambda q: (late(q[1]), -q[0]))[1]      # (where no choice does it the usual one stays: a bold M is two uprights and a small v between them)
     for p, z in zip(got[1], best[3]): p['ends'] = z
-    return best[1], got[1]
+    return mend(E, best[1], short, hole), got[1]
 
 def _build(E, got, step, lo, short, depth, oblique):
     L, pc, ow = got; own, segs = ow; Q = []
@@ -314,7 +333,7 @@ def _build(E, got, step, lo, short, depth, oblique):
         if p['closed']:
             S = OR.side_paths(E, q, step, ()); P = {sd: (np.vstack([S[sd]['p'], S[sd]['p'][:1]]) if S[sd] is not None else X[sd]) for sd in (1, -1)}
             return OR.pair(P[1], P[-1], q.w, step, True)
-        t = [way(q, 0), way(q, 1)]; free = [p['ends'][e] == 'free' for e in (0, 1)]; tp = [OR.tip_of(E, q, e, t[e]) if free[e] else None for e in (0, 1)]; S = OR.side_paths(E, q, step, tp); P = {sd: (S[sd]['p'] if S[sd] is not None else X[sd]) for sd in (1, -1)}
+        t = [way(q, 0), way(q, 1)]; free = [p['ends'][e] == 'free' or e in p.get('full', ()) for e in (0, 1)]; tp = [OR.tip_of(E, q, e, t[e]) if free[e] else None for e in (0, 1)]; S = OR.side_paths(E, q, step, tp); P = {sd: (S[sd]['p'] if S[sd] is not None else X[sd]) for sd in (1, -1)}
         for sd in (1, -1):                                           # where no own edge is left towards an end the edge goes on as the middle line does
             if S[sd] is None: continue
             s0, s1 = S[sd]['s']
@@ -339,6 +358,58 @@ def _build(E, got, step, lo, short, depth, oblique):
         left -= set(go)
     done = {i: v if v is None or pc[i]['closed'] else inside(E, *v) for i, v in done.items()}
     return [dict(PL=done[i][0], PR=done[i][1], closed=pc[i]['closed'], ends=pc[i]['ends'], stroke=L[pc[i]['k']]['src'], n=i) for i in order(pc) if done[i] is not None]
+
+def spots(w, hole):
+    """The bare places that are too large, largest first: [(px2, mask)]; w: as measure() gives them (a thread's width taken off all round, so half of `hole` counts)"""
+    n, lb, st, _ = cv2.connectedComponentsWithStats(np.asarray(w).astype(np.uint8), connectivity=8); return [(int(st[j, 4]), lb == j) for j in sorted(range(1, n), key=lambda j: -st[j, 4]) if st[j, 4] >= hole / 2]
+
+def mend(E, cols, short, hole, rounds=3):
+    """What is still bare between the columns goes to the one it lies beside: its side is moved out over the place, or its end carried on over it - whichever has to go less far. It never leaves
+    the letter, and the side comes back evenly (no faster than it goes along)"""
+    for _ in range(rounds):
+        sp = spots(measure(E, cols, short)[2], hole)
+        if not sp: break
+        cov = np.zeros(E.m.shape, bool)
+        for c in cols: cov |= drawn(E, c['PL'], c['PR'])
+        n_, lb = cv2.connectedComponents((E.m & ~cov).astype(np.uint8)); did = False
+        for _, w in sp:
+            y, x = np.nonzero(lb == np.bincount(lb[w]).argmax()) if lb[w].any() else np.nonzero(w); G = np.stack([x, y], 1).astype(float); y, x = np.nonzero(w); core = np.stack([x, y], 1).astype(float); best = None
+            for i, c in enumerate(cols):
+                for a, b in (('PL', 'PR'), ('PR', 'PL')):
+                    A, B = c[a], c[b]; u = _u(A - B); k = np.hypot(*(A[None] - core[:, None]).transpose(2, 0, 1)).argmin(1); v = core - A[k]; t = (v * u[k]).sum(1); lat = np.abs(v[:, 0] * u[k][:, 1] - v[:, 1] * u[k][:, 0]); ok = (t > -1.5) & (lat < 2.5)
+                    if ok.mean() < 0.6: continue
+                    q = (float(t[ok].max()) + 20 * (1 - float(ok.mean())), i, a, None)
+                    if best is None or q[0] < best[0]: best = q
+                if c['closed']: continue
+                for e in (0, 1):
+                    A, B = c['PL'][-1 if e else 0], c['PR'][-1 if e else 0]; r = _u(B - A); L = float(np.hypot(*(B - A))); m = (A + B) / 2; j = min(4, len(c['PL']) - 1); f = m - (c['PL'][-1 - j] + c['PR'][-1 - j]) / 2 if e else m - (c['PL'][j] + c['PR'][j]) / 2; d = np.array([-r[1], r[0]]); d = d if float(d @ f) >= 0 else -d
+                    t = (core - A) @ d; lat = (core - A) @ r; ok = (t > -1.5) & (lat > -1.5) & (lat < L + 1.5)
+                    if ok.mean() < 0.6: continue
+                    q = (float(t[ok].max()) + 20 * (1 - float(ok.mean())), i, e, d)
+                    if best is None or q[0] < best[0]: best = q
+            if best is None: continue
+            _, i, a, d = best; c = cols[i]
+            if d is None:
+                b = 'PR' if a == 'PL' else 'PL'; A, B = c[a], c[b]; u = _u(A - B); k = np.hypot(*(A[None] - G[:, None]).transpose(2, 0, 1)).argmin(1); v = G - A[k]; t = (v * u[k]).sum(1); lat = np.abs(v[:, 0] * u[k][:, 1] - v[:, 1] * u[k][:, 0]); ok = (t > 0) & (lat < 2.5); out = np.zeros(len(A)); np.maximum.at(out, k[ok], t[ok] + 1.0)
+                hit = np.flatnonzero(out > 0)
+                if not len(hit): continue
+                out[hit[0]:hit[-1] + 1] = np.maximum(out[hit[0]:hit[-1] + 1], np.interp(np.arange(hit[0], hit[-1] + 1), hit, out[hit])); ds = np.hypot(*np.diff((A + B) / 2, axis=0).T)
+                for _r in range(2 if c['closed'] else 1):            # (a ring: its last stitch is its first)
+                    if c['closed']: out[0] = out[-1] = max(out[0], out[-1])
+                    for g, st in ((range(1, len(A)), -1), (range(len(A) - 2, -1, -1), 1)):
+                        for j in g: out[j] = max(out[j], out[j + st] - ds[min(j, j + st)])
+                for j in np.flatnonzero(out > 0):                    # as far as there is ink
+                    z = np.arange(1, int(math.ceil(out[j])) + 1); ink = np.array([E.has(A[j] + u[j] * q) for q in z]); out[j] = out[j] if ink.all() else max(float(z[int(np.argmin(ink))]) - 1.0, 0.0)
+                new = A + u * out[:, None]
+            else:
+                A, B = c['PL'][-1 if d is not None and a else 0], c['PR'][-1 if a else 0]; t = (core - A) @ d; far = float(t.max()) + 1.0; n = max(int(math.ceil(far / 2.0)), 1); add = d * (np.arange(1, n + 1) * far / n)[:, None]; P = {}
+                for s_, o in (('PL', A), ('PR', B)):
+                    z = o + add; ink = [E.has(q) for q in z]; g = next((j for j, v in enumerate(ink) if not v), n); z[g:] = z[g - 1] if g else o; P[s_] = np.vstack([c[s_], z]) if a else np.vstack([z[::-1], c[s_]])
+                new = None
+            t = dict(c, **({a: new} if new is not None else P)); trial = cols[:i] + [t] + cols[i + 1:]
+            if measure(E, trial, short)[0] < measure(E, cols, short)[0] - 1e-6: cols = trial; did = True
+        if not did: break
+    return cols
 
 def inside(E, A, B, tol=1.5):
     """A stroke is solid: a stitch that begins or ends beside the ink, or gets to it only across open ground (the edge of a stroke that is hidden for the most part is only a

@@ -62,7 +62,9 @@ def _trim(E, pc, q, end, outer=False):
     if len(g) < 6: return 0
     d = _u(P[np.minimum(np.arange(len(g)) + 2, len(g) - 1)] - P[np.maximum(np.arange(len(g)) - 2, 0)]); T = pc.T[k]; an = np.degrees(np.arctan2(_cross(T, d), (T * d).sum(1)))
     if end: an = an[::-1]
-    w = pc.w; a, b = int(0.3 * w), int(0.9 * w); ref = float(np.median(an[a:b])) if len(an) > a + 4 else float(np.median(an)); c = 0
+    w = pc.w; a, b = int(0.3 * w), int(0.9 * w); v = an[a:b] if len(an) > a + 4 else an; v = v[np.abs(v) < 60.0]; c = 0      # (of a stroke shorter than it is wide the run is mostly its end edge: that says nothing of the way its side runs)
+    if len(v) < 3: return 0
+    ref = float(np.median(v))
     while c < min(0.6 * w, len(an) - 4) and abs(an[c] - ref) > 14.0: c += 1
     if c and outer and pc.foot is not None:                          # (the stroke ends there: a foot wider than `foot` is drawn, not the rounding of a corner)
         x, y = (P[-1] - P[-1 - c], d[-1 - c]) if end else (P[0] - P[c], d[c])
@@ -160,9 +162,12 @@ def free_end(E, pc, S, e, t, tip, X, short, lo, step):
         o = S[-sd]; d = q['d'][1 if e else 0]; od = o['d'][1 if e else 0] if o is not None and not o['tip'][1 if e else 0] else None
         d = d if q['L'][1 if e else 0] > 0.5 * w and float(d @ t) > 0.9 else od if od is not None and float(od @ t) > 0.9 else t
         z = pc.T[-1 if e else 0]; r = _ray(E, p[-1], d, 3.0 * w, goal, nrm, 3, -sd * np.array([-z[1], z[0]])); P[sd] = np.vstack([p, r]) if len(r) else p
-        if tip is not None and float(P[sd][-1] @ nrm) < goal - 1.0:  # the ink ends before the end is reached (another stroke leaves the corner at a slant): on along the outline to the tip
+        if float(P[sd][-1] @ nrm) < goal - 1.0:                      # the ink ends before the end is reached (another stroke leaves the corner at a slant): on along the outline to the tip
             g_ = int(E.tree.query(P[sd][-1])[1]); cv = E.curves[E.cid[g_]]; n = cv['n']
-            if E.cid[g_] == E.cid[tip] and np.hypot(*(E.P[g_] - P[sd][-1])) < 4.0:
+            if tip is None:                                          # (the end edge counts as the other stroke's: as far as the outline leads out to it)
+                v = [(int(f_[0]) + 1, sg) for sg in (1, -1) for f_ in [np.flatnonzero(cv['p'][(E.idx[g_] + sg * np.arange(1, min(int(2.0 * w), n))) % n] @ nrm >= goal)] if len(f_)]
+                if v and np.hypot(*(E.P[g_] - P[sd][-1])) < 4.0: m_, sg = min(v); P[sd] = np.vstack([P[sd], cv['p'][(E.idx[g_] + sg * np.arange(1, m_ + int(0.5 * w))) % n]]); tail[sd] = m_ + int(0.5 * w)
+            elif E.cid[g_] == E.cid[tip] and np.hypot(*(E.P[g_] - P[sd][-1])) < 4.0:
                 a, b = (E.idx[tip] - E.idx[g_]) % n, (E.idx[g_] - E.idx[tip]) % n; sg, m_ = (1, a) if a <= b else (-1, b)
                 if 0 < m_ < 2.0 * w: more = cv['p'][(E.idx[g_] + sg * np.arange(1, m_ + int(0.5 * w))) % n]; P[sd] = np.vstack([P[sd], more]); tail[sd] = m_ + int(0.5 * w)
     def upto(p, goal, tl=0):

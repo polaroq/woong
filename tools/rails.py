@@ -21,6 +21,7 @@ refit(...)      a column that was found another way (a centre line with widths, 
 import math
 import numpy as np, cv2
 from scipy.spatial import cKDTree
+import geom
 
 def _unit(v):
     n = float(np.hypot(*v)); return np.asarray(v, float) / n if n > 1e-9 else np.zeros(2)
@@ -179,7 +180,7 @@ def crop(PL, PR, depth, step=2.0):
     c_ = (PL + PR) / 2; nk = len(c_); k_ = max(2, int(round(0.6 * float(np.median(np.hypot(*(PL - PR).T))) / step))); i0, i1 = min(k_ // 3, nk - 2), max(nk - 1 - k_ // 3, 1)
     t0, t1 = un(c_[i0] - c_[min(i0 + k_, nk - 1)]) if i0 < nk - 1 else un(c_[0] - c_[-1]), un(c_[i1] - c_[max(i1 - k_, 0)])
     PL, PR = (np.vstack([P_[i0] + t0 * (abs(float((P_[0] - P_[i0]) @ t0)) + m_), P_[i0:i1 + 1], P_[i1] + t1 * (abs(float((P_[-1] - P_[i1]) @ t1)) + m_)]) for P_ in (PL, PR))
-    poly = np.vstack([PL, PR[::-1]]).round().astype(np.int32); x, y, w_, h_ = cv2.boundingRect(poly); o_ = np.array([x - 1, y - 1]); cr = np.zeros((h_ + 2, w_ + 2), np.uint8); cv2.fillPoly(cr, [poly - o_], 1)
+    poly = np.vstack([PL, PR[::-1]]).round().astype(np.int32); x, y, w_, h_ = cv2.boundingRect(poly); o_ = np.array([x - 1, y - 1]); cr = geom.cover(np.zeros((h_ + 2, w_ + 2), np.uint8), poly - o_)
     edge = np.ones_like(cr); cv2.polylines(edge, [(PL - o_).round().astype(np.int32), (PR - o_).round().astype(np.int32)], False, 0, 1)
     far = cv2.distanceTransform(edge, cv2.DIST_L2, 3); return x - 1, y - 1, (cr > 0) & (far > max(depth, 0.5)), (cr > 0) | (far <= 2.0)
 

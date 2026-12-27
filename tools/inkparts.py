@@ -473,7 +473,7 @@ def split(ink, near, comp, grounds=(), front=None, asked=(), alike=None, whole=N
         rows.append(dict(what='a part of the line colour', at_mm=[round((p['bx'][1].start + p['bx'][1].stop) / 2 / PPM, 1), round((p['bx'][0].start + p['bx'][0].stop) / 2 / PPM, 1)], on=p['on'], kind=p['kind'], area_mm2=round(p['area'], 1), widest_mm=round(p['widest'], 1), body_share=round(p['body'], 2), column_mm=round(float(p['wcol']), 1), along_a_contour_mm=round(p['along'], 1), on_cloth_mm=round(p['cloth'], 1), read_as=p['as'], name=p['name'], judge=p['said'], like=bool(p.get('like')), why=p['why']))
         if p['as'] == 'line': continue
         if p['ground']: num[p['bx']][p['read']] = p['ground']; continue
-        n += 1; num[p['bx']][p['read']] = n; info[n] = {'as': p['as'], 'on': [p['on']] if p['on'] is not None else [], 'kind': p['kind'], 'name': p['name'], 'ground': 0, 'asked': p['asked'], 'lies': p['lies'] if p['surface'] else []}
+        n += 1; num[p['bx']][p['read']] = n; info[n] = {'as': p['as'], 'on': [p['on']] if p['on'] is not None else [], 'kind': p['kind'], 'name': p['name'], 'ground': 0, 'asked': p['asked'], 'lies': p['lies'] if p['surface'] else [], 'row': rows[-1]}
     if W0 is not None and n: B, br = bands(num, {i: v['on'] for i, v in info.items()}, set(range(1, ng + 1)), ink, near, comp, W0, calm); rows += [dict(x, what='the contour runs on along a dark place') for x in br]; num[B] = 0
     else: B = np.zeros((H, W), bool)
     for i in range(1, n + 1):                                       # what is left of it beside its contours: where no tatami lies (between two contours, a tuft) it is line work; its own tips stay with it

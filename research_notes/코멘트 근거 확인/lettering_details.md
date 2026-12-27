@@ -404,6 +404,38 @@ Why: on the badges the small line OPN:MT (letters 5.1-7.1 mm high at the finishe
 - Rule made of it: a build of a letter in which a stroke that shares a corner would show less than half of itself is not used when another choice of who fills the corner shows every stroke at least by half; between equal choices the stroke written later lies on top. Where no choice does it (a very bold M) the usual build stays.
 - Limit: L corners are done both ways in the fonts (upright complete or bar complete), so nothing is claimed about which one is right.
 
+### Lettering with a shadow: how a font with depth is sewn
+
+Why: in offset_press_full the pink word has a dark block shadow. Our program read the shadow as a drawing of its own, sewed it after the letters and laid it over their edges (remark 20: "이부분 너무 지저분해 보여"). The only text sources are the ones in L5 (shadow first; only what shows, plus "enough overlap"); none says how the columns of a shadow lie. So one font was measured.
+
+- Font: perspective_tricolore_KOR, a font with depth punched by hand that comes with Ink/Stitch (community font, not proven studio work). Letters looked at: E O A R B G T L K S M N (12).
+- Order: in all 12 letters the shadow is sewn first (satin columns joined by hidden running stitches), the face of the letter last, on top.
+- Columns: about 5.4 per letter; width 2.05 / 2.46 / 2.60 mm (25 / 50 / 75 %). They follow the edge of the letter: the inner side is that edge, the outer side the same edge moved by the depth. One column goes round corners (up to 90-159 degrees).
+- Direction of the stitches: on letters with straight edges they lie in the direction in which the shadow falls, so a column passes a corner without a fan. On curved stretches (O S B R G) they stand across the edge, and the column runs out to a point where the edge turns parallel to the shadow. **Correction:** an earlier note of mine said all stitches lie in one direction; that holds only for the letters with straight edges.
+- Overlap: the columns are drawn exactly up to the edge of the letter (0 % of them under the face). All 265 shadow columns have a pull compensation of 0.3 mm, that is what reaches under the letter. Zigzag underlay on all (245 with an inset of 0.2 mm), no centre walk, no contour; spacing not set (Ink/Stitch then takes 0.4 mm).
+- Rule made of it (tools/lettering/shadow.py): a second colour that is the letters drawn out one way, or the letters moved, is their shadow; it is sewn first, in columns along the edge of the letters, 0.5 mm under them (that figure is my own: as much as things lie under each other everywhere else in the program; no source gives one). Of a shadow that is a moved copy the letter's own columns are used, moved, and of each only what shows plus the 0.5 mm: this second part is my own construction, no example was found.
+- Limit: one font, Latin letters only. That kana, kanji and Hangul are done the same way is an analogy.
+
+### Two strokes that meet at a narrow angle: the lower one is sewn to its end
+
+- On very bold letters (N of Anton, A of Rokkitt) our program cut the stroke that lies underneath along the edge of the upper one. At 14-30 degrees that leaves a long fan and a bare triangle at the end of the letter (5-7 mm2 on letters 28-41 mm high).
+- Agrees with the evidence above: 15 of 19 hand-punched fonts sew the N as three strokes of full height; Campbell on the M: each stroke over the one before, all run the full height, never more than two layers.
+- Rule made of it: a stroke that stops at another one at less than 50 degrees and leaves ink bare beside it is not cut: it is sewn to the end of the letter, and the other one on top of it. The 50 degrees are my own number.
+
+### What still stays bare is covered by the stroke beside it
+
+- After the two rules above some places of very bold and slab letters were still bare: the foot of the 4 of Rokkitt, the serif of the D of Alfa Slab, the notches of the X. No column goes there because the place belongs to none of the written strokes.
+- Rule made of it (`mend` in tools/lettering/columns.py): the stroke that has to go least far covers the place. Either its side is moved out over it, evenly and never faster than it goes along, or its end is carried on. It never leaves the letter, and a change is kept only if less of the letter is bare afterwards. This is my own construction. The nearest teaching is "the width of a column may change along the stroke" (see Stroke ends, corners, junctions); no source describes this repair.
+- Test: 1,030 letters in 44 typefaces (Latin 368, Hangul 208, kana and kanji 454), each 20 mm high, built as the program builds them; a hole is a bare place of 0.3 mm2 or more.
+
+| program | letters with a hole | bare places altogether |
+|---|---|---|
+| before | 154 (50 / 14 / 90) | 287.8 mm2 |
+| strokes sewn to their ends | 125 (33 / 14 / 78) | not noted |
+| and `mend` | 72 (21 / 11 / 40) | 68.9 mm2 |
+
+- Not better everywhere: six letters have a larger bare place than before (꽃 in Gugi and Hahmlet, 風 and 龍 in Zen Maru Gothic, 武 in Yuji Syuku and Dela Gothic One). 12 of the 1,030 could not be built from their written strokes and are sewn along the strokes as drawn.
+
 ## What a program should do
 
 Each rule is marked **supported by sources** or **my inference**. "Supported" means the sources above say it; it does not mean the evidence is strong (see each section).

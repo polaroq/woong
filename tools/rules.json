@@ -969,5 +969,30 @@
   "value": 0.5,
   "source": "measured",
   "note": "lettering/columns.build: no stroke of a letter disappears under the others. At least this share of every stroke, as it is written (full length, full width), is to be seen when the letter is finished; if a stroke that shares a corner would show less (the diagonal of a bold N under its two uprights reads as an H), the corners are given to the other stroke where that lets every stroke be seen, between equals the stroke written later on top; where no choice does it (a bold M) the usual build stays: two uprights and a small v between them (E-alph font 9 is built so). Measured in the hand-punched satin fonts that come with Ink/Stitch (18 fonts; A E G H K L M N V W Z, 186 letters): the least seen stroke of a letter shows 0.5 or more in 184 of them (the other two 0.43 and 0.45), 0.84 in the middle one; the diagonal of an N 0.54 or more. The order upright, diagonal, upright: every one of them that sews the N in three strokes. Soft Sight US 6,804,573: where lines meet at less than 45 degrees the diagonal is extended and the uprights are shortened; Campbell (M): each stroke over the one before, all run the full height"
+ },
+ "letter_shadow_fit_min": {
+  "value": 0.8,
+  "source": "own number",
+  "note": "A second colour beside lettering is its shadow if the letters drawn out along one direction (or moved along it) give it: common area / joint area at least this. The one in the test pictures reaches 0.94, letters set in 12 typefaces with a drawn shadow 1.0"
+ },
+ "letter_shadow_told_fit_min": {
+  "value": 0.5,
+  "source": "own number",
+  "note": "the same where the judge names the colour of the shadow (plan: lettering[].shadow = \"#rrggbb\"; false: it has none)"
+ },
+ "letter_shadow_reach_mm": {
+  "value": 4.0,
+  "source": "own number; hobby write-ups keep the offset of a shadow to about 1-2 mm",
+  "note": "how far a shadow falls at most, to the side and down"
+ },
+ "letter_shadow_tuck_mm": {
+  "value": 0.5,
+  "source": "mySewnet font digitizing help (excerpt): \"digitize the shadow first, then the main character on top\"; \"Only digitize the parts of the shadow that will show, plus enough overlap\"; a font with depth punched by hand (perspective_tricolore_KOR of Ink/Stitch): 12 letters measured, notes lettering_details.md",
+  "note": "how far the shadow runs in under the letters. The sources say \"enough overlap\", none gives a figure; the hand-punched font draws none but widens the shadow by 0.3 mm. As much as things lie under each other everywhere else (tuck_under_fill_mm)"
+ },
+ "letter_shadow_min_width_mm": {
+  "value": 1.2,
+  "source": "own number; Campbell: a thin line shows best as a wider satin partly covered by what lies on it",
+  "note": "a column of a shadow is made at least so wide, the rest of it lies under the letter"
  }
 }

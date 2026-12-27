@@ -15,6 +15,15 @@ def ell(d_mm):
     r = max(1, int(round(d_mm * PPM / 2))); return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
 def grow(m, d): return cv2.dilate(m.astype(np.uint8), ell(2 * d)).astype(bool)
 
+def cover(im, poly, v=1):
+    """Paint what a satin column covers (poly: its one side, then the other side back) into im. Rung by rung: filled as one outline, the place where a stroke runs over itself - the loop of an あ, an O
+    that laps - would count as not covered"""
+    p = np.asarray(poly).round().astype(np.int32); n = len(p) // 2
+    if len(p) % 2 or n < 2: cv2.fillPoly(im, [p], v); return im
+    a, b = p[:n], p[n:][::-1]
+    for i in range(n - 1): cv2.fillPoly(im, [np.array([a[i], a[i + 1], b[i + 1], b[i]])], v)
+    return im
+
 def resample(pts, step):
     pts = np.asarray(pts, float)
     if len(pts) < 2: return pts
