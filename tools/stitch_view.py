@@ -12,7 +12,7 @@ tw = max(2, int(round(0.30 * a.px_per_mm))); light = math.radians(55); ci = 0; l
 for x, y, c in pe.read(os.path.join(a.dir, 'design.dst')).stitches:
     c &= 0xFF; p = ((x + shift[0]) * S, (y + shift[1]) * S)
     if c in (pe.COLOR_CHANGE, pe.STOP): ci += 1; last = None
-    elif c in (pe.TRIM, pe.JUMP): last = None if c == pe.TRIM or last is None or math.hypot(p[0] - last[0], p[1] - last[1]) > 30 * S else last
+    elif c == pe.TRIM: last = None      # (a jump by itself cuts nothing: the thread lies there and is drawn)
     elif c == pe.STITCH:
         if last is not None:
             base = np.array(cols[min(ci, len(cols) - 1)], float); ang = math.atan2(-(p[1] - last[1]), p[0] - last[0])

@@ -946,7 +946,7 @@ def connect(seq, lastidx, deny=(), tcol=None):
             else:
                 how = 'hop'; stats['hop_over_other_colour_mm'] = round(stats.get('hop_over_other_colour_mm', 0.0) + vis / PPM, 2)
                 stats['hop_over_cloth_mm'] = round(stats.get('hop_over_cloth_mm', 0.0) + cloth / PPM, 2); stats['hops_over_cloth'] = stats.get('hops_over_cloth', 0) + (cloth > 0.5 * PPM)
-        if how == 'trim' and np.hypot(*(pb - pa)) <= 2 * hop: A['trim_after'] = True      # said, not left to Ink/Stitch: it measures between the needle points, and a move of 3.1 mm here can be 2.9 mm there and is sewn as a stitch
+        if how == 'trim': A['trim_after'] = True                    # always said: Ink/Stitch never cuts by itself. A long move without it is written as a bare jump, and the thread stays lying across the work
         A['exit'], B['entry'] = pa, pb; stats[how] += 1
         if how == 'trim': stats.setdefault('trims_at', []).append([A['stop'], A['kind'], B['kind'], round(g / PPM, 1), [round(float(v) / PPM, 1) for v in pa], [round(float(v) / PPM, 1) for v in pb]])
         if A['kind'] == 'net': A['last'] = int(np.argmin(np.hypot(*(A['nodes'] - pa).T))); A['exit'] = pa = A['nodes'][A['last']]
@@ -1722,16 +1722,16 @@ def score(out_dir, art, stops_rgb, plan):
     img = np.full((int(H * S), int(W * S), 3), fabric, np.float32); yy, xx = np.mgrid[0:img.shape[0], 0:img.shape[1]]
     img = np.clip(img + (4 * np.sin((xx + yy) * 2 * np.pi / 9) + 2 * np.sin((xx - yy) * 2 * np.pi / 23))[..., None], 0, 255).astype(np.uint8)
     tw = max(2, int(round(0.26 * PPM * S))); light = np.deg2rad(55)
-    cov = np.zeros((H, W), np.uint8); lens = []; ci = trims = n = 0; last = None; pending = False; jump_t = R('no_trim_gap_mm') * PPM; segs = []
+    cov = np.zeros((H, W), np.uint8); lens = []; ci = trims = n = 0; last = None; pending = jumped = False; jump_t = R('no_trim_gap_mm') * PPM; segs = []; loose = []
     for x, y, c in pat.stitches:
         c &= 0xFF; p = (x + shift[0], y + shift[1])
-        if c in (pe.COLOR_CHANGE, pe.STOP): ci += 1; last = None; pending = False
+        if c in (pe.COLOR_CHANGE, pe.STOP): ci += 1; last = None; pending = jumped = False
         elif c == pe.TRIM: pending = True
-        elif c == pe.JUMP:
-            if last is not None and math.hypot(p[0] - last[0], p[1] - last[1]) > jump_t: pending = True
+        elif c == pe.JUMP: jumped = True
         elif c == pe.STITCH:
-            if last is not None and (pending or math.hypot(p[0] - last[0], p[1] - last[1]) > 121): trims += 1; last = None
-            pending = False
+            if last is not None and pending: trims += 1; last = None
+            if last is not None and jumped and math.hypot(p[0] - last[0], p[1] - last[1]) > jump_t + 2: loose.append((math.hypot(p[0] - last[0], p[1] - last[1]) / PPM, round(p[0] / PPM, 1), round(p[1] / PPM, 1)))      # a long move nobody cuts: the thread lies there, and it is drawn as it lies
+            pending = jumped = False
             if last is not None:
                 lens.append(math.hypot(p[0] - last[0], p[1] - last[1]) / PPM); segs.append((last, p))
                 cv2.line(cov, (int(round(last[0])), int(round(last[1]))), (int(round(p[0])), int(round(p[1]))), 1, 4)
@@ -1773,9 +1773,10 @@ def score(out_dir, art, stops_rgb, plan):
     if ci + 1 != len(stops_rgb): flags.append(f'colour stops in file ({ci + 1}) differ from plan ({len(stops_rgb)})')
     if gap.sum() / max(art.sum(), 1) > 0.02: flags.append('uncovered areas')
     if bare_n: flags.append(f'FAIL: {bare_n} connector(s) left partly bare')
+    if loose: flags.append(f'FAIL: {len(loose)} long move(s) without a trim')
     if (ci + 1) / max(plan['colors'], 1) > R('stops_per_colour_warn'): flags.append('more colour stops than the colours need')
     return dict(stitches=n, width_mm=round(ext[0] / PPM, 1), height_mm=round(ext[1] / PPM, 1), st_per_cm2_art=round(n / max(art_cm2, 1e-6), 1),
-                st_per_cm2_bbox=round(n / max(bbox_cm2, 1e-6), 1), trims=trims, trims_per_1000=round(per1000, 2), color_stops=ci + 1, stops_per_colour=round((ci + 1) / max(plan['colors'], 1), 2),
+                st_per_cm2_bbox=round(n / max(bbox_cm2, 1e-6), 1), trims=trims, trims_per_1000=round(per1000, 2), untrimmed_moves=len(loose), untrimmed_mm=round(sum(v[0] for v in loose), 1), untrimmed_at=[[round(v[0], 1), v[1], v[2]] for v in loose[:20]], color_stops=ci + 1, stops_per_colour=round((ci + 1) / max(plan['colors'], 1), 2),
                 longest_stitch_mm=round(float(lens.max()), 1), over_7mm=int((lens > 7.05).sum()), under_0_5mm=int((lens < 0.5).sum()),
                 uncovered_mm2=round(float(gap.sum()) / PPM ** 2, 1), uncovered_pct=round(float(gap.sum()) / max(art.sum(), 1) * 100, 2),
                 spill_mm2=round(float(spill.sum()) / PPM ** 2, 1), minutes=round(minutes, 1), thread_m=round(float(lens.sum()) / 1000, 1),
