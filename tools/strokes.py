@@ -308,7 +308,14 @@ def side_labels(B, near, H, W):
         for sgn in (1, -1):
             q = (xy[ii] + sgn * nrm * off).round().astype(int); v = near[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)]; v = v[v > 0]
             lab.append(int(np.bincount(v).argmax()) if len(v) else 0)
-        b['sides'] = tuple(lab); b['outline'] = lab[0] != lab[1]
+        b['sides'] = tuple(lab); b['outline'] = lab[0] != lab[1]; b['by'] = [None, None]
+        for e in (0, 1):                                             # and at each end, beside the hub (seen from the hub): a long outline goes past several things
+            if b['ends'][e][0] != 'hub': continue
+            at = i0 if e == 0 else i1; g = np.flatnonzero((np.abs(b['s'][i0:i1 + 1] - b['s'][at]) <= max(1.2 * 2 * float(b['h'][at]), 12.0))) + i0; g = g[np.unique(np.linspace(0, len(g) - 1, min(len(g), 9)).astype(int))]; two = []
+            t = np.array([unit(xy[min(i + 3, len(xy) - 1)] - xy[max(i - 3, 0)]) for i in g]); nrm = np.stack([-t[:, 1], t[:, 0]], 1)
+            for sgn in (1, -1):
+                q = (xy[g] + sgn * nrm * np.maximum(0.6 * b['h'][g], 1.5)[:, None]).round().astype(int); v = near[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)]; v = v[v > 0]; two.append(int(np.bincount(v).argmax()) if len(v) else 0)
+            b['by'][e] = tuple(two) if e == 0 else tuple(two[::-1])
     return B
 
 # ------------------------------------------------------------------ 3. pairing at the hubs
@@ -321,7 +328,60 @@ def rung_of(st, into_hub):
     that comes through this branch into the hub, or leaves the hub through it."""
     return (st['b'], st['a'], -st['t']) if into_hub else (st['a'], st['b'], st['t'])
 
-def pair(B, hubs, labelled, off_edge, keep=(), inside=None, carry=frozenset(), side=None, E=None):
+class Front(dict):
+    """Which of two things lies in front of the other: {label: depth} (label 1 is the cloth: behind everything), and `over`: pairs (a, b) the judge named, a in front of b whatever their depths say
+    (a sleeve in front of the hand that comes out of it, though the hand lies in front of the belt)"""
+    def __init__(self, depth=(), over=()): super().__init__(depth); self.over = set(over)
+    def beats(self, a, b):
+        """-> True, False, or None: nothing says"""
+        if a == b: return None
+        if (a, b) in self.over or b == 1: return True
+        if (b, a) in self.over or a == 1: return False
+        x, y = self.get(a), self.get(b); return None if x is None or y is None or x == y else x > y
+    def first(self, labels):
+        """The one of them that lies in front of all the others, or None"""
+        return next((a for a in labels if all(self.beats(a, b) is True for b in labels if b != a)), None)
+
+def _corner(E, sides, w):
+    """How sharply (degrees, over half a width) the edge of the shape turns on its way from the one line to the other, on the side where it runs straight on between them (180: on neither)"""
+    v = []
+    for a, b in sides:
+        d, cid, pos, _, _, _ = E.near([a, b])
+        if cid[0] != cid[1] or d.max() > 4: continue
+        n = E.curves[int(cid[0])]['n']; way = abs(pos[0] - pos[1]); way = min(way, n - way)
+        if way <= 1.6 * float(np.hypot(*(np.asarray(a) - b))) + 2 * w: v.append((way, RL.turns(E, a, b, max(4, int(round(0.5 * w))))))
+    return min(v)[1] if v and min(v)[1] is not None else 180.0
+
+def in_front(ends, live, S, B, hub, front, E, edges):
+    """Which two of the lines that meet at a hub are one line, by what they are the edges of (three of four teachers say it in the same words, and in 283 of 327 measured junctions it is so:
+    the contour of the part that lies in front runs through, the other lines end under it).
+    Around the hub lie things, one between each line and the next. A line with the same thing on both sides is a mark on it (a fold): it never is the contour. Two things only: their border runs
+    through, whatever marks hang on it - unless it bends there and a mark goes straight on from one of its two arms (one tuft of fur that lies over the next, the crease in which an arm lies on a
+    body): then the thing itself has a part in front, whose contour that is, and the border is cut there (a silhouette that bends by less than 20 degrees runs through at 51 of 62 measured
+    junctions, one that bends more at 16 of 90). Whether it bends is asked of its free edge, the one on which no mark hangs: a wide mark pulls the middle line in though that edge runs on smoothly.
+    edges(x, y): the two pairs of points between which the edges of the shape run on from the one line to the other. Three or more: the contour of the one in front, by what the judge said (front: Front; the cloth lies behind everything); if nothing says which of
+    them that is, none.
+    -> (x, y, by what) or None"""
+    by = {x: B[ends[x][0]]['by'][ends[x][1]] for x in live}
+    if any(v is None or 0 in v for v in by.values()): return None
+    edge = [x for x in live if by[x][0] != by[x][1]]
+    if len(edge) < 2: return None
+    of = {}
+    for x in edge:
+        for v in by[x]: of.setdefault(v, []).append(x)
+    def fits(x, y): return max(S[x]['w'], S[y]['w']) < R('line_width_max_ratio') * max(min(S[x]['w'], S[y]['w']), 1.0) and ends[x][0] != ends[y][0]
+    if len(edge) == 2:                                               # (however wide the one of them is: that is a fold or a shadow drawn against the line)
+        x, y = edge; bend = angle(-S[x]['t'], S[y]['t']); wider = lambda u, z: S[z]['w'] / max(S[u]['w'], 1.0)
+        if set(by[x]) != set(by[y]) or ends[x][0] == ends[y][0]: return None
+        if bend >= R('border_bend_deg') and not os.environ.get('NO_BEND') and _corner(E, edges(x, y), min(S[x]['w'], S[y]['w'])) >= R('border_bend_deg'):
+            on = [angle(-S[u]['t'], S[z]['t']) for z in live if z not in edge for u in edge if ends[u][0] != ends[z][0] and 1 / R('line_swell_ratio') < wider(u, z) < R('line_swell_ratio')]
+            if on and min(on) + R('border_bend_deg') <= bend: return None
+        return x, y, 'the border of two things'
+    top = front.first(list(of)) if front else None
+    if top is None or len(of[top]) != 2 or not fits(*of[top]): return None
+    return (*of[top], 'the contour of the thing in front')
+
+def pair(B, hubs, labelled, off_edge, keep=(), inside=None, carry=frozenset(), side=None, E=None, front=None):
     """-> link {(b, e): (b, e)} through partners; stop {(b, e): dict(hub, onto=(b, e) | 'blob' | None, main=bool)}
     off_edge(pts): how far the points are from the edge of the shape at most.  keep: branches that are strokes whatever
     their length (what the strokes around them left uncovered showed that they are no spurs).
@@ -406,7 +466,10 @@ def pair(B, hubs, labelled, off_edge, keep=(), inside=None, carry=frozenset(), s
                     if i == j or not set(side(i)) & set(side(j)): continue
                     turn = angle(-S[x]['t'], S[y]['t'])
                     if turn < R('carry_turn_max_deg'): cand = [c for c in cand if (c[2], c[3]) != (x, y)] + [(turn / R('carry_turn_max_deg') - 1.0, turn, x, y, True, (S[x]['w'] + S[y]['w']) / 2)]
-        cand.sort(); forced = carried.get(h)
+        cand.sort(); forced = carried.get(h); hub['why'] = 'the straightest'
+        if forced is None and labelled and OWN and not os.environ.get('NO_FRONT'):      # the things around the hub say more than the angles
+            f_ = in_front(ends, live, S, B, hub, front, E, lambda x, y: (lambda p, q: ((p[0], q[0]), (p[1], q[1])))(rung_of(S[x], True), rung_of(S[y], False))); hub['was'] = (ends[cand[0][2]], ends[cand[0][3]]) if cand else None
+            if f_ is not None: forced = (ends[f_[0]], ends[f_[1]]); hub['why'] = f_[2]
         if forced is not None: cand = [(-1.0, 0.0, *sorted(ends.index(v) for v in forced), True, 0.0)] + [c for c in cand if not {ends[c[2]], ends[c[3]]} & set(forced)]
         if cand and not cand[0][4]:                                  # two strokes that cross: the one several times as wide is kept whole and the thin one stops at it from either side - unless the thin one runs along an edge of the shape
             for c in cand[1:]:
@@ -907,7 +970,7 @@ def first_reading(mask, dt, near, all_run, graph=None):
     B = keep
     return B, hubs, tips, bean, small, claimed, run_edges, rings
 
-def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None, _keep=frozenset(), _round=1, give=None, rims=True, again=True, _carry=frozenset()):
+def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None, _keep=frozenset(), _round=1, give=None, rims=True, again=True, _carry=frozenset(), front=None):
     """mask: the shape (bool).  near: label of the nearest pixel outside the shape, for every pixel (what a stroke separates:
     an outline has two different neighbours, a mark the same one on both sides).  ground: stitching of the same ink sewn
     before these strokes (a solid dark area). Where it begins is no edge: a stroke's free end runs onto it by the rulebook
@@ -956,7 +1019,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
                     if holes_at[0][y, x] and hole_px[0][holes_at[0][y, x]] <= (R('counter_max_widths') * B[i]['w']) ** 2: out.append(int(holes_at[0][y, x]))
                     break
         return out
-    link, stop = pair(B, hubs, near is not None, off_edge, _keep, inside, _carry, openings, E); chains, closed = chain_up(B, link); chain_of = {i: k for k, seq in enumerate(chains) for i, _ in seq}
+    link, stop = pair(B, hubs, near is not None, off_edge, _keep, inside, _carry, openings, E, front); chains, closed = chain_up(B, link); chain_of = {i: k for k, seq in enumerate(chains) for i, _ in seq}
     lo = R('satin_min_draw_mm') * PPM / 2; tmax = R('junction_turn_max_deg'); pieces = []
     hidden = {}
     for h, hub in enumerate(hubs):
@@ -1152,6 +1215,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
         return RL.refit(E, p['PL'][:nb], p['PR'][:nb], ends, lo, STEP, short=short, closed=bool(p['body']), hold=hold)
     if OWN:
         E1 = copy.copy(RL.edge_of(mask)); E1.m = ink; LN = LW.Lines(E1, B, chains, mids, STEP); share = R('line_end_under_share')
+        if debug is not None and debug.get('only') == 'lines': debug.update(LN=LN, mids=mids, chains=chains, closed=closed, B=B, hubs=hubs, stop=stop, dt=dt, bean=bean, claimed=claimed); return
         def lay_own(n_, tgs=((), ())):
             """The column of piece n_ from its own parts of the outline. tgs: for both ends what it stops under"""
             p = pieces[n_]; k = p['chain']; a, b = p['ab']; f = mids[k]['f']; ends = []
@@ -1236,11 +1300,11 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
     if _round < 3 and big.any():                                     # the skeleton's way into a corner is no stroke; but a branch that leaves a place wide enough for a satin uncovered is one: the short middle arm of an E
         lab, k = ndi.label(big)
         more = {i for i, b in enumerate(B) if b.get('spur') and i not in _keep and lab[b['xy'][:, 1].round().astype(int).clip(0, H - 1), b['xy'][:, 0].round().astype(int).clip(0, W - 1)].any()}
-        if more: return decompose(mask, near, ground, all_run, debug, _pre, _keep | more, _round + 1, give, rims, again, _carry)
+        if more: return decompose(mask, near, ground, all_run, debug, _pre, _keep | more, _round + 1, give, rims, again, _carry, front)
     if _round < 3 and free.any():                                    # a link between two junctions that was left out as too short, and a hole where it was: read again, with the link as part of one of the strokes there
         lk = {seq[0][0] for p in pieces if (p.get('fin') is None and not p.get('tail')) for seq in (chains[p['chain']],) if len(seq) == 1 and all(v[0] == 'hub' for v in B[seq[0][0]]['ends']) and seq[0][0] not in _carry
               and cv2.dilate(cv2.polylines(np.zeros((H, W), np.uint8), [p['c'].round().astype(np.int32)], False, 1, 1), np.ones((5, 5), np.uint8))[free].any()}
-        if lk: return decompose(mask, near, ground, all_run, debug, _pre, _keep, _round + 1, give, rims, again, _carry | lk)
+        if lk: return decompose(mask, near, ground, all_run, debug, _pre, _keep, _round + 1, give, rims, again, _carry | lk, front)
     free &= ~big                                                     # (that is left for the second reading: a stroke of its own that goes under those around it, the diagonal between the two stems of an N)
     order = sorted(range(len(pieces)), key=lambda n_: not any(kd == 'stop' or isinstance(kd, tuple) for kd in pieces[n_]['kinds']))
     for _ in range(0 if OWN else 3):                                 # (a web between two strokes that stop side by side can be deeper than one move of a rail: once more while that still wins ink)
@@ -1334,7 +1398,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
                 return np.vstack(out)
             more = {i for i, b in enumerate(B) if b.get('spur') and i not in _keep and (hit(b['xy']) or hit(beyond(b)))}
             more |= {i for p in pieces if p.get('short') and hit(p['c']) for i, _ in chains[p['chain']]} - _keep
-            if more: return decompose(mask, near, ground, all_run, debug, _pre, _keep | more, _round + 1, give, rims, again, _carry)
+            if more: return decompose(mask, near, ground, all_run, debug, _pre, _keep | more, _round + 1, give, rims, again, _carry, front)
     if give is not None: give['ground'] = rim | to_gnd
     drawn = np.zeros((H, W), np.uint8)
     for nt in nets:
@@ -1344,7 +1408,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
     if again and rest.any():
         lab, k = ndi.label(rest); left = np.concatenate([[False], np.bincount(lab.ravel(), minlength=k + 1)[1:] >= R('hole_min_mm2') * PPM ** 2])[lab]
         if left.any():
-            o2, rest2, cov2, _, run2 = decompose(left, near, (mask & ~left) if gnd is None else ((mask & ~left) | gnd), all_run, rims=False, again=False)
+            o2, rest2, cov2, _, run2 = decompose(left, near, (mask & ~left) if gnd is None else ((mask & ~left) | gnd), all_run, rims=False, again=False, front=front)
             if o2:
                 n2 = len(o2); under = np.zeros((H, W), np.int32)
                 for o in o2: o['second'] = True                     # (its chain numbers are those of the second reading)

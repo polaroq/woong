@@ -521,9 +521,14 @@
   "note": "longest stretch of thread between two objects that may lie open on another colour; more, and it is trimmed. Lettering: a thread between two letters is seen at once on a contrasting ground (customer remark 4; LD: untrimmed at most 2 mm, about 1 mm on strong contrast, never across open ground of another colour) - 0.5 mm is about one thread width and disappears between two satin edges"
  },
  "cloth_hop_max_mm": {
-  "value": 1.0,
+  "value": 0.5,
   "source": "page",
-  "note": "longest stretch of thread between two objects that may lie open on bare cloth; more, and it is trimmed. Campbell (Takeup 248): under 2 mm leave it, 1.4 mm 'probably', 1 mm 'not a question'; Wilcom: connectors under 3 mm usually do not show, 'a smaller value - e.g. if the thread color contrasts with the background color'. The colour of the cloth is not known here, so the strict end is taken (customer remark 4: a thread between two letters is seen at once)"
+  "note": "longest stretch of thread between two objects that may lie open on bare cloth; more, and it is trimmed. Campbell (Takeup 248): under 2 mm leave it, 1.4 mm 'probably', 1 mm 'not a question'; Wilcom: connectors under 3 mm usually do not show, 'a smaller value - e.g. if the thread color contrasts with the background color'. The colour of the cloth is not known here, and the customer does not want to see such threads (remark 4: a thread between two letters is seen at once; octopus: a black thread over 0.6 mm of cloth between sleeve and arm looked like a bridge in the outline), so half of what Campbell leaves: about one thread width, as on another colour"
+ },
+ "travel_open_max_mm": {
+  "value": 0.2,
+  "source": "guess",
+  "note": "a run that is meant to be hidden under later stitching may lie open on the cloth or on another colour for no more than this; else the thread is trimmed. Half a thread width. Octopus: the cream run from one eye to the other came out as a light dot between two black lines"
  },
  "mark_min_reach_mm": {
   "value": 0.5,
@@ -554,6 +559,16 @@
   "value": 15,
   "source": "page",
   "note": "M11: a fill is tilted at least 15 degrees off horizontal; applied to angles the program chooses, a judge's angle is kept and noted"
+ },
+ "fill_edge_flat_deg": {
+  "value": 22,
+  "source": "page",
+  "note": "where the rows of a fill meet an edge that no outline covers flatter than this, the row ends form a stair: Campbell (Takeup 69): on a broad point in fill 'we're going to get those stair steps'; the rulebook note FB-i2 scores angles by the length of bare edge met at 5 to 25 degrees. The number is mine: rows 0.4 mm apart make steps 1 mm long at 22 degrees"
+ },
+ "fill_edge_flat_share": {
+  "value": 0.1,
+  "source": "guess",
+  "note": "layers.off_edges: at most this share of the visible edge of a fill (or 5 mm) may be met so flat; else the rows are turned by as little as is needed, for all parts of one grain together, and the note says so (plan: \"direction_fixed\": true keeps the angle a person asked for)"
  },
  "stroke_stub_max_share": {
   "value": 0.2,
@@ -809,5 +824,45 @@
   "value": 0.5,
   "source": "measured",
   "note": "which two arms of a drawn line run on as one at a junction: turn / junction_turn_max_deg + this * |ln width ratio|. On 406 junctions of hand-made files the straightest pair is right in 77 percent, and the weight of the width changes that by less than one percent (0.5 is best by two junctions)"
+ },
+ "line_swell_ratio": {
+  "value": 2.5,
+  "source": "measured",
+  "note": "inkparts.py: a contour of the line colour that is drawn more than this many times as wide as it is by itself has something else drawn against it (a shadow, a fold): the contour goes on at its own width and the rest is a part of its own. Measured in 33 professional designs (outline_dividing.md): no line is cut for a change of width below 1.7 to 1, every one above 2.5 to 1 is"
+ },
+ "border_bend_deg": {
+  "value": 20,
+  "source": "measured",
+  "note": "strokes.py in_front: the border of two things runs through a junction unless it bends there by at least this much and a mark goes straight on from one of its arms, straighter by at least as much: then that mark is the contour of a part in front (a tuft over the next tuft) and the border is cut. Measured in 33 professional designs (outline_dividing.md, 152 junctions with two arms on the silhouette): it runs through at 51 of 62 where it bends by less than 20 degrees, at 16 of 90 where it bends more; below a lead of 20 degrees the straightest pair is right in only half of the cases"
+ },
+ "patch_edge_mm": {
+  "value": 3.0,
+  "source": "page",
+  "note": "patchedge.py: the satin that closes the edge of a patch, drawn or not. Campbell (how to make patches): 'surround your design with a wide (generally more than 3mm) full-density satin-stitch-like edge to capture the fibers in your patch material'; all 9 patches among the 198 cases have a satin edge, 6 of them where the drawing had no line (outline_cases_seen.md). Sewn last, in the colour of the ground"
+ },
+ "foot_own_ratio": {
+  "value": 1.7,
+  "source": "measured",
+  "note": "inkparts.py: a mark of the line colour (a stripe, a wide fold) that meets a contour in a foot at least this many times as wide as the contour is a satin of its own, laid first, and the contour runs on over its foot at its own width; with a narrower foot it is one more line that ends under the contour. Studio cases: pattern stripes that reach the silhouette are pointed satins and the outline runs over their base (outline_cases_seen.md). Measured in 33 professional designs (outline_dividing.md): no line is cut for a change of width below 1.7 to 1"
+ },
+ "wide_dark_mm": {
+  "value": 8.0,
+  "source": "measured",
+  "note": "inkparts.py: a dark place that lies along a contour of its colour and is, together with it, at least this wide is a flat area of its own, and the contour runs on over it at its own width (17 of 19 places in studio work); a smaller one is satin (12 of 19). Only a few places could be measured, so the number is weak (outline_judgement_teaching.md, outline_cases_seen.md)"
+ },
+ "column_overlap_max": {
+  "value": 1.2,
+  "source": "guess",
+  "note": "inkparts.py: a dark place at least fill_min_width_mm wide whose satin columns cover it more than this many times over is no set of strokes but a surface with teeth (a toothed tail band): an area, not columns that cross each other. The way of sewing comes from jagged_edges_points_and_tips.md section 3 (one satin with a toothed rail up to about 7 mm if the teeth point across the band, a fill if it is wider); the number is mine, set by the marks of the four mascots: toothed bands 1.26 and 1.30, folds, stripes and tufts that branch 1.02 to 1.18"
+ },
+ "cover_max_mm2": {
+  "value": 2.0,
+  "source": "guess",
+  "note": "inkparts.py, layers.py: a satin may go over at most this much of another colour beside it in one place, and over less than a third of a small thing of its own (a dot); more, and the dark place is a surface that lies around other things, not strokes. What clean columns do cover is the tip of the notch between two branches: 0.6 to 1.1 mm2 in the marks of the four mascots; the case that has to be refused is a satin across a sucker of 5.7 mm2 (octopus)"
+ },
+ "shadow_along_widths": {
+  "value": 1.5,
+  "source": "guess",
+  "note": "inkparts.py: a dark part lies along a contour (a shadow, a swelling of the line) if it touches it over a stretch at least this many times as long as the part is wide; a mark only hangs on it by its foot, about as long as it is wide"
  }
 }

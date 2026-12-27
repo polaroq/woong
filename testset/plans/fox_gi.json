@@ -16,8 +16,8 @@
    ],
    "layer": 1,
    "type": "fill",
-   "direction": 20,
-   "why": "lies behind the whole figure; 7-13 mm wide, too wide for satin; one angle so the three visible stretches read as one band",
+   "direction": 165,
+   "why": "lies behind the whole figure; 7-13 mm wide, too wide for satin; no outline covers its edge, so the rows must not meet it flat: 165 degrees crosses the band all along (20 degrees ran almost along it and left steps); one angle so the three visible stretches read as one band",
    "group": "swoosh"
   },
   {
@@ -44,7 +44,8 @@
    "type": "fill",
    "direction": 45,
    "why": "broad fur area; its own angle sets the tip off from the rust",
-   "details": "on_top"
+   "details": "on_top",
+   "of": "tail, rust"
   },
   {
    "name": "foot, left",
@@ -86,7 +87,8 @@
    "type": "blob",
    "direction": "across",
    "why": "small rounded shapes 2-3.5 mm wide: one satin across each if every one of them can be - hands and feet of one figure are sewn the same way",
-   "group": "paws"
+   "group": "paws",
+   "of": "foot, left"
   },
   {
    "name": "toes, right foot",
@@ -101,7 +103,8 @@
    "type": "blob",
    "direction": "across",
    "why": "twin of the left foot; 41 (2 mm2) is enlarged to sewable size",
-   "group": "paws"
+   "group": "paws",
+   "of": "foot, right"
   },
   {
    "name": "trousers",
@@ -200,7 +203,8 @@
    "type": "fill",
    "direction": 60,
    "why": "same fur as the neck beside it: one flat area, not a satin beside a fill",
-   "group": "chest fur"
+   "group": "chest fur",
+   "of": "neck"
   },
   {
    "name": "lapel under (left rows)",
@@ -281,7 +285,10 @@
    "direction": 100,
    "why": "in front of jacket and lapel; rows across the forearm",
    "group": "arms",
-   "details": "on_top"
+   "details": "on_top",
+   "out_of": [
+    "jacket body, left with sleeve"
+   ]
   },
   {
    "name": "hanging arm",
@@ -294,7 +301,10 @@
    "direction": 160,
    "why": "same treatment as the other arm, rows across it",
    "group": "arms",
-   "details": "on_top"
+   "details": "on_top",
+   "out_of": [
+    "right sleeve"
+   ]
   },
   {
    "name": "fingers",
@@ -308,7 +318,8 @@
    "type": "blob",
    "direction": "across",
    "why": "small light shapes on the hand: sewn like the toes",
-   "group": "paws"
+   "group": "paws",
+   "of": "hanging arm"
   },
   {
    "name": "head, rust",
@@ -334,7 +345,8 @@
    "type": "satin_band",
    "direction": "across",
    "why": "two ears: same treatment; satin across each, narrowing to the tip",
-   "group": "ears"
+   "group": "ears",
+   "of": "head, rust"
   },
   {
    "name": "muzzle and cheek",
@@ -347,7 +359,8 @@
    "direction": 30,
    "why": "fur of the face is a flat area under the face lines, like the head it lies on; its own grain sets it off from the rust. Not satin: a band that turns with the jaw and meets the cheek would be sewn as several satin pieces with seams between them",
    "unsure": true,
-   "group": "face fur"
+   "group": "face fur",
+   "of": "head, rust"
   },
   {
    "name": "cheek tuft",
@@ -359,7 +372,8 @@
    "type": "fill",
    "direction": 30,
    "why": "same fur as the muzzle and cheek: sewn the same way, same grain",
-   "group": "face fur"
+   "group": "face fur",
+   "of": "head, rust"
   },
   {
    "name": "eye",
@@ -372,7 +386,8 @@
    "type": "blob",
    "direction": "across",
    "why": "focus of the face: sewn late, pupil and lid line on top; enlarged if below sewable size",
-   "group": "eyes"
+   "group": "eyes",
+   "of": "head, rust"
   },
   {
    "name": "tail, black bands",
@@ -386,7 +401,10 @@
    "type": "fill",
    "direction": 120,
    "why": "wide black areas (7-12 mm) are surfaces, not lines: filled, cut out of the rust under them, sewn with the rest of the black at the end",
-   "details": "knock_out"
+   "details": "knock_out",
+   "on": [
+    "tail, rust"
+   ]
   },
   {
    "name": "mark",

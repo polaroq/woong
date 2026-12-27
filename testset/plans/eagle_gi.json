@@ -152,6 +152,26 @@
    "with_dark_shapes_on": true
   },
   {
+   "name": "deep shadow between the thighs",
+   "name_ko": "허벅지 사이 그늘",
+   "pieces": [],
+   "at": [
+    [
+     0.46521,
+     0.84525
+    ]
+   ],
+   "layer": 6,
+   "type": "fill",
+   "direction": 100,
+   "group": null,
+   "on": [
+    "jacket skirt, left of belt tails",
+    "jacket skirt, right of belt tails"
+   ],
+   "why": "a dark place that folds run out of in all directions, no band: a flat area, the outlines around it run on over it"
+  },
+  {
    "name": "lapel under (runs down to the right)",
    "pieces": [
     1,
@@ -267,6 +287,10 @@
    "knocked_out_by": [
     43,
     46
+   ],
+   "out_of": [
+    "lapel under (runs down to the right)",
+    "lapel over (runs down to the left)"
    ]
   },
   {
@@ -283,7 +307,8 @@
    "group": "head highlights",
    "details": "on_top",
    "why": "feather-shaped highlights 2-4 mm wide lying on the black: one satin along each feather",
-   "name_ko": "머리 회색 깃털"
+   "name_ko": "머리 회색 깃털",
+   "of": "head and neck, dark plumage"
   },
   {
    "name": "neck feathers, cream",
@@ -303,7 +328,8 @@
    "details": "on_top",
    "why": "tufts 1.4-4.2 mm wide: one satin along each tuft, lowest first so each overlaps the one below",
    "unsure": true,
-   "name_ko": "목 크림 깃털"
+   "name_ko": "목 크림 깃털",
+   "of": "head and neck, dark plumage"
   },
   {
    "name": "face, cream",
@@ -319,7 +345,8 @@
    "group": "face feathers",
    "details": "on_top",
    "why": "brow band and cheek tufts, same treatment as the neck feathers",
-   "name_ko": "얼굴 크림 깃털"
+   "name_ko": "얼굴 크림 깃털",
+   "of": "head and neck, dark plumage"
   },
   {
    "name": "beak",
@@ -332,7 +359,8 @@
    "direction": "across",
    "details": "knock_out",
    "why": "largest light shape on the head (137 mm2): cut out of the black under it so the dark does not show through; stitches across the beak, turning with its curve",
-   "name_ko": "부리"
+   "name_ko": "부리",
+   "of": "head and neck, dark plumage"
   },
   {
    "name": "eyes",
@@ -346,7 +374,8 @@
    "direction": "across",
    "group": "eyes",
    "why": "small and the focus of the face: sewn late, pupil and lid line (line colour) on top; the far eye (28, 2 mm2) is enlarged to the sewable minimum, not dropped",
-   "name_ko": "눈"
+   "name_ko": "눈",
+   "of": "head and neck, dark plumage"
   },
   {
    "name": "left hand, dark base",
@@ -368,7 +397,10 @@
    "direction": 100,
    "group": "hands",
    "why": "a black feathered hand: one black fill for the whole hand silhouette, everything else lies on it",
-   "name_ko": "왼손 바탕"
+   "name_ko": "왼손 바탕",
+   "out_of": [
+    "forearm sleeve, left"
+   ]
   },
   {
    "name": "right hand, dark base",
@@ -392,7 +424,10 @@
    "direction": 80,
    "group": "hands",
    "why": "twin of the left hand",
-   "name_ko": "오른손 바탕"
+   "name_ko": "오른손 바탕",
+   "out_of": [
+    "forearm sleeve, right"
+   ]
   },
   {
    "name": "left hand, grey finger feathers",
@@ -407,7 +442,8 @@
    "group": "finger feathers",
    "details": "on_top",
    "why": "one satin along each finger from root to tip, rear finger first; the palm end of each sits under the next",
-   "name_ko": "왼손 손가락 깃털"
+   "name_ko": "왼손 손가락 깃털",
+   "of": "left hand, dark base"
   },
   {
    "name": "right hand, grey finger feathers",
@@ -423,7 +459,8 @@
    "group": "finger feathers",
    "details": "on_top",
    "why": "twin of the left hand; 70 is below sewable size and is dropped",
-   "name_ko": "오른손 손가락 깃털"
+   "name_ko": "오른손 손가락 깃털",
+   "of": "right hand, dark base"
   },
   {
    "name": "left hand, claw tips",
@@ -439,7 +476,8 @@
    "group": "claw tips",
    "details": "on_top",
    "why": "V-shaped light tips 1.6-2.1 mm mean width: one satin along each prong, sewn after the fingers",
-   "name_ko": "왼손 발톱 끝"
+   "name_ko": "왼손 발톱 끝",
+   "of": "left hand, dark base"
   },
   {
    "name": "right hand, claw tips",
@@ -456,7 +494,8 @@
    "group": "claw tips",
    "details": "on_top",
    "why": "twin of the left hand",
-   "name_ko": "오른손 발톱 끝"
+   "name_ko": "오른손 발톱 끝",
+   "of": "right hand, dark base"
   }
  ],
  "line_work": {
@@ -540,24 +579,24 @@
   "75": [0.64132, 0.78725, 0],
   "76": [0.51201, 0.24925, 1],
   "77": [0.42149, 0.48625, 1],
-  "78": [0.72814, 0.91575, 1],
-  "79": [0.37038, 0.07525, 1],
-  "80": [0.52617, 0.10725, 1],
-  "81": [0.31681, 0.13175, 1],
-  "84": [0.57728, 0.17625, 1],
-  "85": [0.35376, 0.19225, 1],
-  "88": [0.44243, 0.25725, 1],
-  "89": [0.56496, 0.27175, 1],
-  "90": [0.46398, 0.28375, 1],
-  "91": [0.27371, 0.28825, 1],
-  "92": [0.53725, 0.33375, 1],
-  "93": [0.46028, 0.34825, 1],
-  "94": [0.29033, 0.45325, 1],
-  "95": [0.62469, 0.35825, 1],
-  "114": [0.69119, 0.62675, 1],
-  "115": [0.40979, 0.64675, 1],
-  "116": [0.56496, 0.65175, 1],
-  "117": [0.36607, 0.67825, 1],
-  "119": [0.73368, 0.69925, 1]
+  "78": [0.28294, 0.53525, 1],
+  "79": [0.13639, 0.73025, 1],
+  "80": [0.72814, 0.91575, 1],
+  "81": [0.38947, 0.08675, 1],
+  "84": [0.34083, 0.12575, 1],
+  "85": [0.38085, 0.13925, 1],
+  "88": [0.38639, 0.19425, 1],
+  "89": [0.29834, 0.19925, 1],
+  "90": [0.43873, 0.24275, 1],
+  "91": [0.33405, 0.26225, 1],
+  "92": [0.36792, 0.27625, 1],
+  "93": [0.46829, 0.29875, 1],
+  "94": [0.50339, 0.33075, 1],
+  "95": [0.45289, 0.32775, 1],
+  "114": [0.74107, 0.71875, 1],
+  "115": [0.27679, 0.74725, 1],
+  "116": [0.20413, 0.74675, 1],
+  "117": [0.3322, 0.77775, 1],
+  "119": [0.66841, 0.76225, 1]
  }
 }

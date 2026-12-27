@@ -33,7 +33,8 @@
    "layer": 2,
    "type": "fill",
    "direction": 30,
-   "why": "broad light area; own angle"
+   "why": "broad light area; own angle",
+   "of": "tail, orange"
   },
   {
    "name": "foot, standing leg",
@@ -74,7 +75,8 @@
    "type": "blob",
    "direction": "across",
    "why": "light toe pads 3.6-4.4 mm mean width: one satin across each; both feet must be sewn the same way",
-   "group": "paws"
+   "group": "paws",
+   "of": "foot, standing leg"
   },
   {
    "name": "toes, folded foot",
@@ -88,7 +90,8 @@
    "type": "blob",
    "direction": "across",
    "why": "twin of the other foot: same satin, so neither foot stands out",
-   "group": "paws"
+   "group": "paws",
+   "of": "foot, folded leg"
   },
   {
    "name": "trousers, standing leg",
@@ -113,7 +116,8 @@
    "type": "fill",
    "direction": 60,
    "why": "same garment seen between the legs; own angle sets it back",
-   "details": "on_top"
+   "details": "on_top",
+   "depth": 2.5
   },
   {
    "name": "trousers, folded leg",
@@ -199,7 +203,8 @@
    "layer": 8,
    "type": "strokes",
    "direction": "along",
-   "why": "bands of fur 1.8-2.7 mm wide beside the chest patch: one satin along each"
+   "why": "bands of fur 1.8-2.7 mm wide beside the chest patch: one satin along each",
+   "of": "chest fur, cream"
   },
   {
    "name": "lapel under (left rows)",
@@ -283,7 +288,10 @@
    "direction": 20,
    "why": "in front of jacket and trousers; stripes on top",
    "group": "arms",
-   "details": "on_top"
+   "details": "on_top",
+   "out_of": [
+    "jacket, right shoulder and sleeve"
+   ]
   },
   {
    "name": "fist at the belt",
@@ -296,7 +304,10 @@
    "direction": 160,
    "why": "in front of the belt; same treatment as the other arm",
    "group": "arms",
-   "details": "on_top"
+   "details": "on_top",
+   "out_of": [
+    "jacket body, left with sleeve"
+   ]
   },
   {
    "name": "fingers, right hand",
@@ -312,7 +323,8 @@
    "type": "blob",
    "direction": "across",
    "why": "light finger pads: sewn like the toes - hands and feet of one figure are sewn the same way",
-   "group": "paws"
+   "group": "paws",
+   "of": "forearm on the knee"
   },
   {
    "name": "fingers, left hand",
@@ -328,7 +340,8 @@
    "type": "blob",
    "direction": "across",
    "why": "twin of the other hand; sewn like the toes",
-   "group": "paws"
+   "group": "paws",
+   "of": "fist at the belt"
   },
   {
    "name": "head, orange",
@@ -361,7 +374,8 @@
    "type": "fill",
    "direction": 120,
    "why": "largest light area of the face (493 mm2, up to 9.7 mm wide): one fill, whisker pads and mouth line on top",
-   "details": "on_top"
+   "details": "on_top",
+   "of": "head, orange"
   },
   {
    "name": "inner ears",
@@ -374,7 +388,8 @@
    "type": "satin_band",
    "direction": "across",
    "why": "two ears: same treatment",
-   "group": "ears"
+   "group": "ears",
+   "of": "head, orange"
   },
   {
    "name": "brow patch",
@@ -385,7 +400,8 @@
    "layer": 18,
    "type": "satin_band",
    "direction": "across",
-   "why": "light band over the eye"
+   "why": "light band over the eye",
+   "of": "head, orange"
   },
   {
    "name": "nose",
@@ -396,7 +412,8 @@
    "layer": 19,
    "type": "blob",
    "direction": "across",
-   "why": "small, sewn late so it sits on top"
+   "why": "small, sewn late so it sits on top",
+   "of": "head, orange"
   },
   {
    "name": "eyes",
@@ -410,7 +427,8 @@
    "type": "blob",
    "direction": "across",
    "why": "focus of the face: sewn late, pupil and lid line on top; 61 (2 mm2) enlarged to sewable size",
-   "group": "eyes"
+   "group": "eyes",
+   "of": "head, orange"
   },
   {
    "name": "fold shadows, wide",
@@ -418,7 +436,6 @@
    "pieces": [
     84,
     85,
-    86,
     89,
     90
    ],
@@ -436,20 +453,81 @@
    "layer": 20,
    "type": "split_satin",
    "direction": "across",
-   "why": "one of the tail stripes, only wider: treated like the other stripes"
+   "why": "one of the tail stripes, only wider: treated like the other stripes",
+   "on": [
+    "tail, orange"
+   ]
   },
   {
    "name": "deep shadow between the legs",
    "name_ko": "다리 사이 그늘",
    "pieces": [
-    87,
-    88
+    87
    ],
    "layer": 21,
    "type": "fill",
    "direction": 100,
    "why": "10-16 mm wide black areas are surfaces: filled, the cloth under them cut out",
-   "details": "knock_out"
+   "details": "knock_out",
+   "on": [
+    "trousers, between the legs"
+   ]
+  },
+  {
+   "name": "inside of the trouser cuff",
+   "name_ko": "바짓단 안쪽",
+   "pieces": [
+    88
+   ],
+   "base": "line_colour",
+   "layer": 21,
+   "type": "fill",
+   "direction": 100,
+   "group": null,
+   "depth": 2.0,
+   "why": "the dark inside of the trouser leg behind the foot: a surface of its own, flat; the hem in front of it and the foot keep their outlines, which run on over its edge"
+  },
+  {
+   "name": "inside of the left sleeve",
+   "name_ko": "왼쪽 소매 안쪽",
+   "pieces": [
+    86
+   ],
+   "at": [
+    [
+     0.16236,
+     0.702
+    ]
+   ],
+   "base": "line_colour",
+   "layer": 21,
+   "type": "fill",
+   "direction": 100,
+   "group": null,
+   "why": "the dark opening of the sleeve that the fist comes out of: a surface of its own behind the hand, not a fold on the cloth; like the inside of the trouser cuff",
+   "on": [
+    "fist at the belt"
+   ]
+  },
+  {
+   "name": "inside of the right sleeve",
+   "name_ko": "오른쪽 소매 안쪽",
+   "pieces": [],
+   "at": [
+    [
+     0.88438,
+     0.459
+    ]
+   ],
+   "base": "line_colour",
+   "layer": 21,
+   "type": "fill",
+   "direction": 100,
+   "group": null,
+   "why": "the same on the other arm: like things are sewn alike",
+   "on": [
+    "forearm on the knee"
+   ]
   },
   {
    "name": "motion marks",
@@ -568,10 +646,10 @@
   "86": [0.1762, 0.68775, 1],
   "87": [0.66082, 0.77975, 1],
   "88": [0.88469, 0.75725, 1],
-  "89": [0.19096, 0.92075, 1],
-  "90": [0.80351, 0.15725, 1],
-  "91": [0.79674, 0.20175, 1],
-  "92": [0.68542, 0.20475, 1],
-  "94": [0.73032, 0.23675, 1]
+  "89": [0.43573, 0.82325, 1],
+  "90": [0.19096, 0.92075, 1],
+  "91": [0.80351, 0.15725, 1],
+  "92": [0.79674, 0.20175, 1],
+  "94": [0.84225, 0.26225, 1]
  }
 }

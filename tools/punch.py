@@ -909,7 +909,7 @@ def order_group(group, pos, done_ids):
 
 def connect(seq, lastidx, deny=(), tcol=None):
     """For each pair of consecutive objects in one stop: where the first ends, where the next starts, and how the thread gets there.
-    touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it).  hop: a straight move no longer
+    touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it; no more than travel_open_max_mm of it may lie open on the cloth or on another colour).  hop: a straight move no longer
     than the no-trim distance of which no more than visible_hop_max_mm crosses stitching of another thread that nothing sewn
     later covers, and no more than cloth_hop_max_mm lies open on bare cloth.  trim: everything else; a short move that would
     show is trimmed too."""
@@ -937,7 +937,10 @@ def connect(seq, lastidx, deny=(), tcol=None):
                     tb = np.array(mcp.traceback(e)); path = tb[:, ::-1].astype(float) + np.array([x0, y0]); L = arc(path)
                     step = np.hypot(*np.diff(path, axis=0).T) if len(path) > 1 else np.zeros(0); open_ = depth[tb[:, 0], tb[:, 1]] < m0
                     bare = float(step[open_[1:] & open_[:-1]].sum()) + float(step[open_[1:] ^ open_[:-1]].sum()) / 2      # length not under later stitching
-                    if bare <= hop and L <= longest: how = 'hop' if L <= hop else 'travel'; pa, pb = path[0], path[-1]
+                    if tcol is not None and len(path) > 1:           # and what of that lies on the cloth or on another colour: a run that is meant to be hidden must not come into the open
+                        j = lastidx[y0:y1, x0:x1][tb[:, 0], tb[:, 1]]; open_ = (j < 0) | ((j < i) & (np.array([tcol[v] if v >= 0 else -1 for v in j]) != tcol[i])); shows = float((step * (open_[1:].astype(float) + open_[:-1]) / 2).sum())
+                    else: shows = 0.0
+                    if bare <= hop and L <= longest and (L <= hop or shows <= R('travel_open_max_mm') * PPM): how = 'hop' if L <= hop else 'travel'; pa, pb = path[0], path[-1]
         if how in ('hop', 'trim') and tcol is not None and np.hypot(*(pb - pa)) <= hop:        # Ink/Stitch sews a move this short as one stitch: does it show?
             n = max(int(np.hypot(*(pb - pa))) + 1, 2); q = (pa + (pb - pa) * np.linspace(0, 1, n)[:, None]).round().astype(int)
             j = lastidx[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)]; cov = np.array([tcol[v] if v >= 0 else -1 for v in j])
@@ -973,7 +976,7 @@ class Doc:
         i = self.nid('fill')
         self.out.append(f'<path id="{i}" d="{o["d"]}" style="fill:{color};fill-rule:evenodd;stroke:none" inkstitch:angle="{o["angle"]:.0f}" '
                         f'inkstitch:max_stitch_length_mm="{R("fill_max_stitch_mm")}" inkstitch:row_spacing_mm="{R("fill_row_spacing_mm")}" inkstitch:expand_mm="{R("fill_expand_mm")}" '
-                        f'inkstitch:fill_underlay="{"true" if o["underlay"] else "false"}" inkstitch:fill_underlay_inset_mm="{R("fill_underlay_inset_mm")}" '
+                        f'inkstitch:fill_underlay="{"true" if o["underlay"] else "false"}" inkstitch:fill_underlay_inset_mm="{o.get("inset", R("fill_underlay_inset_mm"))}" '
                         f'inkstitch:fill_underlay_row_spacing_mm="{R("fill_underlay_spacing_mm")}"/>'); self.cmds(i, o)
     def satin(self, o, color):
         w = o['width']; i = self.nid('satin')
@@ -1036,19 +1039,24 @@ def plan_stamp(op, pc, dark):
 def plan_at(op, pc, n0):
     """A stamped plan (plan_stamp) with its piece numbers read again at its anchors, in this reading of the picture: the
     piece that is there now, if it is of the same kind (a colour piece, or a piece of the line colour; n0: the number of
-    colour pieces). -> (plan, [(object name, why)] for the pieces that are no pieces of their own here)"""
+    colour pieces). A dark place is a place, whether or not this reading made a piece of it: every object gets
+    'dark_at', the points (px) in the line colour that it speaks about - its dark pieces, and the points it names itself
+    ("at": [[x, y], ...], shares of the picture's width and height: for a dark place that has no number).
+    -> (plan, [(object name, why)] for the pieces that are no pieces of their own here)"""
     at = op.get('anchors') if isinstance(op, dict) else None
     if not at: return op, []
     H, W = pc.shape; lost = []; objs = []
     for o in op.get('objects', []):
-        if isinstance(o, dict) and isinstance(o.get('pieces'), list):
-            ids = []
-            for i in o['pieces']:
+        if isinstance(o, dict) and (isinstance(o.get('pieces'), list) or o.get('at')):
+            ids = []; dark = [[x * W, y * H] for x, y in o.get('at') or []]
+            for i in o.get('pieces') or []:
                 a = at.get(str(i)); j = int(pc[min(int(a[1] * H), H - 1), min(int(a[0] * W), W - 1)]) if a else 0
+                if a and a[2]: dark.append([a[0] * W, a[1] * H])
                 if not a: lost.append((o.get('name'), f'piece {i} has no anchor in the plan: not used'))
+                elif a[2] and j <= n0: continue                  # (a dark place without a number of its own now: spoken about by its point)
                 elif j == 0 or (j > n0) != bool(a[2]): lost.append((o.get('name'), f'piece {i} of the plan is no piece of its own in this reading of the picture: what was said about it is not used'))
                 elif j not in ids: ids.append(j)                 # (a piece may be named twice in a plan: by the ground it lies on and by its own object)
-            o = dict(o, pieces=ids)
+            o = dict(o, pieces=ids, dark_at=dark)
         objs.append(o)
     return dict(op, objects=objs), lost
 
@@ -1736,7 +1744,8 @@ def score(out_dir, art, stops_rgb, plan):
                 lens.append(math.hypot(p[0] - last[0], p[1] - last[1]) / PPM); segs.append((last, p))
                 cv2.line(cov, (int(round(last[0])), int(round(last[1]))), (int(round(p[0])), int(round(p[1]))), 1, 4)
                 base = np.array(stops_rgb[min(ci, len(stops_rgb) - 1)], float); ang = math.atan2(-(p[1] - last[1]), p[0] - last[0])
-                col = np.clip(base * (0.80 + 0.38 * abs(math.cos(ang - light))) + (14 if base.mean() < 70 else 0), 0, 255)
+                col = base * (0.80 + 0.38 * abs(math.cos(ang - light))) + (14 if base.mean() < 70 else 0); m_ = float(col.max())
+                if m_ > 255: col = 255 - (255 - col * 255 / m_) * 255 / m_      # brighter than a screen goes: paler, not another hue (cream rows that catch the light came out yellow)
                 ia, ib = (int(round(last[0] * S)), int(round(last[1] * S))), (int(round(p[0] * S)), int(round(p[1] * S)))
                 cv2.line(img, ia, ib, tuple(int(v) for v in col * 0.55), tw + 2, cv2.LINE_AA); cv2.line(img, ia, ib, tuple(int(v) for v in col), tw, cv2.LINE_AA)
             else: segs.append(None)

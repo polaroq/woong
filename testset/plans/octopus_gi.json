@@ -255,7 +255,10 @@
    "direction": "across",
    "rule": "S7 B13 S5 L3",
    "why": "a tentacle is a body surface 7-10 mm wide that curls and forks: a flat fill across it under the line work; all tentacles are sewn the same way (as satin, some of them cannot be covered by one column, and a figure with satin and fill tentacles side by side reads as a mistake)",
-   "group": "tentacles"
+   "group": "tentacles",
+   "out_of": [
+    "sleeve, left"
+   ]
   },
   {
    "name": "arm tentacle, right",
@@ -269,7 +272,10 @@
    "direction": "across",
    "rule": "S7 B13 S5 L3",
    "why": "a tentacle is a body surface 7-10 mm wide that curls and forks: a flat fill across it under the line work; all tentacles are sewn the same way (as satin, some of them cannot be covered by one column, and a figure with satin and fill tentacles side by side reads as a mistake)",
-   "group": "tentacles"
+   "group": "tentacles",
+   "out_of": [
+    "sleeve, right"
+   ]
   },
   {
    "name": "belt knot",
@@ -301,7 +307,8 @@
    "direction": "across",
    "rule": "B2 B5 S3",
    "why": "sewn after the head they lie on; 107 is 1.4 mm mean width but short, so satin is allowed",
-   "group": "eyes"
+   "group": "eyes",
+   "of": "head"
   },
   {
    "name": "shadows",
@@ -315,7 +322,35 @@
    "direction": "across",
    "rule": "G4 M16 S5 L3 O6",
    "why": "6.8-7.7 mm wide: satin, split where over 7 mm; every other fold shadow joins them so all shadows are satin; the fills under these four are cut out (large on large)",
-   "with_dark_shapes_on": true
+   "with_dark_shapes_on": true,
+   "on": [
+    "head"
+   ]
+  },
+  {
+   "name": "shadows under the jacket hem",
+   "name_ko": "윗옷 아래 그늘",
+   "kind": "shadow",
+   "pieces": [],
+   "at": [
+    [
+     0.32174,
+     0.67825
+    ],
+    [
+     0.68873,
+     0.66425
+    ]
+   ],
+   "layer": 13,
+   "type": "fill",
+   "direction": 45,
+   "group": "sucker ground",
+   "on": [
+    "tentacle, left",
+    "tentacle, right"
+   ],
+   "why": "the same thing as the black under the right side of the hem, which is one with the sucker ground there and can only be a fill: a shadow of one kind is sewn one way, so all of them are fills; the hem keeps its outline in satin and it runs on over them"
   },
   {
    "name": "sucker ground, 2",
@@ -324,6 +359,7 @@
    "pieces": [
     25,
     27,
+    28,
     30,
     31,
     33,
@@ -336,9 +372,18 @@
    "type": "fill",
    "direction": 45,
    "rule": "M25 J38 J39 M11",
-   "why": "dots in a row are not islands: the dark ground is laid whole and the dots go on it; 45 deg is the angle that the fewest suckers (9 of 79) come within 15 deg of",
+   "why": "dots in a row are not islands: the dark ground is laid whole and the dots go on it; 45 deg is the angle that the fewest suckers (9 of 79) come within 15 deg of; the dark inside of the sleeve runs into it without an edge: one surface",
    "base": "line_colour",
-   "group": "sucker ground"
+   "group": "sucker ground",
+   "on": [
+    "arm tentacle, left"
+   ],
+   "at": [
+    [
+     0.10899,
+     0.5015
+    ]
+   ]
   },
   {
    "name": "sucker ground, 3",
@@ -359,7 +404,10 @@
    "rule": "M25 J38 J39 M11",
    "why": "dots in a row are not islands: the dark ground is laid whole and the dots go on it; 45 deg is the angle that the fewest suckers (9 of 79) come within 15 deg of",
    "base": "line_colour",
-   "group": "sucker ground"
+   "group": "sucker ground",
+   "on": [
+    "arm tentacle, right"
+   ]
   },
   {
    "name": "sucker ground, 4 and 7",
@@ -400,7 +448,11 @@
    "rule": "M25 J38 J39 M11 L2",
    "why": "dots in a row are not islands: the dark ground is laid whole and the dots go on it; 45 deg is the angle that the fewest suckers (9 of 79) come within 15 deg of",
    "base": "line_colour",
-   "group": "sucker ground"
+   "group": "sucker ground",
+   "on": [
+    "tentacle, left",
+    "tentacle, lower left"
+   ]
   },
   {
    "name": "sucker ground, 6",
@@ -430,7 +482,10 @@
    "rule": "M25 J38 J39 M11",
    "why": "dots in a row are not islands: the dark ground is laid whole and the dots go on it; 45 deg is the angle that the fewest suckers (9 of 79) come within 15 deg of",
    "base": "line_colour",
-   "group": "sucker ground"
+   "group": "sucker ground",
+   "on": [
+    "tentacle, lower middle"
+   ]
   },
   {
    "name": "sucker ground, 8",
@@ -455,7 +510,10 @@
    "rule": "M25 J38 J39 M11",
    "why": "dots in a row are not islands: the dark ground is laid whole and the dots go on it; 45 deg is the angle that the fewest suckers (9 of 79) come within 15 deg of",
    "base": "line_colour",
-   "group": "sucker ground"
+   "group": "sucker ground",
+   "on": [
+    "tentacle, lower right"
+   ]
   },
   {
    "name": "sucker ground, 5",
@@ -485,7 +543,10 @@
    "rule": "M25 J38 J39 M11",
    "why": "dots in a row are not islands: the dark ground is laid whole and the dots go on it; 45 deg is the angle that the fewest suckers (9 of 79) come within 15 deg of",
    "base": "line_colour",
-   "group": "sucker ground"
+   "group": "sucker ground",
+   "on": [
+    "tentacle, right"
+   ]
   },
   {
    "name": "suckers, 2",
@@ -494,6 +555,7 @@
    "pieces": [
     25,
     27,
+    28,
     30,
     31,
     33,
@@ -506,7 +568,8 @@
    "direction": "across",
    "rule": "S4 S3 J38 L3",
    "why": "one round satin per sucker, laid on the ground without cutting it; the ones 1.0-1.5 mm wide are short, so satin is allowed",
-   "group": "suckers"
+   "group": "suckers",
+   "of": "arm tentacle, left"
   },
   {
    "name": "suckers, 3",
@@ -525,13 +588,15 @@
    "direction": "across",
    "rule": "S4 S3 J38 L3",
    "why": "one round satin per sucker, laid on the ground without cutting it; the ones 1.0-1.5 mm wide are short, so satin is allowed",
-   "group": "suckers"
+   "group": "suckers",
+   "of": "arm tentacle, right"
   },
   {
    "name": "suckers, 4",
    "name_ko": "빨판(왼쪽 다리)",
    "kind": "dot",
    "pieces": [
+    40,
     41,
     43,
     45,
@@ -547,7 +612,8 @@
    "direction": "across",
    "rule": "S4 S3 J38 L3",
    "why": "one round satin per sucker, laid on the ground without cutting it; the ones 1.0-1.5 mm wide are short, so satin is allowed",
-   "group": "suckers"
+   "group": "suckers",
+   "of": "tentacle, left"
   },
   {
    "name": "suckers, 7",
@@ -575,7 +641,8 @@
    "direction": "across",
    "rule": "S4 S3 J38 L3",
    "why": "one round satin per sucker, laid on the ground without cutting it; the ones 1.0-1.5 mm wide are short, so satin is allowed",
-   "group": "suckers"
+   "group": "suckers",
+   "of": "tentacle, lower left"
   },
   {
    "name": "suckers, 6",
@@ -602,7 +669,8 @@
    "direction": "across",
    "rule": "S4 S3 J38 L3",
    "why": "one round satin per sucker, laid on the ground without cutting it; the ones 1.0-1.5 mm wide are short, so satin is allowed",
-   "group": "suckers"
+   "group": "suckers",
+   "of": "tentacle, lower middle"
   },
   {
    "name": "suckers, 8",
@@ -618,20 +686,23 @@
     92,
     95,
     98,
-    99
+    99,
+    101
    ],
    "layer": 16,
    "type": "blob",
    "direction": "across",
    "rule": "S4 S3 J38 L3",
    "why": "one round satin per sucker, laid on the ground without cutting it; the ones 1.0-1.5 mm wide are short, so satin is allowed",
-   "group": "suckers"
+   "group": "suckers",
+   "of": "tentacle, lower right"
   },
   {
    "name": "suckers, 5",
    "name_ko": "빨판(오른쪽 다리)",
    "kind": "dot",
    "pieces": [
+    39,
     42,
     44,
     46,
@@ -651,7 +722,8 @@
    "direction": "across",
    "rule": "S4 S3 J38 L3",
    "why": "one round satin per sucker, laid on the ground without cutting it; the ones 1.0-1.5 mm wide are short, so satin is allowed",
-   "group": "suckers"
+   "group": "suckers",
+   "of": "tentacle, right"
   },
   {
    "name": "suckers, the two largest",
@@ -737,6 +809,7 @@
   "25": [0.14378, 0.46625, 0],
   "26": [0.84329, 0.48825, 0],
   "27": [0.15302, 0.49175, 0],
+  "28": [0.13448, 0.4944, 0],
   "29": [0.82666, 0.51175, 0],
   "30": [0.17888, 0.51925, 0],
   "31": [0.15302, 0.52325, 0],

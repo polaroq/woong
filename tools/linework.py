@@ -75,16 +75,30 @@ def runs(E, B, own, at, chains, C_of, keep=6):
             k = int(l // 2); sd = 1 if l % 2 else -1; j = g[r]; ok = K[j] == k; s = np.where(ok, S[j], -1)
             if not ok.any(): continue
             if not ok.all(): f = np.flatnonzero(ok); s = s[f[np.abs(np.arange(len(s))[:, None] - f[None]).argmin(1)]] if len(s) * len(f) < 4e6 else np.interp(np.arange(len(s)), f, s[f]).round().astype(int)
-            T = C_of[k]['T'][s]; way = 1 if float((E.D[j] * T).sum()) >= 0 else -1; nx, pv = lab[(y + 2) % n], lab[(x - 3) % n]; tw = lambda o: o >= 0 and o // 2 == k and o != l      # (the outline goes round the stroke's own end, from one side of it to the other)
-            out.append(dict(k=k, way=way, i=j, s=s, turn=(False if whole else bool(tw(pv)), False if whole else bool(tw(nx))), sd=sd, whole=whole))
+            nx, pv = lab[(y + 2) % n], lab[(x - 3) % n]; tw = lambda o: o >= 0 and o // 2 == k and o != l      # (the outline goes round the stroke's own end, from one side of it to the other)
+            c = C_of[k]; far = max(4 * 2 * float(np.median(c['H'])), 40.0) / STEP; gap = lambda a, b: min(abs(int(a) - int(b)), c['n'] - 1 - abs(int(a) - int(b))) if c['closed'] else abs(int(a) - int(b))
+            if whole and not c['closed']:                            # a stroke that goes round a whole thing: its edge begins and ends where the stroke does, not where the outline happens to be counted from
+                m = int(np.argmax(np.abs(s - np.roll(s, 1))))
+                if gap(s[m], s[m - 1]) > far: j, s = np.roll(j, -m), np.roll(s, -m)
+            b_ = [m + 1 for m in np.flatnonzero(np.abs(np.diff(s)) > far) if gap(s[m], s[m + 1]) > far]      # and where the outline passes from one place of a stroke to one far along it (it runs into itself) one run ends and another begins
+            for a, b in zip([0] + b_, b_ + [len(j)]):
+                if b - a < 3: continue
+                T = c['T'][s[a:b]]; way = 1 if float((E.D[j[a:b]] * T).sum()) >= 0 else -1; round_ = whole and c['closed'] and not b_
+                out.append(dict(k=k, way=way, i=j[a:b], s=s[a:b], turn=(False if whole or a else bool(tw(pv)), False if whole or b < len(j) else bool(tw(nx))), sd=sd, whole=round_))
         for a in range(here, len(out)): out[a]['nb'] = (out[a - 1] if a > here else out[-1], out[a + 1] if a + 1 < len(out) else out[here]) if len(out) - here > 1 else (None, None)
     return out, K, S
 
-def _give(E, C_of, q, late, m):
-    """The last (late) or first m points of the run q, in the order of the outline, go to the run next to it there"""
+def _give(E, C_of, q, late, m, to=None):
+    """The last (late) or first m points of the run q, in the order of the outline, go to the run next to it there; to: [strokes] - only to one of these, if there are any (one that
+    has no edge of its own there yet gets a run of its own, which is returned)"""
     m = int(min(m, len(q['i']))); z = q['nb'][1 if late else 0]
-    if m < 1: return
+    if m < 1: return None
     mv = q['i'][-m:] if late else q['i'][:m]; q['i'], q['s'] = (q['i'][:-m], q['s'][:-m]) if late else (q['i'][m:], q['s'][m:])
+    if to and (z is None or z['k'] not in to):
+        P = E.P[mv]; d, k = min((float(cKDTree(C_of[t]['C']).query(P)[0].mean()), t) for t in to); c = C_of[k]; at = cKDTree(c['C']).query(P)[1].astype(int); T = c['T'][at]; v = P - c['C'][at]; way = 1 if float((E.D[mv] * T).sum()) >= 0 else -1
+        new = dict(k=k, way=way, i=mv, s=np.maximum.accumulate(at) if way > 0 else np.minimum.accumulate(at), turn=(False, False), sd=1 if float((T[:, 0] * v[:, 1] - T[:, 1] * v[:, 0]).sum()) > 0 else -1, whole=False, nb=(q, z) if late else (z, q)); q['nb'] = (q['nb'][0], new) if late else (new, q['nb'][1])
+        if z is not None: z['nb'] = (new, z['nb'][1]) if late else (z['nb'][0], new)
+        return new
     if z is None or z is q or z['k'] == q['k'] or not len(z['i']) or np.hypot(*(E.P[z['i'][0 if late else -1]] - E.P[mv[-1 if late else 0]])) >= 4: return
     c = C_of[z['k']]; s0 = int(z['s'][0 if late else -1]); r = np.arange(max(s0 - m - 8, 0), min(s0 + m + 9, c['n'])); near = r[np.hypot(*(E.P[mv][:, None] - c['C'][r][None]).transpose(2, 0, 1)).argmin(1)]
     z['i'], z['s'] = (np.concatenate([mv, z['i']]), np.concatenate([near, z['s']])) if late else (np.concatenate([z['i'], mv]), np.concatenate([z['s'], near]))
@@ -109,23 +123,37 @@ def mouths(E, segs, C_of, lean=30.0, bend=14.0):
     the other: the rounded corner by which the edge turns off into the mouth, and, where the running stroke is much wider before the mouth than behind it (a line and a fold drawn
     as one, that part there), the last bit of its wide edge: its rail may not jump inwards at the notch, it leaves the edge earlier and slants over at `lean` degrees at most; the
     other stroke begins there, thin, beside it."""
-    by = {}
+    by = {}; more = []; ends = {}
     for q in segs:
         if len(q['i']): by.setdefault((q['k'], q['sd']), []).append(q)
-    def give(q, end, m): _give(E, C_of, q, (end == 1) == (q['way'] > 0), min(m, len(q['i']) - 6))      # end 1: where the stroke runs to
+    def ending(k, sd, sa, sb):                                       # the strokes that end at stroke k between its samples sa and sb, on its side sd
+        c = C_of[k]; out = []; n = c['n'] - 1
+        if k not in ends:
+            t = cKDTree(c['C']); ends[k] = [(j, int(t.query(x['C'][e])[1]), float(np.hypot(*(x['C'][e] - c['C'][int(t.query(x['C'][e])[1])]))), x['C'][min(int(30 / STEP), x['n'] - 1)] if e == 0 else x['C'][max(x['n'] - 1 - int(30 / STEP), 0)]) for j, x in C_of.items() if j != k and not x['closed'] for e in (0, -1)]
+        for j, s, d, far in ends[k]:
+            if d > c['H'][s] + 4: continue
+            x = (s - sa) % n if c['closed'] else s - sa; y = (sb - sa) % n if c['closed'] else sb - sa; m = 2 * float(np.median(c['H'])) / STEP; v = far - c['C'][s]
+            if -m <= x <= y + m and (c['T'][s][0] * v[1] - c['T'][s][1] * v[0]) * sd > 0: out.append(j)
+        return out
+    def give(q, end, m, to):                                         # end 1: where the stroke runs to
+        r = _give(E, C_of, q, (end == 1) == (q['way'] > 0), min(m, len(q['i']) - 6), to)
+        if r is not None: more.append(r)
     for (k, sd), v in by.items():
         c = C_of[k]; v = sorted((q for q in v if not q['whole']), key=lambda q: float(q['s'].mean())); pairs = list(zip(v, v[1:])) + ([(v[-1], v[0])] if c['closed'] and len(v) > 1 else []); w = 2 * float(np.median(c['H']))
         for a, b in pairs:                                           # a ends at the mouth, b begins behind it (as the stroke runs)
             if min(len(a['i']), len(b['i'])) < 12: continue
+            to = ending(k, sd, int(a['s'].max()), int(b['s'].min()))
             for q, end in ((a, 1), (b, 0)):                          # the rounded corner
                 g, sm = (q['i'], q['s']) if (end == 1) == (q['way'] > 0) else (q['i'][::-1], q['s'][::-1]); P = E.P[g[-int(2.2 * w) - 8:]]; T = c['T'][sm[-int(2.2 * w) - 8:]]; m = len(P); d = _u(P[np.minimum(np.arange(m) + 2, m - 1)] - P[np.maximum(np.arange(m) - 2, 0)]); T = T if end == 1 else -T
                 an = np.degrees(np.arctan2(T[:, 0] * d[:, 1] - T[:, 1] * d[:, 0], (T * d).sum(1)))[::-1]; i0, i1 = int(0.3 * w), int(1.2 * w); ref = float(np.median(an[i0:i1])) if m > i0 + 4 else float(np.median(an)); n_ = 0
-                while n_ < min(0.8 * w, m - 4) and abs(an[n_] - ref) > bend: n_ += 1
-                if 0 < n_ < min(0.8 * w, m - 4): give(q, end, n_)
+                z = q['nb'][1 if (end == 1) == (q['way'] > 0) else 0]; lim = min(0.8 * min(w, 2 * float(np.median(C_of[z['k']]['H'])) if z is not None else w), m - 4)      # (a corner is rounded by less than the thinner of the two is wide: beyond that it is the bend of a wide fold's own edge)
+                while n_ < lim and abs(an[n_] - ref) > bend: n_ += 1
+                if 0 < n_ < lim: give(q, end, n_, to)
             ga, gb = (a['i'][-1] if a['way'] > 0 else a['i'][0]), (b['i'][0] if b['way'] > 0 else b['i'][-1]); A, B = E.P[ga], E.P[gb]; sa, sb = (int(a['s'][-1] if a['way'] > 0 else a['s'][0]), int(b['s'][0] if b['way'] > 0 else b['s'][-1])); u = _u(c['T'][sa] + c['T'][sb]); N = np.array([-u[1], u[0]]) * sd; h, l = float((A - B) @ N), float((B - A) @ u)
             need = abs(h) / math.tan(math.radians(lean)) - l
             if abs(h) < 0.25 * w or need < 2 or need > 4 * w: continue
-            give(a, 1, need) if h > 0 else give(b, 0, need)          # (the wide side gives way)
+            give(a, 1, need, to) if h > 0 else give(b, 0, need, to)  # (the wide side gives way)
+    segs += more
 
 def taut(E, K, d, L, N, w):
     """From K straight on along d for L, inside the ink: where the outline stands in the way (the notch beside the stroke) the line goes round it, stretched like a rubber band.
