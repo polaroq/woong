@@ -1,6 +1,6 @@
 """Judgement and layers: what every thing in the picture is sewn as, and how the layers are cut.
 
-usage: python punch.py <image> <out_dir> [--mm 100] [--plan judgement.json] [--satin ins] [--no-sew]      (this engine is the default)
+usage: python punch.py <image> <out_dir> [--mm 100] [--plan object_plan.json] [--no-sew]
 
 Everything in the picture is a thing, and a thing is sewn one way. Nothing is left over to be patched afterwards.
 The judgement goes from the whole to the part: what kind of picture, then what the objects are, then the technique of each
@@ -23,29 +23,26 @@ object. Widths decide nothing before that; they only say whether the chosen tech
                                 The model of a tatami figure is made twice: the first pass ends at this decision (refigure),
                                 the second is given the areas (fig) and cuts the colour at hairline width instead of at
                                 the width of a satin.
-                  illustration  several colours, with or without a line colour: steps 1 to 4 as below.
-                A judge who can see the picture may say otherwise (plan: picture.kind, picture.texture).
-  1. see        the flat colour map, and the line colour if the picture has one (punch.line_colour, punch.plan_parts).
-                In an illustration, where a disc of the widest satin fits, the line colour is a solid area (a body); the
-                rest of it is line work that hangs on the bodies. That holds for a piece of it that stands by itself too,
-                if it is wider than a split satin goes.
-     outline over an area   an outline that runs along bare cloth into a dark area and out of it again is one outline: the
-                area is laid first and the outline runs on over its edge (outline_over_areas). Only along bare cloth:
-                beside another colour the area is its own edge, and no band of satin is laid in it.
-  2. things     pieces of one colour joined through the line work on and between them are one thing (a jacket with its
-                folds). A judge who can see the picture may regroup the pieces (object plan): what it names are things,
-                the rest is grouped as above. Solid dark areas and standalone dark pieces are things too.
-     line work  all of it is read at once as strokes (strokes.py): centre lines with a width that meet in hubs, one stroke
-                running through a hub and the others stopping under it. Nothing is cut off by distance or by width first.
-                What a stroke is, is read where it runs: at every rung the thing at its left rail and the thing at its
-                right rail. Two different things: an outline there. The same thing: a mark on that thing (a fold, a spot).
-                So a fold that hangs on the outline is one wedge from its tip to its root under the outline, and the outline
-                runs past it at its own width.
-     dark on dark   between a solid dark area and the line work of the same ink the drawing has no edge, so none is made: a
-                stroke has two real edges (another colour, or the cloth). Ink between the solid and one real edge (its rim),
-                a tail the solid runs out in, and what the strokes leave uncovered next to it belong to the solid and are
-                sewn with it; a stroke that passes along the solid keeps its own width there. This is settled before the
-                things are made (the solids grow by their rims), so every later step sees the same solids.
+                  illustration  several colours, with or without a line colour: steps 1 to 5 as below.
+                A judge who can see the picture may say otherwise (plan: picture.kind, picture.texture, picture.line_colour,
+                picture.edge). The edge of a patch comes first: its satin border lies around the drawing, clear of the
+                lettering (patchedge.py).
+  1. lettering  a letter is not a shape. Words are found and read before anything else (lettering/), every letter is one
+                thing whatever pieces it is drawn in, and it is sewn stroke by stroke the way that letter is written; the
+                shadow of a word lies under it.
+  2. things     pieces of one colour joined through the line work on and between them, or through what lies on them, are one
+                thing (a jacket with its folds). A judge who can see the picture may regroup the pieces (object plan,
+                judge_guide.md): what it names are things, the rest is grouped as above.
+     line colour  one colour of thread is used for four things that run into each other: contours, marks, shadows, grounds.
+                They are taken apart by what they separate, not by their width (inkparts.py): each contour is taken out at
+                its own width all along, what is left are whole parts, judged one by one. A dark area is laid first and the
+                contour runs on over its edge; where dark only meets a colour and no line is drawn, none is made.
+     line work  the contours and marks are read at once as strokes (strokes.py): centre lines with a width that meet in hubs,
+                one stroke running through a hub (the contour of the thing in front) and the others stopping under it. What a
+                stroke is, is read where it runs: at every rung the thing at its left rail and the thing at its right rail.
+                Two different things: an outline there. The same thing: a mark on that thing (a fold, a spot). So a fold that
+                hangs on the outline is one wedge from its tip to its root under the outline, and the outline runs past it at
+                its own width.
   3. technique  one decision per thing, made by trying it on the very shape that will be sewn:
                   one satin column over the whole thing     a band, a dot, a wedge
                   one satin column per piece                a band cut into rows by lines
@@ -61,7 +58,8 @@ object. Widths decide nothing before that; they only say whether the chosen tech
                 where they touch; larger before smaller; the line colour after the colours; the outline last.
                 The silhouette of a fill is everything it is seen in, everything that lies on it, its side of every line (to
                 the middle, at most lap_under_stroke_max_mm) and tuck_under_fill_mm under what touches it and is sewn later.
-  5. stops      the order of colours with the fewest stops in which every thing comes after what it waits for
+  5. stops      the order of colours with the fewest stops in which every thing comes after what it waits for; inside a stop
+                fills, then satins, then line work, a stroke that stops under another before it (punch.order_group)
   6. vectors    every silhouette is traced as smooth closed curves: layers.svg (one layer per stop, one group per thing, in
                 sewing order) and the fills of design.svg
   7. check      the finished plan is measured the way the checker measures it (result_check.holes_of, the same function): a
@@ -85,7 +83,6 @@ def nearest_colour(say, rgb, among):
     except ValueError: return None
     return min(among, key=lambda x: sum(abs(int(rgb[x][i]) - v[i]) for i in range(3))) if len(among) else None
 
-SATINISH = ('satin', 'dot', 'strokes', 'run')
 FONT = '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'
 
 def crop(sl, pad, H, W): return (slice(max(sl[0].start - pad, 0), min(sl[0].stop + pad, H)), slice(max(sl[1].start - pad, 0), min(sl[1].stop + pad, W)))
@@ -1382,7 +1379,7 @@ _MODEL = {}
 def build(path, out_dir, size_mm, deny=(), plan_path=None):
     """The same call as punch.build. The model (things, techniques, layers) is made once per picture; a second pass, asked for
     when a connector was left bare, only routes again."""
-    key = (os.path.abspath(path), size_mm, plan_path, P.SATIN_BY)
+    key = (os.path.abspath(path), size_mm, plan_path)
     if key not in _MODEL:
         _MODEL.clear(); op = plan_of(path, out_dir, size_mm, plan_path); Mo = model(path, out_dir, size_mm, op); force = {}; fig = None
         if Mo.get('refigure'): fig = Mo['refigure']; Mo = model(path, out_dir, size_mm, op, fig=fig)      # a figure in one colour that is tatami: made again with its areas given
@@ -1398,7 +1395,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
         for o in u['objs']:
             for k_ in ('entry', 'exit', 'travel', 'trim_after', 'stop', 'color', 'late'): o.pop(k_, None)
             if o['kind'] == 'net': o['root'] = o['last'] = None
-    seq = []; plan = dict(image=os.path.basename(path), size_mm=[W / PPM, H / PPM], paper_color=Mo['paper'], colors=len(Mo['colors']), engine='layers', satin_by=P.SATIN_BY, stops=[], warnings=[])
+    seq = []; plan = dict(image=os.path.basename(path), size_mm=[W / PPM, H / PPM], paper_color=Mo['paper'], colors=len(Mo['colors']), engine='layers', stops=[], warnings=[])
     plan['line_colour'] = hexof(rgb[ink]) if ink is not None else None
     plan['line_colour_read'] = Mo['role']                           # how every colour was read: what it outlines, how thick it is (punch.line_colour)
     if Mo['shades']: plan['shades_joined'] = [list(x) for x in Mo['shades']]      # two shades that were one colour (vectorize.one_shade)
@@ -1406,6 +1403,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
     if Mo['frame']: plan['frame'] = [round(v, 5) for v in Mo['frame']]      # the part of the canvas the picture fills (x, y, width, height), if the border of a patch needed room around it
     if Mo['patch']: ys, xs = np.nonzero(art); plan['patch'] = dict(Mo['patch'], finished_mm=[round(float(xs.max() - xs.min() + 1) / PPM, 1), round(float(ys.max() - ys.min() + 1) / PPM, 1)])
     if Mo['rim_mm2']: plan['paper_rim_mm2'] = Mo['rim_mm2']        # soft edge of the paper's own colour around the drawing, not sewn (vectorize.paper_rim)
+    on_top = [0, 0]
     for sid, (c, us) in enumerate(Mo['stops']):
         pos = seq[-1]['bpts'].mean(0) if seq else np.array([W / 2, H / 2]); done_ids = set(); objs = []
         for cls in ((0,), (1,), (2, 3)):                            # fills, satin on them, then the line work: marks first and the outline last, but a stroke that stops under another always before it
@@ -1413,7 +1411,8 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
             for u in us:
                 for o in units[u]['objs'] if units[u]['cls'] in cls else ():
                     o['late'] = units[u]['cls'] == 3; grp.append(o)
-            og, pos = P.order_group(grp, pos, done_ids); objs += og
+            lost = []; og, pos = P.order_group(grp, pos, done_ids, lost); objs += og
+            for x, o in lost: x['above'] = [o_ for o_ in grp if any(y is x for y in o_.get('dep_objs', ()))]; on_top[P.end_over(x, o, H, W)] += 1      # (what lies under nothing any more ends at the edge of what it stops at)
         for o in objs: o['stop'] = sid; o['color'] = c; seq.append(o)
         ts = [things[units[u]['tid']] for u in us]
         plan['stops'].append(dict(color=hexof(rgb[c]), things=len(us), fills=sum(o['kind'] == 'fill' for o in objs), satins=sum(o['kind'] == 'satin' for o in objs), runs=sum(o['kind'] == 'net' for o in objs),
@@ -1437,6 +1436,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
     for c, info in Mo['infos'].items(): strokes[hexof(rgb[c])] = dict(info)
     for t in things[1:]:                                           # the same words as punch.py, so one check reads both: nothing is patched here
         s = strokes.setdefault(hexof(rgb[t['col']]), {}); s.setdefault('blobs', 0); s.setdefault('pocket_fills', 0); s['left_out'] = s.get('left_out', 0) + Mo['left_out'].get(t['id'], 0)
+    plan['ends_on_top'] = dict(cut_at_the_edge=on_top[1], as_they_were=on_top[0])      # strokes that stop under each other in a circle: one end of each circle lies on top
     plan.update(color_stops=len(stops_rgb), stop_colors=[hexof(x) for x in stops_rgb], objects=len(seq), route=route, strokes=strokes, checks=Mo['checks'], not_honoured=Mo['notes'], times=Mo['times'],
                 three_layer_mm2=round(float((Mo['layers'] > R('max_cover_layers')).sum()) / PPM ** 2, 1), run_line_mm2=round(float(Mo['run_area'].sum()) / PPM ** 2, 1), origin_px=[float(Mo['origin'][0]), float(Mo['origin'][1])],
                 layer_panels=Mo['panels'], vector_paths=Mo['vector'][0], vector_nodes=Mo['vector'][1])

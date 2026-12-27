@@ -421,6 +421,20 @@ With geometry alone the rule reproduces half of the real piece ends (549 of 1111
 
 **What is possible at most** [rule3]. If the running line were always chosen as in the real file, the rule would find 57 % of the ends and be right in 76 % (trade 49 / 81; on the seven trade designs of the reading test 47 / 80, where reading reached 45 / 76). If every junction were decided as in the real file: 72 / 89 (trade 65 / 95). What is then still missing are the cuts at mild corners and on smooth lines.
 
+## Strokes that wait for each other in a circle [own finding, 2026-12-27]
+"The stroke that stops goes in under the other one and is sewn before it" gives every stopping end a wish about the order. In the 22 commented pictures 10 have places
+where these wishes contradict each other (A under B, B under C, C under A): 46 wishes that no order can fulfil (fox 11, octopus 12, moth 7, flash_04 4, good_roll 5, radio 3,
+the others 1 each). Until now the sorter broke the circle at the first stroke it met; the end that then lay on top ran half way across the other stroke (the body line of the
+moth drawing across its wing outline, up to 9.8 mm² of overlap).
+
+Rule in the engine (`punch.kept_waits`, `punch.end_over`):
+1. The wishes are kept in the order of what breaking them would show: how far the stroke runs in under the other (overlap / half width). The one that costs least is given up.
+2. An end that has to lie on top is cut where it would be a butt join: `end_on_top_lap_mm` 0.4 mm past the near edge of the other stroke, following that edge. It is left as it
+   was if that would leave cloth bare (more than 0.1 mm²).
+
+After it 23 wishes are given up, 18 of them cut at the edge, 5 left as they were (a pointed tip, or cloth would show). Holes: none new; trims within ±2 per picture.
+Basis for the 0.4 mm: J19 (0.3 mm lap of two strokes), J20 (0.6 mm where they meet obliquely). How deep such ends go in trade files was not measured: own number.
+
 ### Inferences
 - Use the front-part question as the main decision and the straightest pair as the fallback. In a program that means: draw the numbered junctions on the picture, ask a vision model per junction which part lies in front (the reading test was itself done by such a model), use the geometric choice where it is unsure, and show those places to the user.
 - Do not tune towards more cuts to raise "found". A missing cut at a mild corner costs nothing, a wrong running line shows. For the client's eye the junctions matter most.

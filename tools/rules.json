@@ -280,21 +280,6 @@
   "source": "guess",
   "note": "least depth inside the cover a connector may have, so narrow satins can still carry one along their middle"
  },
- "touch_under_mm": {
-  "value": 0.5,
-  "source": "guess",
-  "note": "a stroke within this distance of a fill counts as sitting on or beside it and is sewn after it"
- },
- "touch_min_mm2": {
-  "value": 0.3,
-  "source": "guess",
-  "note": "smallest contact that counts for the rule above"
- },
- "on_top_thinner_ratio": {
-  "value": 1.2,
-  "source": "guess",
-  "note": "where strokes of two colours touch, the colour whose strokes are thinner by this factor is sewn later (Q1: details, then outlines)"
- },
  "seconds_per_color_change": {
   "value": 8,
   "source": "page",
@@ -314,21 +299,6 @@
   "value": 0.1,
   "source": "guess",
   "note": "how far a run stitch may cut a curve; Ink/Stitch default is 0.2"
- },
- "hole_fill_below_mm": {
-  "value": 1.0,
-  "source": "excerpt",
-  "note": "M15: a hole under 1 mm wide in a shape is filled and its detail sewn on top; wider openings that show the colour underneath stay open"
- },
- "satin_in_drawing_min_ratio": {
-  "value": 3.0,
-  "source": "guess",
-  "note": "no longer used: in a drawing of run lines a stroke keeps its satin where the shape is thin_satin_below_mm wide or more over most of its length (it was: only if this many times longer than wide, which left short thick shapes as bare run lines)"
- },
- "uniform_thin_factor": {
-  "value": 1.3,
-  "source": "guess",
-  "note": "small thin lettering is drawn with edge run lines only if nine tenths of its stroke length is thinner than this times 1.5 mm; otherwise it keeps satin"
  },
  "blob_solidity": {
   "value": 0.88,
@@ -415,45 +385,10 @@
   "source": "guess",
   "note": "A colour area under line work whose strokes are good ones is sewn as satin bands, not as a flat fill, if at least this share of it is long bands (band_min_aspect). Measured: clock ring 0.86, beak 0.81; fur, cloth, hands and feet of the four mascots 0.00-0.63."
  },
- "thick_stretch_min_widths": {
-  "value": 2.0,
-  "source": "guess",
-  "note": "ink_parts (layers.py): a thick place in the line colour (a disc of the widest plain satin fits) is an area only if its thick core is longer than this many of its own widths (core area >= this x width squared); a shorter one is the thick part of a stroke and stays in its satin column, with split stitches. From the research note illustration_outline_satin.md: 'more than 6 mm over a stretch longer than about 2x its width: cut that stretch out as a fill'. Measured: fold shadow wedges of the mascots 0.4-0.7 width squared; the strokes of a bold kanji 4.6; a shadow area of a skull 5 or more"
- },
  "like_width_ratio": {
   "value": 1.25,
   "source": "guess",
   "note": "ink_parts (layers.py): parts of the line colour are alike if their thick widths are within this factor (line work: its local width). A free part goes with the like parts around it if there is more of them than of its own kind; an area takes the line work that hangs on it and is at least its width / this wide. Measured: the strokes of one bold kanji sheet are 6.5-7.4 mm (within 1.15); a fold shadow next to a deep shadow differs by 1.35 or more. Also strokes.one_way: lines whose middle widths are within this factor are one kind and are sewn one way (all of them run or all of them satin)"
- },
- "like_reach_widths": {
-  "value": 2.0,
-  "source": "guess",
-  "note": "ink_parts (layers.py): ... and stand within this many of its widths from it"
- },
- "over_edge_end_split_deg": {
-  "value": 135,
-  "source": "guess",
-  "note": "outline_over_areas: a line ends at the side of an area (and does not run on along its edge) if the edge of the area runs apart from its two rails by this angle or more"
- },
- "over_edge_corner_deg": {
-  "value": 55,
-  "source": "guess",
-  "note": "outline_over_areas: a sharp turn of the edge, measured between two chords of one line width"
- },
- "over_edge_corner_every_widths": {
-  "value": 8.0,
-  "source": "guess",
-  "note": "outline_over_areas: beside another colour an outline has no more than one sharp turn in this many widths of the drawing's lines; an edge with more is jagged (fur, flames): the edge of the area itself. On bare cloth: over_edge_cloth_corner_every_widths"
- },
- "over_edge_cloth_corner_every_widths": {
-  "value": 3.0,
-  "source": "guess",
-  "note": "outline_over_areas: on bare cloth the outline runs over the edge of a dark area unless that edge turns sharply more often than once in this many line widths (fine fur: the edge of the area itself). Feathers and spikes with sides a few line widths long are corners of an outline. Beside another colour the stricter over_edge_corner_every_widths holds: the zigzag between a dark fur patch and the fur beside it stays the edge of the area (the user: 'sew this part together in tatami')"
- },
- "over_edge_keep_share": {
-  "value": 0.5,
-  "source": "guess",
-  "note": "outline_over_areas: the outline runs on over the edge of a dark area if beside all its outlines something is left that a fill can be sewn in: at least fill_min_mm2, and at least this share of it at least fill_narrow_part_mm wide, the small things that lie on it closed (the user: 'fill the part without the outline with tatami', 'I would continue the satin along the edge of the tatami'). If not, the area keeps its edge and stays a fill - unless its outline along the cloth alone takes this share of it: then it never was an area and is line work altogether"
  },
  "part_tip_stroke_below_mm": {
   "value": 2.0,
@@ -485,11 +420,6 @@
   "source": "page",
   "note": "D2, G2, M14: touching fills of one colour differ in angle by at least 10 degrees (was 20, a guess; the plan checker already asked for 10)"
  },
- "dark_shape_min_mm2": {
-  "value": 4,
-  "source": "guess",
-  "note": "smallest dark mark that gets a number (was 15, when marks were cut out by width)"
- },
  "dot_row_gap_mm": {
   "value": 3.0,
   "source": "guess",
@@ -510,11 +440,6 @@
   "source": "guess",
   "note": "dots on a ground are only taken from a colour of which at least this share of the area is such dots; compact fragments of a colour that is mostly larger shapes stay part of those shapes"
  },
- "band_min_cover": {
-  "value": 0.8,
-  "source": "guess",
-  "note": "object plan: a piece named as one satin (satin_band, split_satin, blob) is sewn as one column only if that column covers at least this share of it; otherwise it is sewn by the stroke logic and reported in not_honoured"
- },
  "visible_hop_max_mm": {
   "value": 0.5,
   "source": "page",
@@ -529,11 +454,6 @@
   "value": 0.2,
   "source": "guess",
   "note": "a run that is meant to be hidden under later stitching may lie open on the cloth or on another colour for no more than this; else the thread is trimmed. Half a thread width. Octopus: the cream run from one eye to the other came out as a light dot between two black lines"
- },
- "mark_min_reach_mm": {
-  "value": 0.5,
-  "source": "guess",
-  "note": "line colour with the same neighbour on every side is a mark (fold wedge, spot, shadow) only if it reaches at least this far from the outline band; a thinner rim along the band stays with the band"
  },
  "solid_cut_max_share": {
   "value": 0.5,
@@ -614,11 +534,6 @@
   "value": 0.25,
   "source": "guess",
   "note": "strokes.py: a branch is a clean ribbon where the chord across it is at most this much longer than the circle that fits there is wide (a wedge of 70 degrees still passes); longer means the chord runs out into something that joins there"
- },
- "rail_root_factor": {
-  "value": 1.5,
-  "source": "guess",
-  "note": "strokes.py: where a stroke stops under another, its root follows the real edge of the shape up to this many model widths from its middle (the fillet in the corner of a junction belongs to the stroke that stops, so the through stroke keeps a clean edge)"
  },
  "rail_flare_max": {
   "value": 0.7,
@@ -994,5 +909,10 @@
   "value": 1.2,
   "source": "own number; Campbell: a thin line shows best as a wider satin partly covered by what lies on it",
   "note": "a column of a shadow is made at least so wide, the rest of it lies under the letter"
+ },
+ "end_on_top_lap_mm": {
+  "value": 0.4,
+  "source": "measured + own",
+  "note": "where strokes stop under each other in a circle one end of the circle has to lie on top: it ends this far over the near edge of the stroke it stops at. J19: a stopping stroke ends 0.3 mm inside the other, J20: 0.6 mm where they meet obliquely; between the two. In trade files 11 of 109 ends come after the running line (outline_dividing.md, section 4); how deep those lie was not measured"
  }
 }

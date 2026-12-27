@@ -21,16 +21,6 @@ def run(tool, src, dst, ids=(), limit=600, **opts):
 def export(src, dst): return run('output', src, dst, format=os.path.splitext(dst)[1][1:])
 def picture(src, dst, realistic=True): return run('png_realistic' if realistic else 'png_simple', src, dst)
 
-def check(src, tmp=None):
-    """Ink/Stitch's own check of a file. -> {message: how many objects} (errors and warnings together)"""
-    import re, collections, tempfile
-    out = tmp or tempfile.mktemp(suffix='.svg'); ok, said = run('troubleshoot', src, out)
-    if not ok: return {'could not run': 1}
-    t = open(out, errors='replace').read(); i = t.find('Troubleshoot'); seg = t[i:] if i > 0 else ''
-    c = collections.Counter(re.findall(r'<tspan[^>]*>([^<]{3,80})</tspan>', seg)); skip = ('Troubleshoot', 'Warnings', 'Errors', 'Possible solutions', 'Type Warnings')
-    if not tmp: os.remove(out)
-    return {k: v for k, v in c.items() if k not in skip and not k.startswith('*') and not k.rstrip().endswith(('.', ',')) and (v > 1 or len(k) < 45) and k[0].isupper() and ' ' in k and len(k.split()) < 7}
-
 def lettering(text, font, dst_zip, scale=100, formats='dst,svg', empty=None):
     """A word in one of Ink/Stitch's ready-made embroidery fonts (names: the 'name' in each font.json). -> zip with the files"""
     import tempfile

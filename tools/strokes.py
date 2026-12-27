@@ -66,13 +66,6 @@ def resample(pts, step, *vals):
         v = np.asarray(v)
         out.append(np.interp(t, s, v) if v.dtype.kind == 'f' else v[np.clip(np.searchsorted(s, t), 0, len(v) - 1)])
     return tuple(out)
-def resample_n(p, k):
-    """Polyline -> k points evenly along it, its two ends included."""
-    p = np.asarray(p, float).reshape(-1, 2)
-    if len(p) < 2 or arc(p) < 1e-6: return np.repeat(p[:1], k, 0)
-    s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))]); t = np.linspace(0, s[-1], k)
-    return np.stack([np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])], 1)
-
 # ------------------------------------------------------------------ 1. graph
 D8 = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
 def trace(sk):
@@ -822,45 +815,6 @@ def under_two(p, seq, B, hold):
     p['poly1'] = np.vstack([p['PL'], p['PR'][::-1]]).round().astype(np.int32); p['box'] = cv2.boundingRect(p['poly1'])
     near_ = lambda v: int(np.argmin(np.abs(u[:, 0] - float((v - ax[0][0]) @ t)))); m = (near_(own[0][-1]) + near_(own[1][0])) // 2
     return [(0, max(m, 1), r0), (max(m, 1), n, 1 - r0)]
-
-def cut_end(PL, PR, C, F, deep, lag_w=1.0, inside=None, depth=0.0):
-    """The end of a column (the last samples) that stops under another stroke. `deep(q)`: q lies deep enough under it;
-    `inside(q)`: q lies in that stroke at all.
-    Up to the other stroke each rail is the stroke's own edge: where it comes to the other stroke is a corner of the mouth.
-    From that corner it runs straight on, in the direction of the stroke, until it lies the overlap beyond the line from
-    corner to corner (with one corner only: until it lies deep enough). So the last rung lies under the other stroke at the
-    depth of the overlap, parallel to the mouth (a mitre if the stroke comes in at a slant), and a rail that would run on
-    along the other stroke's rail (two strokes that merge side by side) does not follow it down.
-    A rail that never comes to the other stroke ends at most lag_w widths after the middle has gone deep. The rungs before
-    turn into the last one over three quarters of a width. -> PL, PR or None if nothing is left."""
-    n = len(C); i0 = n - 1
-    while i0 > 0 and F[i0] == ZONE: i0 -= 1                        # where its own measured part ends
-    while i0 > 0 and deep(C[i0]): i0 -= 1
-    w = float(np.hypot(*(PL[i0] - PR[i0]))); iC = i0 + 1
-    while iC < n and not deep(C[iC]): iC += 1                       # the first sample of the middle that lies too deep
-    last = min(n, iC + int(round(lag_w * w / STEP))); d = unit(C[i0] - C[max(i0 - max(2, int(round(w / STEP))), 0)]); reach = 3.0 * depth + 2.0
-    def corner(P_):
-        j = i0
-        if deep(P_[j]):
-            while j > 0 and deep(P_[j]): j -= 1
-            return j, False
-        while j + 1 < last and not (inside(P_[j + 1]) if inside is not None else deep(P_[j + 1])): j += 1
-        return j, inside is not None and j + 1 < last
-    (jL, cL), (jR, cR) = corner(PL), corner(PR); t_ = None
-    if cL and cR and np.hypot(*(PR[jR] - PL[jL])) > 1:               # the mouth: the last rung lies the overlap beyond the line from corner to corner
-        m = unit(PR[jR] - PL[jL]); t_ = min((depth + 2.0) / max(abs(float(m[0] * d[1] - m[1] * d[0])), 0.34), reach)      # 2 px: a corner is found that far before the other stroke's rail
-    def rail_end(P_, j, c):
-        if not c: return P_[:j + 1].copy()
-        q = P_[j].astype(float); t = 0.0
-        if t_ is not None: t = t_
-        else:
-            while t < reach and not deep(q + d * t): t += 0.5
-        return np.vstack([P_[:j + 1], q + d * t]) if t > 0 else P_[:j + 1].copy()
-    A, Bq = rail_end(PL, jL, cL), rail_end(PR, jR, cR); lo, hi = min(len(A), len(Bq)), max(len(A), len(Bq))
-    if hi < 2 or lo < 1: return None
-    if len(A) == len(Bq): return A, Bq
-    h0 = max(lo - max(1, int(round(0.75 * w / STEP))), 0); k = hi - h0
-    return np.vstack([A[:h0], resample_n(A[h0:], k)]), np.vstack([Bq[:h0], resample_n(Bq[h0:], k)])
 
 # ------------------------------------------------------------------ thin clusters: what is drawn with run lines
 def wide_part(mask, dt, mm):

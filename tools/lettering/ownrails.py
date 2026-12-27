@@ -11,7 +11,6 @@ def _u(v): return v / np.maximum(np.hypot(v[..., 0], v[..., 1]), 1e-9)[..., None
 def _cum(p): return np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))]) if len(p) > 1 else np.zeros(1)
 def _arc(p): return float(_cum(p)[-1])
 def _at(p, s, x): return np.stack([np.interp(x, s, p[:, 0]), np.interp(x, s, p[:, 1])], -1)
-def _dir(p, n=4): return _u(p[min(n, len(p) - 1)] - p[0]) if len(p) > 1 else np.zeros(2)
 def _cross(a, b): return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
 def _clean(p):
     p = np.asarray(p, float); keep = np.concatenate([[True], np.hypot(*np.diff(p, axis=0).T) > 1e-6]); return p[keep]
