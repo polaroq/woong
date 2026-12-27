@@ -19,6 +19,7 @@ def _clean(p):
 class Piece:
     """What rails() needs to know of a piece of a stroke: middle line C, half widths H, direction T (one per sample), and which
     points of the outline are its edges (idx: indices into E.P, at: the sample each belongs to)"""
+    foot = None                                                      # how far the rounding of a corner may lead away from the edge at an end that stops (px); None: any
     def __init__(self, C, H, T, segs, a, closed=False, cor=(), all_=None, whole=(True, True)): self.C, self.H, self.T, self.closed, self.cor = C, H, T, closed, list(cor); self.segs, self.a, self.whole = segs, a, whole; self.w = 2 * float(np.median(H)); self.n = len(C); self.all = all_      # segs: the parts of the outline the walk gave to the stroke; a: its first sample in the stroke; whole: does it begin / end where the stroke does; all_: every point of the outline that belongs to the stroke
 
 def _runs(E, pc, step, tips):
@@ -54,7 +55,7 @@ def _runs(E, pc, step, tips):
         out[sd] = z
     return out
 
-def _trim(E, pc, q, end):
+def _trim(E, pc, q, end, outer=False):
     """An edge that turns off into the mouth of another stroke (a rounded inner corner) is left where it begins to turn: the points of run q from
     its end (1) or its start (0) on that no longer run the way it ran before. -> how many"""
     g, k = q['i'], q['s'].astype(int); P = E.P[g]
@@ -63,6 +64,9 @@ def _trim(E, pc, q, end):
     if end: an = an[::-1]
     w = pc.w; a, b = int(0.3 * w), int(0.9 * w); ref = float(np.median(an[a:b])) if len(an) > a + 4 else float(np.median(an)); c = 0
     while c < min(0.6 * w, len(an) - 4) and abs(an[c] - ref) > 14.0: c += 1
+    if c and outer and pc.foot is not None:                          # (the stroke ends there: a foot wider than `foot` is drawn, not the rounding of a corner)
+        x, y = (P[-1] - P[-1 - c], d[-1 - c]) if end else (P[0] - P[c], d[c])
+        if abs(float(_cross(y, x))) > pc.foot: return 0
     return c if c < min(0.6 * w, len(an) - 4) else 0
 
 def _model(pc, sd):
@@ -87,7 +91,7 @@ def side_paths(E, pc, step, tips):
         if not v: out[sd] = None; continue
         P, S = [], []; w = pc.w; nm = len(v)
         for i, q in enumerate(v):
-            a = 0 if q['tip'][0] else _trim(E, pc, q, 0); b = len(q['i']) - (0 if q['tip'][1] else _trim(E, pc, q, 1))
+            a = 0 if q['tip'][0] else _trim(E, pc, q, 0, i == 0); b = len(q['i']) - (0 if q['tip'][1] else _trim(E, pc, q, 1, i == nm - 1))
             if b - a < 3: a, b = 0, len(q['i'])
             q['a'], q['b'] = a, b
         for i, q in enumerate(v):
@@ -136,6 +140,7 @@ def end_edge(E, pc, c, t, w):
         if ok.sum() >= 5: break
     else: return t, float(c @ t), False
     f = f[ok]; b = b[ok]; m_ = float(np.median(f)); z = np.abs(f - m_) < 1.1 * w; q = b[z] + t * f[z][:, None]; x = u[ok][z]; h = q @ t       # (a ray that runs on into another stroke says nothing of this end)
+    if not len(q): return t, float(c @ t) + m_ - back * w, False
     if len(q) >= 5 and np.ptp(x) >= 0.45 * w:                        # is there a straight part? there the outline has one direction; round a round end it turns all the time
         O = E.near(q)[5]; an = np.degrees(np.arctan2(O @ lat, O @ t)); n = [(np.abs(an - a) <= 7.0) & (abs(a) < 58) for a in an]; g = n[int(np.argmax([v.sum() for v in n]))]
         if g.sum() >= 0.55 * len(x) and np.ptp(x[g]) >= 0.45 * w:
@@ -196,9 +201,9 @@ def _meet(p, q, at=None):
     if not ok.any(): return None
     f = np.flatnonzero(ok.any(1)); i = int(f[0] if at is None else f[np.abs(f - at).argmin()]); j = int(np.flatnonzero(ok[i])[np.argmin(t[i][ok[i]])]); return i, a[i] + t[i, j] * b[i]
 
-def under_line(A, B, c, t, depth, w, edge=False):
+def under_line(A, B, c, t, depth, w, edge=False, cap=1 / 3):
     """The line on which a stroke arriving at c along t ends under the column with the rails A, B: `depth` inside the rail it comes to first, as far as that rail runs
-    straight on there, and straight on past that"""
+    straight on there, and straight on past that; never past `cap` of that column's width"""
     best = None
     for P_, Q_ in ((A, B), (B, A)):
         d = np.hypot(*(P_ - (c - t * 0.8 * w)).T); i = int(d.argmin())
@@ -206,7 +211,7 @@ def under_line(A, B, c, t, depth, w, edge=False):
     P_, Q_ = best[1], best[2]; i = int(np.hypot(*(P_ - (c - t * 0.8 * w)).T).argmin()); u = _cum(P_); n = len(P_); T = _u(P_[np.minimum(np.arange(n) + 1, n - 1)] - P_[np.maximum(np.arange(n) - 1, 0)]); r = np.abs(u - u[i]) <= max(0.25 * w, 3.0); ref = _u(T[r].sum(0)); ok = (np.abs(u - u[i]) <= 1.6 * w) & (((T @ ref) > 0.8) | r); a = b = i
     while a > 0 and ok[a - 1]: a -= 1
     while b < n - 1 and ok[b + 1]: b += 1
-    P_, Q_ = P_[a:b + 1], Q_[a:b + 1]; v = Q_ - P_; L = np.hypot(*v.T); q = P_ + v / np.maximum(L, 1e-6)[:, None] * np.minimum(depth, L / 3)[:, None]; q = _clean(q)
+    P_, Q_ = P_[a:b + 1], Q_[a:b + 1]; v = Q_ - P_; L = np.hypot(*v.T); q = P_ + v / np.maximum(L, 1e-6)[:, None] * np.minimum(depth, L * cap)[:, None]; q = _clean(q)
     if len(q) < 2: return (q, None) if edge else q
     k = min(4, len(q) - 1); z = np.vstack([q[0] + _u(q[0] - q[k]) * 3 * w, q, q[-1] + _u(q[-1] - q[-1 - k]) * 3 * w]); return (z, P_) if edge else z
 

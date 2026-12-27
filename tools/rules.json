@@ -784,5 +784,30 @@
   "value": 0.03,
   "source": "guess (bench)",
   "note": "share of a letter that may be left bare or be sewn beside it; more, and it is read like any other shape"
+ },
+ "corner_cut_deg": {
+  "value": 105,
+  "source": "measured",
+  "note": "a line that turns less than this in a corner stays one column that turns; sharper it is cut and the next piece starts with its full end over the foot of the one before (33 measured designs: one column up to a turn of 105 degrees; of the sharper corners in trade files 15 of 21 are cut)"
+ },
+ "line_end_under_share": {
+  "value": 0.5,
+  "source": "measured",
+  "note": "an end of line work that stops at another line runs in under it to about its middle (measured 48 percent of its width; taught: under the running line), and is sewn first (90 percent in trade files)"
+ },
+ "tip_draw_mm": {
+  "value": 0.3,
+  "source": "mine",
+  "note": "a free end that runs out in a point is a satin as far as it is drawn so wide (sewn it is wider by the pull compensation on both sides, 0.7 mm: the shortest stitch a machine makes cleanly is about half a millimetre)"
+ },
+ "line_width_max_ratio": {
+  "value": 3.0,
+  "source": "measured",
+  "note": "two arms of a drawn line that differ more in width are not one line (406 junctions of hand-made files: of the pairs sewn as one column 95 percent differ less than 1.44 to 1, the most 2.94)"
+ },
+ "line_width_weight": {
+  "value": 0.5,
+  "source": "measured",
+  "note": "which two arms of a drawn line run on as one at a junction: turn / junction_turn_max_deg + this * |ln width ratio|. On 406 junctions of hand-made files the straightest pair is right in 77 percent, and the weight of the width changes that by less than one percent (0.5 is best by two junctions)"
  }
 }

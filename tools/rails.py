@@ -44,6 +44,16 @@ def _evenly(p, corners, step):
         q = p[np.arange(a, b + 1) % n]; L = _arc(q); out.append(_resample_n(q, max(1, int(round(L / step))) + 1)[:-1])
     return np.vstack(out)
 
+_seen = {}
+def edge_of(mask):
+    """The outline of a shape; traced once, however often the reading of a shape asks for it"""
+    import hashlib
+    m = np.asarray(mask, bool); key = (m.shape, hashlib.blake2b(np.packbits(m).tobytes(), digest_size=16).digest())
+    if key not in _seen:
+        while len(_seen) >= 4: _seen.pop(next(iter(_seen)))
+        _seen[key] = Edge(m)
+    return _seen[key]
+
 class Edge:
     """The outline of a shape (bool mask) as smooth closed curves (potrace, the settings the fills are traced with), in
     points about 1 px apart, in the coordinates of the raster (the middle of a cell has whole numbers)."""
