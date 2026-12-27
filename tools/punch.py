@@ -110,17 +110,41 @@ def is_blob(q):
 
 def padded(q): return np.pad(q, 1)
 
-def line_colour(M, colors, lum, art):
-    """The colour a drawing is outlined and detailed with: the darkest colour, if most of the other colours' boundary runs along
-    it and it is thinner on average than what it borders. A picture need not have one."""
+ROLE = {}                                                         # how line_colour read the last picture (for the plan)
+def line_colour(M, colors, art):
+    """The colour a drawing is outlined and detailed with, if it has one - dark or light. Read thing by thing, not as one ratio
+    over the picture:
+      - it runs around things: of what lies inside the picture (pieces of the other colours that do not stand free on the
+        cloth) at least line_colour_min_outlined_share of the area is pieces whose OUTER edge lies mostly on it
+        (ground_edge_share). The holes of a piece are closed first: what lies ON a piece is not its outline;
+      - it is thinner on average than the rest (line_colour_max_thickness_ratio): a ground that things lie on and a body
+        with markings enclose pieces too, but they are the wide ones.
+    Of several the one that outlines the most. A drop shadow touches its letters on one side and encloses none; a ground is
+    wide; a picture need not have a line colour at all."""
+    ROLE.clear()
     if len(colors) < 2: return None
-    k3 = np.ones((3, 3), np.uint8); ink = min(colors, key=lambda c: lum[c])
-    ring = lambda m: (cv2.dilate(m.astype(np.uint8), k3) > 0) & ~m
-    total = sum(int(ring(M[d]).sum()) for d in colors if d != ink)
-    contact = float((ring(M[ink]) & art & ~M[ink]).sum()) / max(total, 1)
+    H, W = art.shape; k3 = np.ones((3, 3), np.uint8); st = np.ones((3, 3), bool)
     thick = lambda m: 4 * float(edt(m)[m].mean()) if m.any() else 0.0
-    rest = sum(thick(M[d]) * int(M[d].sum()) for d in colors if d != ink) / max(sum(int(M[d].sum()) for d in colors if d != ink), 1)
-    return ink if contact >= R('line_colour_min_contact') and thick(M[ink]) < R('line_colour_max_thickness_ratio') * rest else None
+    th = {c: thick(M[c]) for c in colors}; ar = {c: int(M[c].sum()) for c in colors}; pieces = []
+    for c in colors:
+        cc, n = ndi.label(M[c], st)
+        for j, sl in enumerate(ndi.find_objects(cc), 1):
+            a = int((cc[sl] == j).sum())
+            if a < PPM * PPM: continue                             # (a speck has no edge to read)
+            box = tuple(slice(max(s_.start - 2, 0), min(s_.stop + 2, lim)) for s_, lim in zip(sl, (H, W)))
+            pm = ndi.binary_fill_holes(cc[box] == j); ring = (cv2.dilate(pm.astype(np.uint8), k3) > 0) & ~pm; b = max(int(ring.sum()), 1)
+            pieces.append((c, box, ring, a, b, int((ring & ~art[box]).sum()) / b))
+    best = None
+    for c in colors:
+        rest = sum(th[d] * ar[d] for d in colors if d != c) / max(sum(ar[d] for d in colors if d != c), 1); a_out = a_in = 0
+        for d, box, ring, a, b, cloth in pieces:
+            if d == c: continue
+            if int((ring & M[c][box]).sum()) >= R('ground_edge_share') * b: a_out += a
+            elif cloth < 0.5: a_in += a                            # (a piece that stands free on the cloth is not inside the picture)
+        share = a_out / max(a_out + a_in, 1); ok = th[c] < R('line_colour_max_thickness_ratio') * rest and share >= R('line_colour_min_outlined_share')
+        ROLE[c] = dict(outlines_mm2=round(a_out / PPM ** 2), share=round(share, 2), thick_mm=round(th[c] / PPM, 2), others_mm=round(rest / PPM, 2), line_colour=bool(ok))
+        if ok and (best is None or a_out > best[1]): best = (c, a_out)
+    return best[0] if best else None
 
 def plan_parts(M, colors, lum, art, ink, thread=None, bodies=False, areas=None):
     """The picture as whole parts, and one decision per part.
@@ -1332,7 +1356,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
     a = V.analyse(path, size_mm); lbl = a['lbl']; rgb = [tuple(int(v) for v in x) for x in a['rgb']]; H, W = lbl.shape; geom.init(H, W)
     colors = [c for c, _, _ in a['order']]; art = lbl >= 0; M = {c: lbl == c for c in colors}; thread = {c: c for c in colors}
     lum = {c: 0.299 * rgb[c][0] + 0.587 * rgb[c][1] + 0.114 * rgb[c][2] for c in colors}
-    ink = line_colour(M, colors, lum, art)
+    ink = line_colour(M, colors, art)
     wide, PI = plan_parts(M, colors, lum, art, ink); PI0 = PI; pc, reg, roles = piece_table(PI0, H, W)
     slay = np.zeros((H, W), np.uint8); layers = np.zeros((H, W), np.uint8); kinds = np.zeros((H, W), np.uint8)      # every sewn layer / layers of different objects kinds (colour strokes, fills)
     satm = np.zeros((H, W), np.int16) - 1; fillm = np.zeros((H, W), np.int16) - 1; all_sat = np.zeros((H, W), bool); all_fill = np.zeros((H, W), bool)    # key whose satin / fill covers a pixel, for the checks
@@ -1355,6 +1379,8 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
     under_line = {c: float((wide[c] & ~M[c]).sum()) / PPM ** 2 for c in colors}
     thick = {c: (4 * float(edt(strokeG[c])[strokeG[c]].mean()) / PPM if strokeG[c].any() else 0.0) for c in colors}
     plan = dict(image=os.path.basename(path), size_mm=[W / PPM, H / PPM], paper_color=a['paper_color'], colors=n_colours, stops=[], warnings=[])
+    if a.get('shades_joined'): plan['shades_joined'] = [list(x) for x in a['shades_joined']]      # two shades that were one colour (vectorize.one_shade)
+    if a.get('paper_rim_mm2'): plan['paper_rim_mm2'] = a['paper_rim_mm2']
     plan['line_colour'] = hexof(rgb[ink]) if ink is not None else None
     # strokes of every colour, and what each one sits on
     sobjs, sinfo = {}, {}; grow_k = geom.ell(2 * R('touch_under_mm')); blob_all = np.zeros((H, W), bool)

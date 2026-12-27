@@ -17,6 +17,8 @@ PPM = 10                    # px per mm
 TUCK_MM, SPECK_MM2, MERGE_DE = 0.3, 0.6, 12.0
 MIN_AREA_MM2 = 1.0          # a colour covering less than this cannot be sewn as its own layer
 ACCENT_DE, MIX_PENALTY = 22.0, 4.0
+RULES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules.json')))
+def R(k): return RULES[k]['value']
 
 def load(path, mm):
     """-> picture at 10 px/mm, art mask, how many source pixels one millimetre had, and (pictures without transparency only)
@@ -98,6 +100,42 @@ def tidy(lbl, n):
                 _, (iy, ix) = ndi.distance_transform_edt(~hold, return_indices=True); out[small] = out[iy[small], ix[small]]
     return out
 
+def hexlab(c): return '#%02x%02x%02x' % tuple(int(v) for v in cv2.cvtColor(np.asarray(c, np.float32)[None, None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0, 0])
+
+def one_shade(lbl, cen):
+    """Two shades that are one colour of the drawing: close to each other, and together far fewer pieces than apart - each lies
+    in fragments along the shapes of the other (uneven ink, a soft gradient, a scan). The smaller goes into the larger and the
+    colour becomes their mix by area. Two colours that are merely close keep their own shapes and stay apart: closeness alone
+    (MERGE_DE) cannot tell one thread from two, the shapes can.
+    -> lbl, cen, [(the colour that went, the colour it went into)] as hex"""
+    st = np.ones((3, 3), bool); cen = cen.copy(); joined = []
+    while True:
+        live = [c for c in range(len(cen)) if (lbl == c).any()]; hit = None
+        for x, i in enumerate(live):
+            for j in live[x + 1:]:
+                if float(np.linalg.norm(cen[i] - cen[j])) >= R('shade_merge_max_de'): continue
+                Mi, Mj = lbl == i, lbl == j; ni, nj, nu = ndi.label(Mi, st)[1], ndi.label(Mj, st)[1], ndi.label(Mi | Mj, st)[1]
+                if ni + nj >= R('shade_merge_min_pieces') and nu <= R('shade_merge_join_share') * (ni + nj): hit = (i, j) if Mi.sum() >= Mj.sum() else (j, i); break
+            if hit: break
+        if not hit: return lbl, cen, joined
+        i, j = hit; ai, aj = int((lbl == i).sum()), int((lbl == j).sum()); joined.append((hexlab(cen[j]), hexlab(cen[i])))
+        cen[i] = (cen[i] * ai + cen[j] * aj) / (ai + aj); lbl = np.where(lbl == j, i, lbl)
+
+def paper_rim(lbl, cen, bg, src_ppm):
+    """Pixels of the paper's own colour that are joined to the cloth around the drawing are the soft edge between the drawing
+    and the paper (a blend; wide when the source was small and had to be enlarged), not a thing: they are not sewn. Where the
+    paper's colour is closed in by the drawing it stays a colour like the others.
+    -> lbl, the area taken out in mm2"""
+    w = 3 + 2 * int(np.ceil(max(PPM / src_ppm - 1, 0))); out = lbl < 0; gone = 0.0      # (the width of a blend: flat_mask)
+    if not out.any(): return lbl, 0.0
+    d_out = ndi.distance_transform_edt(~out)
+    for c in range(len(cen)):
+        if float(np.linalg.norm(cen[c] - bg)) >= MERGE_DE: continue
+        m = (lbl == c) & (d_out <= w); seed = m & (d_out <= 1.5)
+        if not seed.any(): continue
+        rim = ndi.binary_propagation(seed, structure=np.ones((3, 3), bool), mask=m); gone += float(rim.sum()); lbl = np.where(rim, -1, lbl)
+    return lbl, gone / PPM ** 2
+
 def stack_order(lbl, n):
     """Bottom-to-top guess: broad colours first (largest first), line-like colours last."""
     rows = []
@@ -148,9 +186,11 @@ def analyse(path, mm=100, colors=10):
         elif (fg & ~strict).any():                                 # a multi-colour drawing: closed-in paper colour is sewn as a colour
             enclosed = ('sewn as a colour', fg & ~strict); lbl, cen = quantize(bgr, fg, colors, src_ppm)
     else: lbl, cen = quantize(bgr, fg, colors, src_ppm)
-    lbl = tidy(lbl, len(cen)); order = stack_order(lbl, len(cen))
+    lbl = tidy(lbl, len(cen)); lbl, cen, shades = one_shade(lbl, cen); rim = 0.0
+    if paper is not None and len(cen) > 1: lbl, rim = paper_rim(lbl, cen, bg, src_ppm)
+    order = stack_order(lbl, len(cen))
     rgb = cv2.cvtColor(cen[None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0]
-    return dict(lbl=lbl, rgb=rgb, order=order, src_ppm=src_ppm, paper_color=bg_hex, enclosed=enclosed)
+    return dict(lbl=lbl, rgb=rgb, order=order, src_ppm=src_ppm, paper_color=bg_hex, enclosed=enclosed, shades_joined=shades, paper_rim_mm2=round(rim, 1))
 
 def run(path, out_dir, mm=100, colors=10):
     t0 = time.time(); os.makedirs(out_dir, exist_ok=True)

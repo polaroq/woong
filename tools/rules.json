@@ -340,15 +340,15 @@
   "source": "guess",
   "note": "a compact piece smaller than this is tracing noise; from here up to the smallest sewable dot it is enlarged to a 1 mm satin dot or reported as dropped"
  },
- "line_colour_min_contact": {
-  "value": 0.5,
-  "source": "guess",
-  "note": "the darkest colour is the line colour if at least this share of the other colours' boundary runs along it; the four mascots measure 0.90-0.99, patches with a dark outline 0.56-0.81, pictures without one 0.26-0.40"
- },
  "line_colour_max_thickness_ratio": {
   "value": 1.0,
   "source": "guess",
   "note": "and if it is thinner on average than the colours it borders (a dark field or dark lettering is not line work)"
+ },
+ "line_colour_min_outlined_share": {
+  "value": 0.3,
+  "source": "measured",
+  "note": "a colour is the line colour only if, of the pieces that lie inside the picture (pieces of the other colours that do not stand free on the cloth), at least this share of the area is pieces whose OUTER edge lies mostly on it (ground_edge_share; the holes of a piece are closed first, so what lies on a piece is not its outline). Read thing by thing, any lightness (punch.line_colour). Measured on 19 multi-colour pictures and the 4 mascots: real outline colours 0.40-1.00 (tap_to_reset 0.40, first_round 0.55, inverted_club 0.59, laundry_day 0.61, mat_moth 0.66, mat_side_quest 0.71, grip_ghost 0.72, six_am_club 0.89, flash_04 white lines 0.90, tape_crew 0.94, good_roll 0.95, guard_gate 0.96, mascots 0.98-1.00); colours that are thinner than their surroundings but outline little 0.00-0.21 (a second shade of line work, small details). A ground that things lie on encloses them too (belt_orbit navy 0.99) but fails the thickness test. A drop shadow touches every letter on one side only and encloses none (offset_press_full 0.00). Replaces line_colour_min_contact (one ratio over the whole picture, darkest colour only), which missed the outline colour of 7 patches and the white line work of flash_04, and took the drop shadow of offset_press_full for an outline"
  },
  "line_owner_max_mm": {
   "value": 7.0,
@@ -674,5 +674,20 @@
   "value": 2.0,
   "source": "page",
   "note": "where a fill narrows below this, that part belongs to a satin: 'IF a fill region narrows below 2 mm THEN switch that part to satin' (vendor course note 12, HS14); 'in the narrow part of a tatami shape, switch to satin' (ricoma.cn). all_check.py measures the area of every fill that is narrower (narrow_fill_mm2)"
+ },
+ "shade_merge_max_de": {
+  "value": 20.0,
+  "source": "measured",
+  "note": "vectorize.one_shade: two palette colours closer than this (OpenCV 8-bit Lab, the space MERGE_DE 12 is in) are ONE colour if their pieces lie along the same shapes (shade_merge_join_share). Measured over the 56 pictures: 5 pairs are closer than 30; the two that are one colour split in two lie at 12.1 (mat_side_quest dark green) and 13.7 (nogi_radio yellow), just above MERGE_DE; real pairs lie at 17.9, 23.9, 28.6"
+ },
+ "shade_merge_join_share": {
+  "value": 0.5,
+  "source": "measured",
+  "note": "... and are joined only if together they are at most this share as many pieces as apart: the split pairs 128 -> 9 pieces (0.07) and 24 -> 6 (0.25); the real pairs 36 -> 36, 24 -> 24, 25 -> 23 (0.92-1.0)"
+ },
+ "shade_merge_min_pieces": {
+  "value": 4,
+  "source": "guess",
+  "note": "... and only if there are fragments at all (at least this many pieces between them): two close shades that are one piece each may be the artist's two tones"
  }
 }

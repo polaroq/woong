@@ -538,7 +538,7 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
     t0 = time.time(); cv2.setRNGSeed(0); a = V.analyse(path, size_mm); lbl = a['lbl']; rgb = [tuple(int(v) for v in x) for x in a['rgb']]; H, W = lbl.shape; geom.init(H, W)
     colors = [c for c, _, _ in a['order']]; art = lbl >= 0; M = {c: lbl == c for c in colors}
     lum = {c: 0.299 * rgb[c][0] + 0.587 * rgb[c][1] + 0.114 * rgb[c][2] for c in colors}
-    ink = P.line_colour(M, colors, lum, art)
+    ink = P.line_colour(M, colors, art); role = {P.hexof(rgb[c]): v for c, v in P.ROLE.items()}
     op = P.load_plan(plan_path, out_dir)
     # ---- 0. the picture as a whole, before any part of it: what kind of drawing is this?
     #      A figure: one colour of thread on the cloth (a symbol, a flash drawing, a word). All of it is one surface to the
@@ -1083,7 +1083,7 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
                   satin_objects=sum(o['kind'] == 'satin' for u in units for o in u['objs']), fill_objects=sum(o['kind'] == 'fill' for u in units for o in u['objs']), run_drawings=sum(o['kind'] == 'net' for u in units for o in u['objs']))
     ys, xs = np.nonzero(art)
     return dict(path=path, shape=(H, W), rgb=rgb, colors=colors, ink=ink, art=art, things=things, units=units, stops=stops, notes=notes, picture=picture, ink_parts=ink_rows, over_edges=over_rows, checks=checks, infos=infos, left_out=left_out, run_area=run_area,
-                layers=layers, fillm=fillm, satm=satm, own_id=own_id, terr=terr, mark_id=mark_id, band=sep, paper=a['paper_color'], origin=((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2), times={k_: round(v, 1) for k_, v in times.items()},
+                layers=layers, fillm=fillm, satm=satm, own_id=own_id, terr=terr, mark_id=mark_id, band=sep, paper=a['paper_color'], role=role, shades=a.get('shades_joined') or [], rim_mm2=a.get('paper_rim_mm2') or 0.0, origin=((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2), times={k_: round(v, 1) for k_, v in times.items()},
                 plan_given=op is not None, pmap=PI['pmap'], pc=pc, refill=refill)
 
 # ------------------------------------------------------------------ what was decided, to read and to look at
@@ -1195,6 +1195,9 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
             if o['kind'] == 'net': o['root'] = o['last'] = None
     seq = []; plan = dict(image=os.path.basename(path), size_mm=[W / PPM, H / PPM], paper_color=Mo['paper'], colors=len(Mo['colors']), engine='layers', satin_by=P.SATIN_BY, stops=[], warnings=[])
     plan['line_colour'] = hexof(rgb[ink]) if ink is not None else None
+    plan['line_colour_read'] = Mo['role']                           # how every colour was read: what it outlines, how thick it is (punch.line_colour)
+    if Mo['shades']: plan['shades_joined'] = [list(x) for x in Mo['shades']]      # two shades that were one colour (vectorize.one_shade)
+    if Mo['rim_mm2']: plan['paper_rim_mm2'] = Mo['rim_mm2']        # soft edge of the paper's own colour around the drawing, not sewn (vectorize.paper_rim)
     for sid, (c, us) in enumerate(Mo['stops']):
         pos = seq[-1]['bpts'].mean(0) if seq else np.array([W / 2, H / 2]); done_ids = set(); objs = []
         for cls in ((0,), (1,), (2, 3)):                            # fills, satin on them, then the line work: marks first and the outline last, but a stroke that stops under another always before it
