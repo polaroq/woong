@@ -220,7 +220,7 @@ def rings_of(E):
     """The outline of a drawn shape (rails.Edge) as rings: (points, outer?), outer ones first; specks left out"""
     v = []
     for i, c in enumerate(E.curves):
-        q = c['p'][0] + c['out'][0] * 1.5; hole = cv2.pointPolygonTest(c['p'].astype(np.float32).reshape(-1, 1, 2), (float(q[0]), float(q[1])), False) > 0; v.append((c['p'], not hole, _area(c['p']), i))
+        P_ = c['p'].astype(np.float32).reshape(-1, 1, 2); q = c['p'] + c['out'] * 1.2; k = np.linspace(0, len(q) - 1, 25).astype(int); hole = np.mean([cv2.pointPolygonTest(P_, (float(x), float(y)), False) > 0 for x, y in q[k]]) > 0.5; v.append((c['p'], not hole, _area(c['p']), i))      # (many points: at a corner one alone may tell the wrong side)
     tot = sum(a for _, o, a, _ in v if o); return [(p, o, i) for p, o, a, i in sorted(v, key=lambda x: (not x[1], -x[2])) if a > (0.01 if o else 0.004) * tot]
 
 def _rot(a): c, s = math.cos(a), math.sin(a); return np.array([[c, -s], [s, c]])
