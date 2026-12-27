@@ -108,7 +108,12 @@
  "junction_turn_max_deg": {
   "value": 70,
   "source": "measured",
-  "note": "one column below about 70 deg of turn, split above. strokes.py reads the turn of a bend from the outer edge of the shape: a bend whose outer edge is round (a U, an O, an S) is a curve and is turned in one column however tight it is ('most of the time, professionals prefer to simply turn corners', Embrilliance; curves get short stitches); only an edge that turns more than this within less than half the stroke's width is a corner"
+  "note": "one column below about 70 deg of turn, split above. strokes.py reads the turn of a bend from the outer edge of the shape: a bend whose outer edge is round (a U, an O, an S) is a curve and is turned in one column however tight it is ('most of the time, professionals prefer to simply turn corners', Embrilliance; curves get short stitches); only an edge that turns more than this within corner_within_widths of the stroke's width is a corner"
+ },
+ "corner_within_widths": {
+  "value": 0.85,
+  "source": "derived",
+  "note": "strokes.py: the outer edge of a bend is a corner if it turns more than junction_turn_max_deg within this many stroke widths of its own length, i.e. if it is rounded with less than about 0.7 of the width. Geometry: a stroke that turns with parallel edges has an outer radius of at least its own width (inner radius zero); a smaller one is a corner with its point blunted, by the lettering or by a picture of few pixels. The place between 0 and 1 widths is my choice, checked on letters: the bend of an R's bowl turns 36 deg within 0.7 widths, the blunted corners of D and G 66-70 deg (before: about 0.4 widths on the raster, so the same corner was a corner in one letter and a curve in the next). Read on the smooth outline"
  },
  "fold_turn_max_deg": {
   "value": 120,
@@ -714,5 +719,45 @@
   "value": 0.33,
   "source": "guess",
   "note": "punch.masses: a dark blob is a base with details on it (an area: tatami, the details sewn on top) only if its small holes take no more than this share of it. Measured on the test pictures: the eyes of a face disc take 0.08-0.14, the cells in the line work of a jacket (stripes of a collar, folds close together) more than half - that is a net of lines, each a satin"
+ },
+ "satin_end_short_mm": {
+  "value": 0.17,
+  "source": "page",
+  "note": "a free end of a satin stops this far short of the drawn end: the stitches push it out by 0.13-0.20 mm (Campbell, Impressions: 'should end at least 0.17 to 0.20 mm before the border in the angle of push'; lettering_details.md rule 18). A round or pointed end is followed until no more than this is left of it"
+ },
+ "hole_min_thick_mm": {
+  "value": 0.4,
+  "source": "guess",
+  "note": "strokes.py: what the strokes of a shape leave uncovered counts as a hole, to be covered by moving a rail or reading the junction again, only where it is at least this thick: the pull compensation (0.2 mm) and the spread of the thread (0.15 mm on either side) close what is thinner, and the last satin_end_short_mm at a free end is left on purpose"
+ },
+ "carry_turn_max_deg": {
+  "value": 110,
+  "source": "guess",
+  "note": "strokes.py: a link between two junctions of which too little shows for a stroke of its own is the last part of one of the strokes that meet in it - the one that goes round the same opening (the bowl of R, P, B: one curved column that ends on the stem, lettering_details.md rule 8), else the straightest - if it turns less than this into it"
+ },
+ "straight_turn_max_deg": {
+  "value": 35,
+  "source": "guess",
+  "note": "strokes.py: a pair of branches that turns less than this at a hub runs straight through it. Where none does, the two that go round the same small opening (a letter's counter) are one stroke: 'D, P, R, B: build the bowl as its own curved column that ends on the stem' (lettering_details.md rule 8; measured fonts: B 3 columns, R 4)"
+ },
+ "notch_turn_deg": {
+  "value": 50,
+  "source": "guess",
+  "note": "strokes.py: an edge that turns more than this in one place between two branches is a notch (the waist between the two bowls of a B), not an edge that carries on from the one into the other"
+ },
+ "counter_max_widths": {
+  "value": 5,
+  "source": "guess",
+  "note": "strokes.py: an opening is small (a counter, not a field of the picture) if its area is at most that of a square of this many stroke widths"
+ },
+ "merged_tip_ratio": {
+  "value": 1.25,
+  "source": "guess",
+  "note": "strokes.py: a tip at least this many times as wide as the stroke that is carried on into it along ONE edge is the place where two strokes run together (the apex of N, V, M, W): the stroke keeps its own width to the end of the letter, and what is left of the tip belongs to the other stroke, which goes under it (lettering_details.md rules 21 and 38: one column per written stroke, one runs through; measured fonts: N 3 columns, V 2, M 4)"
+ },
+ "leg_width_same_ratio": {
+  "value": 1.5,
+  "source": "guess",
+  "note": "strokes.py: two legs that meet at a corner: one at least this many times as wide as the other runs through. Otherwise the straight one does and a curved one stops at it (a stem and the bowl on it), of two straight ones the clearly longer (1.3 times), of two alike the one written later (right, else lower). Before, the wider one ran through by whatever the raster gave, so the two ends of one stem and the two As of one word were built differently"
  }
 }
