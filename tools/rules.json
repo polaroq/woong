@@ -423,7 +423,7 @@
  "like_width_ratio": {
   "value": 1.25,
   "source": "guess",
-  "note": "ink_parts (layers.py): parts of the line colour are alike if their thick widths are within this factor (line work: its local width). A free part goes with the like parts around it if there is more of them than of its own kind; an area takes the line work that hangs on it and is at least its width / this wide. Measured: the strokes of one bold kanji sheet are 6.5-7.4 mm (within 1.15); a fold shadow next to a deep shadow differs by 1.35 or more"
+  "note": "ink_parts (layers.py): parts of the line colour are alike if their thick widths are within this factor (line work: its local width). A free part goes with the like parts around it if there is more of them than of its own kind; an area takes the line work that hangs on it and is at least its width / this wide. Measured: the strokes of one bold kanji sheet are 6.5-7.4 mm (within 1.15); a fold shadow next to a deep shadow differs by 1.35 or more. Also strokes.one_way: lines whose middle widths are within this factor are one kind and are sewn one way (all of them run or all of them satin)"
  },
  "like_reach_widths": {
   "value": 2.0,
@@ -471,9 +471,9 @@
   "note": "parts of one colour whose areas differ by no more than this factor ..."
  },
  "group_shape_ratio": {
-  "value": 1.5,
+  "value": 1.6,
   "source": "guess",
-  "note": "... and whose greatest width and length-to-width ratio differ by no more than this factor are one group and get the same stitch type and angle"
+  "note": "like things decide together (layers.py 3d): how far their widest and their typical width (the width weighted by area) may differ, every member of a group from every other; for things apart also their aspect. A guess; the belt of a picture drawn in perspective goes from 4.8 to 7.6 mm. Also: the families of small pieces that lie on a dark area (inkparts.on_dark)"
  },
  "enclosed_min_share": {
   "value": 0.8,
@@ -833,12 +833,12 @@
  "border_bend_deg": {
   "value": 20,
   "source": "measured",
-  "note": "strokes.py in_front: the border of two things runs through a junction unless it bends there by at least this much and a mark goes straight on from one of its arms, straighter by at least as much: then that mark is the contour of a part in front (a tuft over the next tuft) and the border is cut. Measured in 33 professional designs (outline_dividing.md, 152 junctions with two arms on the silhouette): it runs through at 51 of 62 where it bends by less than 20 degrees, at 16 of 90 where it bends more; below a lead of 20 degrees the straightest pair is right in only half of the cases"
+  "note": "strokes.py in_front: the border of two things runs through a junction unless it bends there by at least this much and a mark goes straight on from one of its arms, straighter by at least as much: then that mark is the contour of a part in front (a tuft over the next tuft) and the border is cut. Measured in 33 professional designs (outline_dividing.md, 152 junctions with two arms on the silhouette): it runs through at 51 of 62 where it bends by less than 20 degrees, at 16 of 90 where it bends more; below a lead of 20 degrees the straightest pair is right in only half of the cases. Also used where nothing tells which of three or more parts lies in front: the silhouette runs through if it bends by less than this"
  },
  "patch_edge_mm": {
   "value": 3.0,
   "source": "page",
-  "note": "patchedge.py: the satin that closes the edge of a patch, drawn or not. Campbell (how to make patches): 'surround your design with a wide (generally more than 3mm) full-density satin-stitch-like edge to capture the fibers in your patch material'; all 9 patches among the 198 cases have a satin edge, 6 of them where the drawing had no line (outline_cases_seen.md). Sewn last, in the colour of the ground"
+  "note": "patchedge.py: the satin that closes the edge of a patch, drawn or not. Campbell (how to make patches): 'surround your design with a wide (generally more than 3mm) full-density satin-stitch-like edge to capture the fibers in your patch material'; all 9 patches among the 198 cases have a satin edge, 6 of them where the drawing had no line (outline_cases_seen.md). Sewn last, in the colour of the ground. It lies around the drawing, not over it (patch_clear_mm)"
  },
  "foot_own_ratio": {
   "value": 1.7,
@@ -864,5 +864,70 @@
   "value": 1.5,
   "source": "guess",
   "note": "inkparts.py: a dark part lies along a contour (a shadow, a swelling of the line) if it touches it over a stretch at least this many times as long as the part is wide; a mark only hangs on it by its foot, about as long as it is wide"
+ },
+ "on_dark_min_share": {
+  "value": 0.85,
+  "source": "measured",
+  "note": "a light piece lies ON a dark surface (an eye on a black face) if what is round it, as far as half its own size, is dark for this share (inkparts.on_dark). Measured on 11 commented pictures: pieces that lie on a surface 0.91-1.00, fields with a line round them up to 0.78"
+ },
+ "on_dark_min_cell": {
+  "value": 1.6,
+  "source": "measured",
+  "note": "... and there is this many times as much dark nearer to it than to any other such piece as there is of the piece itself. Measured: 1.89 and more against 1.38 and less (the bars of a gate 0.6-1.1)"
+ },
+ "on_dark_max_thin": {
+  "value": 0.5,
+  "source": "measured",
+  "note": "... and the dark is no wider than a line on at most this share of its edge. Measured: eyes, mouths, stripes 0.00-0.39, the light insides of ears 0.53-0.70"
+ },
+ "column_off_max_mm2": {
+  "value": 0.3,
+  "source": "mine",
+  "note": "single.py / layers.one_column: how much of a shape one satin over the whole of it may leave uncovered, or cover beside it (thicker than satin_min_draw_mm / 0.4 mm). Its rails are the outline of the shape, so on 752 colour pieces of the 22 commented pictures a shape that is one column leaves nothing at all; what leaves more has a second arm"
+ },
+ "column_step_mm": {
+  "value": 0.8,
+  "source": "mine",
+  "note": "layers.one_column: a rail that jumps in or out along the stitches by more than this (or column_step_share of the width) makes the shape two parts: a notch between fingers, the two points of a tuft, the bar and the stem of a T. Checked by eye on the 752 colour pieces"
+ },
+ "column_step_share": {
+  "value": 0.25,
+  "source": "mine",
+  "note": "the same as a share of the width of the column"
+ },
+ "hanging_line_min_length": {
+  "value": 4.0,
+  "source": "measured",
+  "note": "inkparts.hanging: a narrow piece of a dark surface that is held at two places by its ends is a line, not a piece of the surface, from this length on (in line widths). In the pictures with a line colour the two that are lines are 34 and 48 widths long, what is only a corner or a tip of a surface is 1.9 to 5.5"
+ },
+ "hanging_line_max_width": {
+  "value": 1.35,
+  "source": "measured",
+  "note": "... and nowhere (90 of 100 places) wider than this many line widths. The two that are lines: 0.81 and 1.04; the end of a surface that narrows between two things: 1.49"
+ },
+ "contour_weight": {
+  "value": 5.0,
+  "source": "measured",
+  "note": "inkparts.usual_width: the outline of a whole thing counts this many times as much as a line drawn between two pieces of one thing when the usual width of the lines of a picture is measured. With 4 to 50 the answer lies within 0.3 mm of the width seen in all 17 pictures with a line colour; with 1 two of them come out at half of it (a map with thin folds, a drawing with thin hatching)"
+ },
+ "like_length_ratio": {
+  "value": 1.5,
+  "source": "guess",
+  "note": "strokes.one_way: two kinds of thin lines (each: the lines that hang on one stroke) are one kind, wherever they are, if their middle lengths differ by no more than this factor and their middle widths by no more than like_width_ratio; so the left wing is sewn like the right one"
+ },
+ "patch_clear_mm": {
+  "value": 3.0,
+  "source": "page",
+  "note": "patchedge.lay: mm of ground kept between the border of a patch and the nearest letter or motif, about as much as the border is wide; on a patch of less than 75 mm proportionally less, never under patch_clear_min_mm. Embrilliance (Patch edge objects): free space 'about the same as the edge width'; a lesson on circular lettering: about 1/8 in clear to the border on a 3 in patch; Brother's patch wizard shows 5.0 mm, a label maker asks for at least 5 mm (outline research, software_rules_borders_and_outlines.md section 6; special_techniques_and_styles.md PA2, PA3). The first version laid the border over the outer 3 mm of the drawing: it covered letters in 11 of 13 patches"
+ },
+ "patch_clear_min_mm": {
+  "value": 1.6,
+  "source": "excerpt",
+  "note": "patchedge.lay: the least ground between the border and a letter or motif, also where the drawing has to be made smaller for it. A-B Emblem, design tips: 'keep your embroidered detail at least 1/16 of an inch away from the edges' (search excerpt). What reaches nearer to the edge than this and shows its inside there (more than one colour, or a long front) is cut off by the edge: it runs on under the border"
+ },
+ "letter_hidden_max_mm2": {
+  "value": 0.3,
+  "source": "guess",
+  "note": "layers.model, last check: mm2 of a letter that may lie under something sewn later in another colour before it is reported (letters_hidden)"
  }
 }

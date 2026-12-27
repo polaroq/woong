@@ -359,8 +359,9 @@ def in_front(ends, live, S, B, hub, front, E, edges):
     through, whatever marks hang on it - unless it bends there and a mark goes straight on from one of its two arms (one tuft of fur that lies over the next, the crease in which an arm lies on a
     body): then the thing itself has a part in front, whose contour that is, and the border is cut there (a silhouette that bends by less than 20 degrees runs through at 51 of 62 measured
     junctions, one that bends more at 16 of 90). Whether it bends is asked of its free edge, the one on which no mark hangs: a wide mark pulls the middle line in though that edge runs on smoothly.
-    edges(x, y): the two pairs of points between which the edges of the shape run on from the one line to the other. Three or more: the contour of the one in front, by what the judge said (front: Front; the cloth lies behind everything); if nothing says which of
-    them that is, none.
+    edges(x, y): the two pairs of points between which the edges of the shape run on from the one line to the other. Three or more: the contour of the one in front, by what the judge said (front: Front; the cloth lies behind everything). If nothing says which of
+    them that is, the silhouette: the two lines that have the cloth on one side are one line if their edge on the cloth runs on without a bend (the same 51 of 62), however different their widths are
+    (the wide rim of a wing goes on in the thin line over the body, not in the vein that starts there); else none.
     -> (x, y, by what) or None"""
     by = {x: B[ends[x][0]]['by'][ends[x][1]] for x in live}
     if any(v is None or 0 in v for v in by.values()): return None
@@ -378,6 +379,9 @@ def in_front(ends, live, S, B, hub, front, E, edges):
             if on and min(on) + R('border_bend_deg') <= bend: return None
         return x, y, 'the border of two things'
     top = front.first(list(of)) if front else None
+    if top is None and len(of.get(1, ())) == 2 and not os.environ.get('NO_SIL'):
+        x, y = of[1]
+        if ends[x][0] != ends[y][0] and _corner(E, edges(x, y), min(S[x]['w'], S[y]['w'])) < R('border_bend_deg'): return x, y, 'the silhouette runs on'
     if top is None or len(of[top]) != 2 or not fits(*of[top]): return None
     return (*of[top], 'the contour of the thing in front')
 
@@ -970,6 +974,39 @@ def first_reading(mask, dt, near, all_run, graph=None):
     B = keep
     return B, hubs, tips, bean, small, claimed, run_edges, rings
 
+def one_way(pieces):
+    """A run line and a thin satin are a fraction of a millimetre apart, and lines drawn alike must not come out as one here and the other there (the veins of a wing, the barbs of a feather). Of one kind
+    are the thin strokes that hang on the same stroke; a stroke and the one it stops at, if both are drawn equally thick (one pen); and kinds whose middle width (like_width_ratio) and middle length
+    (like_length_ratio) are alike, wherever they are: the left wing and the right one. No kind goes from one width to its double: it is parted where the widths leave the widest gap. The middle width of
+    a kind (by length) says how all of it is sewn, as far as it can be: a run line up to run_max_width_mm times like_width_ratio, a satin from satin_min_draw_mm. Sets p['run'] of every piece. -> how many were changed"""
+    lim, r, least = R('run_max_width_mm'), R('like_width_ratio'), R('satin_min_draw_mm'); ids = [n for n, p in enumerate(pieces) if p.get('fin') is not None and p['wrun'] < R('thin_satin_below_mm')]; up = {n: n for n in ids}
+    def root(n):
+        while up[n] != n: n = up[n]
+        return n
+    W_, L_ = {n: max(pieces[n]['wrun'], 1e-3) for n in ids}, {n: max(pieces[n]['len'], 1e-3) for n in ids}; ratio = lambda x, y: max(x, y) / min(x, y); hang = {n: {m for m in pieces[n].get('wait') or () if not isinstance(m, tuple)} for n in ids}
+    for i, n in enumerate(ids):
+        for m in ids[:i]:
+            v = ratio(W_[n], W_[m])
+            if (hang[n] & hang[m] and v <= R('group_shape_ratio') and ratio(L_[n], L_[m]) <= 4) or ((m in hang[n] or n in hang[m]) and v <= r and max(W_[n], W_[m]) <= lim * r): up[root(n)] = root(m)
+    def mid(g, f):                                                   # the middle by length
+        v = sorted((f[n], L_[n]) for n in g); c = np.cumsum([l for _, l in v]); return v[int(np.searchsorted(c, c[-1] / 2))][0]
+    def part(g):
+        g = sorted(g, key=W_.get)
+        if W_[g[-1]] <= 2 * W_[g[0]]: return [g]
+        k = max(range(1, len(g)), key=lambda i: W_[g[i]] / W_[g[i - 1]]); return part(g[:k]) + part(g[k:])
+    gs = {}
+    for n in ids: gs.setdefault(root(n), []).append(n)
+    gs = [(q, mid(q, W_), mid(q, L_)) for g in gs.values() for q in part(g)]
+    while len(gs) > 1:                                               # like kinds are one kind: the two most alike first
+        c = min((max(ratio(a[1], b[1]) / r, ratio(a[2], b[2]) / R('like_length_ratio')), i, j) for i, a in enumerate(gs) for j, b in enumerate(gs[:i]))
+        if c[0] > 1: break
+        g = gs[c[1]][0] + gs[c[2]][0]; gs = [x for k, x in enumerate(gs) if k not in c[1:]] + [(g, mid(g, W_), mid(g, L_))]
+    n_ = 0
+    for g, w, _ in gs:
+        for n in g:
+            p = pieces[n]; v = bool(W_[n] < least or (w < lim and W_[n] <= lim * r and (p['run'] or W_[n] >= lim))); n_ += v != p['run']; p['run'] = v      # (a stroke thinner than a run line that is a satin already has a tip that asks for it)
+    return n_
+
 def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None, _keep=frozenset(), _round=1, give=None, rims=True, again=True, _carry=frozenset(), front=None):
     """mask: the shape (bool).  near: label of the nearest pixel outside the shape, for every pixel (what a stroke separates:
     an outline has two different neighbours, a mark the same one on both sides).  ground: stitching of the same ink sewn
@@ -1268,12 +1305,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
             PL, PR, C = p['fin']; on = [any(on_gnd(v) for v in (C[i], PL[i], PR[i])) for i in (0, -1)]; free_ = [kd == 'tip' for kd in p['kinds']]
             if not ((on[0] and (on[1] or free_[1])) or (on[1] and free_[0])): continue
             if p['w90'] >= R('part_tip_stroke_below_mm') or p['len'] < R('part_tip_min_ratio') * p['w90']: p['fin'] = None; p['tail'] = True; tails += 1
-    # a run line and a thin satin are a fraction of a millimetre apart: of thin strokes alike in length and width, if one is a
-    # satin, so is every other that is wide enough for a satin over nearly its widest part. Never the other way round.
-    fin = [p for p in pieces if p.get('fin') is not None]; like = lambda x, y, r: max(x, y) <= r * min(x, y)
-    thin_sat = [p for p in fin if not p['run'] and p['wmed'] < R('thin_satin_below_mm')]; alike = 0
-    for p in fin:
-        if p['run'] and p['w90'] >= R('run_max_width_mm') and any(like(p['len'], q['len'], R('group_area_ratio')) and like(p['w90'], q['w90'], R('group_shape_ratio')) for q in thin_sat): p['run'] = False; alike += 1
+    fin = [p for p in pieces if p.get('fin') is not None]; alike = one_way(pieces)
     # a stroke that tapers to nothing is a satin to its tip. Only where the tip is a hairline of its own (see tip_cut) the
     # satin ends where the stroke is as thin as a satin may be, and a run line goes on from there: laid first, starting
     # under the end of the satin. (If nearly all of it is that thin it stays whole: one stroke is sewn one way.)

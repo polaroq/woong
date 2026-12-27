@@ -1060,6 +1060,15 @@ def plan_at(op, pc, n0):
         objs.append(o)
     return dict(op, objects=objs), lost
 
+def plan_frame(op, fr, back=False):
+    """A plan speaks about places as shares of the picture's width and height. If the picture fills only the part fr (x, y, width, height: shares) of the canvas - a patch whose border needs room
+    around the drawing (patchedge.lay) - its places as shares of the canvas; back: and the other way round. -> the plan"""
+    x0, y0, w, h = fr; f = (lambda x, y: [round((x - x0) / w, 5), round((y - y0) / h, 5)]) if back else (lambda x, y: [x0 + x * w, y0 + y * h]); op = dict(op)
+    if isinstance(op.get('anchors'), dict): op['anchors'] = {k: [*f(v[0], v[1]), *v[2:]] for k, v in op['anchors'].items()}
+    if isinstance(op.get('objects'), list): op['objects'] = [dict(o, at=[f(*v) for v in o['at']]) if isinstance(o, dict) and o.get('at') else o for o in op['objects']]
+    if isinstance(op.get('lettering'), list): op['lettering'] = [dict(o, box=[*f(*o['box'][:2]), *f(*o['box'][2:4])]) if isinstance(o, dict) and o.get('box') else o for o in op['lettering']]
+    return op
+
 def plan_dump(op, path):
     """Write a plan as the plans are written, its anchors one piece a line."""
     at = op.get('anchors'); s = json.dumps({k: v for k, v in op.items() if k != 'anchors'}, ensure_ascii=False, indent=1)
@@ -1077,14 +1086,15 @@ def min_dot(xs, ys, off=(0, 0)):
     o = dict(kind='satin', top=True, blob=True, c=cl_, L=cl_ - hh, R=cl_ + hh, width=2 * hw / PPM, length=2 * hl / PPM, chain=-1, poly=np.vstack([cl_ - hh, (cl_ + hh)[::-1]]).round().astype(np.int32), deps=set())
     return o, hl > (ra + 1) / 2 or hw > (rb + 1) / 2, (cx, cy), rr
 
-def band_column(q, thin_pct=50, ground=None, ext=0.0):
+def band_column(q, thin_pct=50, ground=None, ext=0.0, raw=None):
     """One satin over a whole piece: stitches across it, the column following the piece's own longest centre line even where
     it curves. -> obj (with the sharpest turn within one width, in degrees, as obj['turn']) or None
     thin_pct: the piece is too thin for satin if this percentile of its widths is below the run limit. 50 judges it by its
     middle width; 70 keeps a wedge that is wide at its foot and runs out to a point as one tapered satin.
     ground, ext: where an end of the piece runs into ground (stitching that is sewn over it later, a crop like q) the column
     does not follow the cut into its corner: it goes straight on under the ground, at the width it has, to ext px beyond the
-    farthest corner of the cut (J21). obj['feet'] counts those ends."""
+    farthest corner of the cut (J21). obj['feet'] counts those ends.
+    raw: a dict that is told what the column was made from: C the middle line, q2 the shape with its feet, closed (a ring)."""
     H, W = q.shape; paths, dt = geom.skeleton_paths(q, 0.3); paths = [(np.asarray(p, float), bool(f0), bool(f1)) for p, f0, f1, _, _ in paths if len(p) >= 2]
     if not paths: return None
     ends = np.array([p[k] for p, _, _ in paths for k in (0, -1)]); node = list(range(len(ends)))
@@ -1147,6 +1157,7 @@ def band_column(q, thin_pct=50, ground=None, ext=0.0):
                 while s2 < lim and 0 <= int(round(T[-1][1] + u[1] * (s2 + 1))) < H and 0 <= int(round(T[-1][0] + u[0] * (s2 + 1))) < W and q2[int(round(T[-1][1] + u[1] * (s2 + 1))), int(round(T[-1][0] + u[0] * (s2 + 1)))]: s2 += 1
                 if s2 < 2: continue
                 T = np.vstack([T, T[-1] + u * np.append(np.arange(2.0, s2 - 0.5, 2.0), s2 - 0.5)[:, None]]); foot[e] = float(s2); pts = T if e == 1 else T[::-1]
+    if raw is not None: raw.update(C=pts, q2=q2, closed=len(chain) == 1 and not f0 and not f1 and float(np.hypot(*(pts[0] - pts[-1]))) < max(6.0, 2 * float(np.median([dt[int(round(y)) % H, int(round(x)) % W] for x, y in pts[::5]]))))
     col = geom.column(pts, f0 and not foot[0], f1 and not foot[1], q2, dt, mm(0.2), tuple(foot))
     if col is None: return None
     c, nrm, wl, wr = col; width = float(np.median(wl + wr)) / PPM
