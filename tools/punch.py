@@ -871,22 +871,38 @@ def order_group(group, pos, done_ids):
     """Nearest neighbour from `pos`. An object waits for the objects it depends on if they are in the same group, and an
     object marked late (o['late']) waits while anything that is not late can still be sewn.
     The run line to the tip of a satin (o['tip']) is sewn with its satin: it waits until the satin waits for nothing else,
-    and once it is sewn the satin (and the run line to its other tip) comes next - so it costs no trim of its own."""
+    and once it is sewn the satin (and the run line to its other tip) comes next - so it costs no trim of its own.
+    A word (o['word'] = (word, letter along the line, stroke)) is sewn in one go: begun at whichever of its two ends is nearer, letter
+    by letter along the line, every letter finished before the next, its strokes in the order they were laid out in."""
     if not group: return [], pos
     ids = {id(o) for o in group}; starts = np.cumsum([0] + [len(o['bpts']) for o in group])[:-1]; allp = np.vstack([o['bpts'] for o in group])
     owner = {id(x): o for o in group for x in o.get('dep_objs', ()) if x.get('tip') and id(x) in ids}; at = {id(o): i for i, o in enumerate(group)}
     done = np.zeros(len(group), bool); out = []; cur = None; want = set()
-    late = np.array([bool(o.get('late') or (id(o) in owner and owner[id(o)].get('late'))) for o in group])
+    late = np.array([bool(o.get('late') or (id(o) in owner and owner[id(o)].get('late'))) for o in group]); words = {}
+    for i, o in enumerate(group):
+        if o.get('word'): words.setdefault(o['word'][0], []).append(i)
+    ends = {w: (min(group[i]['word'][1] for i in v), max(group[i]['word'][1] for i in v)) for w, v in words.items()}; in_word = {id(group[i]): w for w, v in words.items() for i in v}
     def waits(o, tips=True): return any(id(x) in ids and id(x) not in done_ids and (tips or not x.get('tip')) for x in o.get('dep_objs', ()))
     while not done.all():
         d = cur['tree'].query(allp)[0] if cur is not None else np.hypot(*(allp - pos).T)
         dm = np.minimum.reduceat(d, starts); dm[done] = np.inf
         held = np.array([not done[i] and (waits(o) or (id(o) in owner and waits(owner[id(o)], False))) for i, o in enumerate(group)])
+        for w, v in words.items():                                  # a word waits for what any of its strokes lies on, and is begun at an end
+            if done[v[0]]: continue
+            h = any(id(x) in ids and id(x) not in done_ids and in_word.get(id(x)) != w for i in v for x in group[i].get('dep_objs', ())); held[v] = h
+            for i in v:
+                if group[i]['word'][1] not in ends[w]: dm[i] += 1e7
         dm[held] += 1e6
         if (~done & ~held & ~late).any(): dm[late & ~done] += 1e5
         for k in want:
             if not done[k] and not held[k]: dm[k] -= 1e4
-        i = int(np.argmin(dm)); cur = group[i]; done[i] = True; done_ids.add(id(cur)); out.append(cur)
+        i = int(np.argmin(dm)); cur = group[i]
+        if cur.get('word'):
+            w, a, _ = cur['word']; sg = 1 if a == ends[w][0] else -1
+            for j in sorted(words[w], key=lambda j: (sg * group[j]['word'][1], group[j]['word'][2])): done[j] = True; done_ids.add(id(group[j])); out.append(group[j]); cur = group[j]
+            if 'tree' not in cur: cur['tree'] = cKDTree(cur['bpts'])
+            want = set(); continue
+        done[i] = True; done_ids.add(id(cur)); out.append(cur)
         if 'tree' not in cur: cur['tree'] = cKDTree(cur['bpts'])
         own = owner.get(id(cur)); want = ({at[id(own)]} | {at[id(x)] for x in own.get('dep_objs', ()) if x.get('tip') and id(x) in ids}) if own is not None else set()
     return out, out[-1]['bpts'].mean(0)

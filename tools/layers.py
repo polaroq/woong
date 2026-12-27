@@ -76,7 +76,7 @@ import numpy as np, cv2
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import punch as P, vectorize as V, geom, strokes as ST, result_check as RC
+import punch as P, vectorize as V, geom, strokes as ST, result_check as RC, lettering as LT
 R, PPM, edt, hexof = P.R, P.PPM, P.edt, P.hexof
 SATINISH = ('satin', 'dot', 'strokes', 'run')
 FONT = '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'
@@ -569,6 +569,36 @@ def schedule(units, ink):
     return stops, broken
 
 # ------------------------------------------------------------------ the model: things, techniques, layers
+_WORDS = {}
+def words_in(path, size_mm, M, art):
+    """The lettering of a picture (lettering/): read once, the model may be made several times"""
+    key = (os.path.abspath(path), size_mm, len(M))
+    if key not in _WORDS:
+        _WORDS.clear(); w = [] if os.environ.get('NO_LETTERS') else LT.words(M, PPM, art); _WORDS[key] = w
+    return _WORDS[key]
+
+def letter_columns(t, shape, bx, split):
+    """The columns of a letter: how it is built is known, its edges are the drawing's (lettering/sew.py). -> done"""
+    l = t['letter']; objs, info = LT.sew.columns(shape, l['ch'], l['turn'], PPM, least=R('satin_min_draw_mm'), short=R('satin_end_short_mm'), depth=R('overlap_small_mm'), oblique=R('overlap_oblique_mm'), lap=R('letter_lap_mm'), good=R('letter_fit_min'), clean=R('letter_off_max_share'))
+    if objs is not None and max(o['width'] for o in objs) > split: objs = None; info['why'] = 'a stroke of it is wider than a split satin goes'
+    l['read'] = {k: v for k, v in info.items() if k in ('fit', 'bare', 'spill', 'strokes')}
+    if objs is None: t['why_not_letter'] = info['why']; return False
+    for o in objs: o['dep_objs'] = [objs[j] for j in o['deps']]
+    t.update(recipe='strokes', objs=[P.moved(o, bx[1].start, bx[0].start) for o in objs], why=f'the letter {l["ch"]} of "{l["text"]}": one satin column along each of its strokes, the way the letter is written, its edges as drawn'); l['by_strokes'] = True; return True
+
+def signs(t, shape, bx, gnd):
+    """What is no letter in a line of lettering (a colon, a dash, a full stop): every dot and every bar of it is one column. -> done"""
+    lab, k = ndi.label(shape, np.ones((3, 3))); objs = []
+    for j in range(1, k + 1):
+        q = lab == j; a2 = q.sum() / PPM ** 2
+        if a2 < R('speck_max_mm2'): continue
+        if a2 < R('blob_min_mm2'): ys, xs = np.nonzero(q); objs.append(P.min_dot(xs, ys, (bx[0].start, bx[1].start))[0]); continue
+        col, _ = one_column(q, ground=gnd, ext=1.0)
+        if col is None: return False
+        col['of'] = (bx, q); objs.append(P.moved(col, bx[1].start, bx[0].start))
+    if objs: t.update(recipe='satin', objs=objs, why=f'{t["letter"]["ch"]} in "{t["letter"]["text"]}": one column for each of its parts'); t['letter']['by_strokes'] = True
+    return bool(objs)
+
 def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
     """force: {thing id: 1 | 2} from the model's own check of an earlier pass (see `refill` below): 1 - one column left a hole
     in it, it is read as strokes; 2 - its strokes left one too, it is one fill. (Whether a column leaves a hole is seen only
@@ -595,6 +625,13 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
     if fig: picture = fig['picture']
     _, PI = P.plan_parts(M, colors, lum, art, ink, bodies=not figure, areas=fig['areas'] if fig else None); pc, reg, roles = P.piece_table(PI, H, W)      # (in a figure every connected shape is one object; in an illustration a big shape of the line colour by itself is a body with line work on it)
     if op is None: P.write_pieces(out_dir, lbl, rgb, PI, pc, reg, roles, {})
+    # ---- 1. lettering before anything else: a letter is not a shape. Every letter is one thing, whatever pieces it is drawn in, and goes to the part of the engine that knows how letters are built
+    words = [w for w in words_in(path, size_mm, M, art) if w['state'] != 'ask']; LL = np.zeros((H, W), np.int32); cells = []
+    for w_, w in enumerate(words):
+        for i_, q in enumerate(w['cells']): cells.append((w_, i_, w, q)); LL[q['ys'], q['xs']] = len(cells)
+    if ink is not None and cells:
+        li = (LL > 0) & M[ink]
+        if li.any(): PI = dict(PI, line=PI['line'] & ~li, solid=PI['solid'] & ~li, alone=PI['alone'] & ~li)
     S = structure(PI, H, W); grounds = []; n0 = int(PI['comp'].max()); plan_lost = []; stamped = None
     if op is not None and op.get('anchors'): op, plan_lost = P.plan_at(op, pc, n0)      # a stored plan speaks about places, not about the numbers of an earlier reading
     elif op is not None: op = stamped = P.plan_stamp(op, pc, M[ink] if ink is not None else np.zeros((H, W), bool))
@@ -630,6 +667,11 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
     for p in PI['parts']:
         if p['dot']: dotp[np.unique(comp[p['sl']][p['own']])] = True      # dots in a row on a ground of the line colour: each is a thing
     dotp[0] = False
+    of_letter = [0] * (len(cells) + 1); share = np.zeros((n + 1, len(cells) + 1)) if cells else None
+    if cells: np.add.at(share, (comp.ravel(), LL.ravel()), 1)
+    for k_, (w_, i_, w, q) in enumerate(cells, 1):                  # (letters that touch are one piece: it is the one's whose it is for the greater part, own_id says pixel by pixel)
+        mine = [] if w['colour'] == ink else [int(i) for i in range(1, n + 1) if share[i, k_] > 0 and share[i, k_] >= share[i, 1:].max() and share[i, k_] > 0.3 * share[i].sum() and not taken[i]]
+        t = add(kind='alone' if w['colour'] == ink else 'paint', col=w['colour'], pieces=mine, name_ko=f'글자 {q["ch"]}', letter=dict(ch=q['ch'], turn=q['turn'], word=w_, nth=i_, text=w['text'], known=LT.sew.known(q['ch']))); taken[mine] = True; pt[mine] = t['id']; of_letter[k_] = t['id']
     for j, o in enumerate(o for o in (op or {}).get('objects', []) if isinstance(o, dict)):
         name = o.get('name') or f'object {j + 1}'; typ = o.get('type'); ground = o.get('base') == 'line_colour' and ink is not None
         if o.get('base') and not ground: note(name, 'base', 'no ground in the line colour could be made of this: the entry is not used'); continue
@@ -683,6 +725,7 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
     own_id = pt[S['lab']]; terr = pt[near]; al, ka = ndi.label(PI['alone'])
     if ka: first = len(things); [add(kind='alone', col=ink, pieces=[]) for _ in range(ka)]; own_id[al > 0] = al[al > 0] + first - 1; terr[al > 0] = own_id[al > 0]
     for j, way in ink_like.items(): things[first + j - 1]['like_ink'] = way      # (sewn like the like parts around it: see ink_parts)
+    if cells: lt_ = LL > 0; own_id[lt_] = np.array(of_letter, own_id.dtype)[LL[lt_]]; terr[lt_] = own_id[lt_]
     # ---- the line work: read as strokes, all of it at once. A stroke is an outline where it lies between two things and a
     #      mark where it lies on one. Marks are grouped by the thing they lie on; the outline is one thing.
     mark_id = np.zeros((H, W), np.int32); thin = np.zeros((H, W), bool); run_area = np.zeros((H, W), bool); sep = np.zeros((H, W), bool); sa = sb = terr
@@ -812,7 +855,8 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
         res, info, as_run = strokes_of(U, uid, cands, H, W)
         for t in cands:
             mine, hard, soft, left, n_str, wide, band = res[t['id']]; t['trial'] = (mine, left, as_run[t['bx']] & t['shape'])
-            if hard: t['why_not_strokes'] = hard; t['hard'] = True
+            if t.get('letter') and any(o['kind'] == 'satin' for o in mine): as_strokes(t, f'the letter {t["letter"]["ch"]} of "{t["letter"]["text"]}", drawn in a way its usual strokes do not explain: satin columns along the strokes it is drawn with')
+            elif hard: t['why_not_strokes'] = hard; t['hard'] = True
             elif t['ground']:
                 if soft is None and n_str <= 1 and wide <= t['wmax']: as_strokes(t, 'one band along it' if len(mine) == 1 else 'every part of it is one band: a column along each')
                 elif soft is None and wide <= t['wmax'] and band >= R('band_min_share'): as_strokes(t, f'long bands ({band:.0%} of it is strokes many times as long as wide): a satin column along each')
@@ -847,6 +891,10 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
         # a band under line work is a satin up to the width of a plain satin (beyond that it is a flat area), unless the judge asked for a split one; a shape by itself up to the width of a split satin
         t['wmax'] = split if not t['ground'] or t.get('asked') == 'split_satin' or not t['can_fill'] else R('satin_max_width_mm')
         t['read'] = shape; t['gnd'] = gnd = None if t['above'] or on_dark else sep[bx]      # (where it is cut off by a line it goes on under that line)
+        if t.get('letter'):
+            if t['letter']['known'] and not force.get(t['id']) and letter_columns(t, shape, bx, split): continue
+            if not t['letter']['known'] and signs(t, shape, bx, gnd): continue
+            if t['typ'] <= split: t['why_not_one'] = t.get('why_not_letter') or ('its strokes left a hole' if force.get(t['id']) else 'no letter with strokes'); pend.setdefault(t['col'], []).append(t); continue      # read as strokes like any other shape: lettering is satin
         if tiny(t, own, bx): continue
         if t.get('wish') == 'fill': to_fill(t, 'the judge asked for a fill', True); continue
         if force.get(t['id'], 0) >= 2: to_fill(t, 'satin columns along it left a hole: one fill', True); continue
@@ -897,6 +945,11 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
             to_fill(t, f'{t["why_not_one"]}; {t["why_not_strokes"]}: one fill' + (' under the lines drawn on it and around it' if t['ground'] and not t.get('hard') else ''), bool(t.get('hard')))
     for f, v in info_ink.items(): infos.setdefault(ink, {}); infos[ink][f] = infos[ink].get(f, 0) + v if f in infos[ink] and num(infos[ink][f]) else v
     times['colours'] = time.time() - t0
+    for w_ in {t['letter']['word'] for t in things[1:] if t.get('letter')}:      # a word is sewn one way: if a letter of it is too heavy for satin all of it is a fill
+        v = [t for t in things[1:] if t.get('letter') and t['letter']['word'] == w_ and t.get('recipe') not in (None, 'none')]; f = [t for t in v if t['recipe'] == 'fill']
+        if f and any(t['typ'] > split for t in f):
+            for t in v:
+                if t['recipe'] != 'fill': to_fill(t, f'the word "{t["letter"]["text"]}" has letters too heavy for satin: all of it is sewn the same way', True); t['letter']['by_strokes'] = False
     # ---- 3d. like things decide together. What the judge named is alike where the judge says so (one group); what nobody
     #      named is alike if it is alike in colour, size and shape, or stands next to its like (letters of a word).
     #      Their way is one that all of them can be sewn in: satin if one of them is a shape by itself with no room for a
@@ -906,7 +959,8 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
         while par[i] != i: par[i] = par[par[i]]; i = par[i]
         return i
     like = lambda x, y, r: max(x, y) <= r * min(x, y)
-    cand = [t for t in things[1:] if t['kind'] in ('paint', 'alone') and t.get('recipe') not in (None, 'none') and t['area'] >= R('blob_min_mm2')]
+    by_strokes = lambda t: bool(t.get('letter') and t['letter'].get('by_strokes'))      # (letters are sewn like no other shape, and no shape like a letter)
+    cand = [t for t in things[1:] if t['kind'] in ('paint', 'alone') and t.get('recipe') not in (None, 'none') and t['area'] >= R('blob_min_mm2') and not t.get('letter')]
     for x in range(len(cand)):
         for y in range(x + 1, len(cand)):
             u, v = cand[x], cand[y]
@@ -927,14 +981,14 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
     #      texture by choice but because nothing else can be sewn there; things alike stay alike in this too.
     #      The model of a figure that is tatami is made again with its areas given (fig): this pass ends here.
     if figure and not fig:
-        figs = [t for t in things[1:] if t['kind'] in ('paint', 'alone') and t.get('recipe') in ('fill', 'satin', 'strokes')]
+        figs = [t for t in things[1:] if t['kind'] in ('paint', 'alone') and t.get('recipe') in ('fill', 'satin', 'strokes') and not t.get('letter')]      # (lettering is satin whatever the rest is)
         A = sum(t['area'] for t in figs); F = [t for t in figs if t['recipe'] == 'fill']; Af = sum(t['area'] for t in F); must = [t for t in F if t.get('must')]
         wide = sorted((t for t in figs if t['widest'] > R('satin_max_width_mm') and not t.get('must')), key=lambda t: -t['widest'])      # (a split satin is no plain surface: needle points in it, like a tatami)
         want = asked_pic.get('texture') if asked_pic.get('texture') in ('fill', 'satin') else None
         tex = want or ('fill' if must or wide or (figs and Af >= R('figure_fill_min_share') * A) else 'satin')
         why = ('the judge asked for it' if want else f'{len(must)} of its {len(figs)} objects cannot be satin: ' + '; '.join(dict.fromkeys(t['why'] for t in must[:3])) if must else
                f'{len(wide)} of its {len(figs)} objects are wider than a plain satin goes (up to {wide[0]["widest"]:.1f} mm): a split satin has needle points in it like a tatami, so the whole figure is tatami' if wide else
-               f'{Af / max(A, 1e-9):.0%} of it is bodies: mostly wider than a plain satin goes') if tex == 'fill' else 'every object of it is strokes that plain satin columns go along'
+               f'{Af / max(A, 1e-9):.0%} of it is bodies: mostly wider than a plain satin goes') if tex == 'fill' else 'every object of it is strokes that plain satin columns go along' if figs else 'nothing but lettering: satin'
         if tex == 'satin':
             for t in F:
                 was = dict(sewn_as='fill', why=t['why']); w_ = 'the drawing is one figure in one colour, sewn in one texture: satin columns along its strokes like the rest of it'
@@ -998,6 +1052,9 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
         ok = [o for o in t['objs'] if sewable(o)]; unsewable += len(t['objs']) - len(ok); t['objs'] = ok      # nothing goes to Ink/Stitch that it would refuse: one refused object stops the whole file
         for o in t['objs']:
             if 'bpts' not in o: P.finish(o, H, W)
+    for t in things[1:]:
+        if t.get('letter'):
+            for j, o in enumerate(t['objs']): o['word'] = (t['letter']['word'], t['letter']['nth'], j)
     sol = []
     for t in things[1:]:
         if t['kind'] != 'solid': continue
@@ -1132,6 +1189,9 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
         t = things[int(np.bincount(v).argmax())]
         if t['kind'] in ('paint', 'alone') and t.get('recipe') in ('satin', 'strokes') and t.get('typ', 9.0) >= R('thin_satin_below_mm'):
             again = 2 if t['recipe'] == 'strokes' or force.get(t['id']) else 1
+            if t.get('letter'):
+                if force.get(t['id']): continue
+                again = 1
             if again == 2 and not t.get('can_fill', True): continue  # no fill can lie in it: it stays satin, and the hole is reported
             refill[t['id']] = max(refill.get(t['id'], 0), again)
     # ---- 6. vectors of every thing, in sewing order
@@ -1149,7 +1209,10 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
                   dots_laid_across_the_grain=relaid, columns_ink_stitch_would_refuse=unsewable, curved_fills=sum(1 for u in units for o in u['objs'] if o.get('curved')), polygon_fills=sum(1 for u in units for o in u['objs'] if o['kind'] == 'fill' and not o.get('curved')),
                   satin_objects=sum(o['kind'] == 'satin' for u in units for o in u['objs']), fill_objects=sum(o['kind'] == 'fill' for u in units for o in u['objs']), run_drawings=sum(o['kind'] == 'net' for u in units for o in u['objs']))
     ys, xs = np.nonzero(art)
-    return dict(path=path, shape=(H, W), rgb=rgb, colors=colors, ink=ink, art=art, things=things, units=units, stops=stops, notes=notes, picture=picture, ink_parts=ink_rows, over_edges=over_rows, checks=checks, infos=infos, left_out=left_out, run_area=run_area,
+    lettering = [dict(text=w['text'], script=w['script'], sure=w['state'], p=round(w['p'], 3), second=w['others'], colour=hexof(rgb[w['colour']]), line=w['line']['type'], letters=len(w['cells']),
+                      by_strokes=sum(1 for t in things[1:] if t.get('letter') and t['letter']['word'] == i and by_strokes(t)), otherwise=[dict(ch=t['letter']['ch'], sewn_as=t.get('recipe'), why=t.get('why_not_letter') or ('no letter with strokes' if not t['letter']['known'] else None), **t['letter'].get('read', {})) for t in things[1:] if t.get('letter') and t['letter']['word'] == i and not by_strokes(t)]) for i, w in enumerate(words)]
+    lettering += [dict(text=w['text'], script=w['script'], sure='ask', p=round(w['p'], 3), second=w['others'], colour=hexof(rgb[w['colour']]), at=[int(w['cells'][0]['xs'].mean()), int(w['cells'][0]['ys'].mean())] if w['cells'] else None) for w in words_in(path, size_mm, M, art) if w['state'] == 'ask']
+    return dict(path=path, lettering=lettering, shape=(H, W), rgb=rgb, colors=colors, ink=ink, art=art, things=things, units=units, stops=stops, notes=notes, picture=picture, ink_parts=ink_rows, over_edges=over_rows, checks=checks, infos=infos, left_out=left_out, run_area=run_area,
                 layers=layers, fillm=fillm, satm=satm, own_id=own_id, terr=terr, mark_id=mark_id, band=sep, paper=a['paper_color'], role=role, shades=a.get('shades_joined') or [], rim_mm2=a.get('paper_rim_mm2') or 0.0, origin=((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2), times={k_: round(v, 1) for k_, v in times.items()},
                 plan_given=op is not None, plan_stamped=stamped, pmap=PI['pmap'], pc=pc, refill=refill)
 
@@ -1171,7 +1234,7 @@ def thing_rows(Mo):
                          angle=t.get('angle'), columns=sum(o['kind'] == 'satin' for o in t['objs']), run_drawings=sum(o['kind'] == 'net' for o in t['objs']), fills=sum(o['kind'] == 'fill' for o in t['objs']),
                          lies_on=t['on'] or (t.get('host') or None), stop=stop_of.get(t['id']), asked=t.get('asked'), group=t.get('group'), uncovered_mm2=round(t['left'], 1) if t.get('left') else None,
                          typical_width_mm=round(t['typ'], 1) if t.get('typ') else None, by_itself=t.get('alone'), above_line_work=t.get('above') or None,
-                         edge_under_line_work=round(t['under_lines'], 2) if 'under_lines' in t else None, ground=t.get('ground'), room_for_a_fill=t.get('room')))
+                         edge_under_line_work=round(t['under_lines'], 2) if 'under_lines' in t else None, ground=t.get('ground'), room_for_a_fill=t.get('room'), **(dict(letter=t['letter']['ch'], word=t['letter']['text']) if t.get('letter') else {})))
     return rows
 
 def draw(o, col, canvas, tmap=None):
@@ -1265,6 +1328,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
     plan['line_colour'] = hexof(rgb[ink]) if ink is not None else None
     plan['line_colour_read'] = Mo['role']                           # how every colour was read: what it outlines, how thick it is (punch.line_colour)
     if Mo['shades']: plan['shades_joined'] = [list(x) for x in Mo['shades']]      # two shades that were one colour (vectorize.one_shade)
+    if Mo['lettering']: plan['lettering'] = Mo['lettering']         # what was read as lettering, how sure that is, and how many of its letters are sewn stroke by stroke
     if Mo['rim_mm2']: plan['paper_rim_mm2'] = Mo['rim_mm2']        # soft edge of the paper's own colour around the drawing, not sewn (vectorize.paper_rim)
     for sid, (c, us) in enumerate(Mo['stops']):
         pos = seq[-1]['bpts'].mean(0) if seq else np.array([W / 2, H / 2]); done_ids = set(); objs = []
