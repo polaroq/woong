@@ -570,11 +570,11 @@ def schedule(units, ink):
 
 # ------------------------------------------------------------------ the model: things, techniques, layers
 _WORDS = {}
-def words_in(path, size_mm, M, art):
-    """The lettering of a picture (lettering/): read once, the model may be made several times"""
-    key = (os.path.abspath(path), size_mm, len(M))
+def words_in(path, size_mm, M, art, told=None, rgb=None):
+    """The lettering of a picture (lettering/): read once, the model may be made several times. told: what the judge says stands there (plan: "lettering")"""
+    key = (os.path.abspath(path), size_mm, len(M), json.dumps(told, ensure_ascii=False, sort_keys=True))
     if key not in _WORDS:
-        _WORDS.clear(); w = [] if os.environ.get('NO_LETTERS') else LT.words(M, PPM, art); _WORDS[key] = w
+        _WORDS.clear(); w = [] if os.environ.get('NO_LETTERS') else LT.words(M, PPM, art, told=told, rgb=rgb); _WORDS[key] = w
     return _WORDS[key]
 
 def letter_columns(t, shape, bx, split):
@@ -626,7 +626,9 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
     _, PI = P.plan_parts(M, colors, lum, art, ink, bodies=not figure, areas=fig['areas'] if fig else None); pc, reg, roles = P.piece_table(PI, H, W)      # (in a figure every connected shape is one object; in an illustration a big shape of the line colour by itself is a body with line work on it)
     if op is None: P.write_pieces(out_dir, lbl, rgb, PI, pc, reg, roles, {})
     # ---- 1. lettering before anything else: a letter is not a shape. Every letter is one thing, whatever pieces it is drawn in, and goes to the part of the engine that knows how letters are built
-    words = [w for w in words_in(path, size_mm, M, art) if w['state'] != 'ask']; LL = np.zeros((H, W), np.int32); cells = []
+    #      The judge who looks at the picture may say which words stand where, or that a place is no lettering (plan: "lettering"): that is taken as said, whether the program can read them or not
+    told = op.get('lettering') if isinstance(op, dict) and isinstance(op.get('lettering'), list) else None; read_ = words_in(path, size_mm, M, art, told, rgb)
+    words = [w for w in read_ if w['state'] in ('told', 'sure', 'likely')]; LL = np.zeros((H, W), np.int32); cells = []
     for w_, w in enumerate(words):
         for i_, q in enumerate(w['cells']): cells.append((w_, i_, w, q)); LL[q['ys'], q['xs']] = len(cells)
     if ink is not None and cells:
@@ -1211,7 +1213,8 @@ def model(path, out_dir, size_mm, plan_path, force=None, fig=None):
     ys, xs = np.nonzero(art)
     lettering = [dict(text=w['text'], script=w['script'], sure=w['state'], p=round(w['p'], 3), second=w['others'], colour=hexof(rgb[w['colour']]), line=w['line']['type'], letters=len(w['cells']),
                       by_strokes=sum(1 for t in things[1:] if t.get('letter') and t['letter']['word'] == i and by_strokes(t)), otherwise=[dict(ch=t['letter']['ch'], sewn_as=t.get('recipe'), why=t.get('why_not_letter') or ('no letter with strokes' if not t['letter']['known'] else None), **t['letter'].get('read', {})) for t in things[1:] if t.get('letter') and t['letter']['word'] == i and not by_strokes(t)]) for i, w in enumerate(words)]
-    lettering += [dict(text=w['text'], script=w['script'], sure='ask', p=round(w['p'], 3), second=w['others'], colour=hexof(rgb[w['colour']]), at=[int(w['cells'][0]['xs'].mean()), int(w['cells'][0]['ys'].mean())] if w['cells'] else None) for w in words_in(path, size_mm, M, art) if w['state'] == 'ask']
+    lettering += [dict(text=w['text'], script=w['script'], sure='ask', p=round(w['p'], 3), second=w['others'], colour=hexof(rgb[w['colour']]), at=[int(w['cells'][0]['xs'].mean()), int(w['cells'][0]['ys'].mean())] if w['cells'] else None) for w in read_ if w['state'] == 'ask']
+    lettering += [dict(text=w['text'], sure='not found', why='the judge says this stands in the picture, but no shapes of it were found: is its place (box) or its colour right?') for w in read_ if w['state'] == 'not found']
     return dict(path=path, lettering=lettering, shape=(H, W), rgb=rgb, colors=colors, ink=ink, art=art, things=things, units=units, stops=stops, notes=notes, picture=picture, ink_parts=ink_rows, over_edges=over_rows, checks=checks, infos=infos, left_out=left_out, run_area=run_area,
                 layers=layers, fillm=fillm, satm=satm, own_id=own_id, terr=terr, mark_id=mark_id, band=sep, paper=a['paper_color'], role=role, shades=a.get('shades_joined') or [], rim_mm2=a.get('paper_rim_mm2') or 0.0, origin=((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2), times={k_: round(v, 1) for k_, v in times.items()},
                 plan_given=op is not None, plan_stamped=stamped, pmap=PI['pmap'], pc=pc, refill=refill)

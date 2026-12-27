@@ -263,7 +263,7 @@
  "no_trim_gap_mm": {
   "value": 3.0,
   "source": "measured",
-  "note": "Q7, J36: a gap up to 3 mm is crossed without a trim (74 of 84 fonts, measured between letters of one colour); only where the thread does not show (visible_hop_max_mm); also the scoring limit for a jump that counts as a trim"
+  "note": "Q7, J36: a gap up to 3 mm is crossed without a trim (74 of 84 fonts, measured between letters of one colour); only where the thread does not show (visible_hop_max_mm, cloth_hop_max_mm); also the scoring limit for a jump that counts as a trim"
  },
  "touch_gap_mm": {
   "value": 0.5,
@@ -519,6 +519,11 @@
   "value": 0.5,
   "source": "page",
   "note": "longest stretch of thread between two objects that may lie open on another colour; more, and it is trimmed. Lettering: a thread between two letters is seen at once on a contrasting ground (customer remark 4; LD: untrimmed at most 2 mm, about 1 mm on strong contrast, never across open ground of another colour) - 0.5 mm is about one thread width and disappears between two satin edges"
+ },
+ "cloth_hop_max_mm": {
+  "value": 1.0,
+  "source": "page",
+  "note": "longest stretch of thread between two objects that may lie open on bare cloth; more, and it is trimmed. Campbell (Takeup 248): under 2 mm leave it, 1.4 mm 'probably', 1 mm 'not a question'; Wilcom: connectors under 3 mm usually do not show, 'a smaller value - e.g. if the thread color contrasts with the background color'. The colour of the cloth is not known here, so the strict end is taken (customer remark 4: a thread between two letters is seen at once)"
  },
  "mark_min_reach_mm": {
   "value": 0.5,

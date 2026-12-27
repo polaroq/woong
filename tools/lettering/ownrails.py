@@ -210,9 +210,10 @@ def under_line(A, B, c, t, depth, w, edge=False):
     if len(q) < 2: return (q, None) if edge else q
     k = min(4, len(q) - 1); z = np.vstack([q[0] + _u(q[0] - q[k]) * 3 * w, q, q[-1] + _u(q[-1] - q[-1 - k]) * 3 * w]); return (z, P_) if edge else z
 
-def pair(A, B, w, step=2.0, closed=False, calm=0.55, slow=0.5, most=1.1):
-    """The stitches between two rails (lines of points that run the same way): every stitch at the same angle to both edges, and turning so gradually that on the
-    inside of a bend the stitches keep at least `slow` of the step they have outside, where there is room. -> PL, PR"""
+def pair(A, B, w, step=2.0, closed=False, calm=0.55, slow=0.64, most=2.0):
+    """The stitches between two rails (lines of points that run the same way): every stitch at the same angle to both edges, and the turning spread so that as little of
+    the stroke as can be runs with less than `slow` of its step on one side: there every second stitch is made shorter (0.25 mm at a spacing of 0.4 mm), which a bend needs
+    and a straight stroke does not. -> PL, PR"""
     A, B = _clean(A), _clean(B); sa, sb = _cum(A), _cum(B); la, lb = sa[-1], sb[-1]
     if la < 1e-6 or lb < 1e-6: n = max(int(max(la, lb) / step), 1) + 1; return RL._resample_n(A, n), RL._resample_n(B, n)
     na, nb = max(int(math.ceil(la / 2.0)), 2) + 1, max(int(math.ceil(lb / 2.0)), 2) + 1; ua, ub = np.linspace(0, la, na), np.linspace(0, lb, nb); a, b = _at(A, sa, ua), _at(B, sb, ub); r = max(1.5, 0.15 * w)
@@ -226,9 +227,9 @@ def pair(A, B, w, step=2.0, closed=False, calm=0.55, slow=0.5, most=1.1):
         v = np.where(j > 0, D[i, j - 1] + (ci + pen) * kb, np.inf); z = v < x; x = np.where(z, v, x); f[z] = 2; D[i, j] = x; F[i, j] = f
     i, j = na - 1, nb - 1; way = [(i, j)]
     while i or j: f = F[i, j]; i, j = (i - 1, j - 1) if f == 0 else (i - 1, j) if f == 1 else (i, j - 1); way.append((i, j))
-    way = np.array(way[::-1]); x, y = ua[way[:, 0]], ub[way[:, 1]]; t = (x + y) / 2; n = max(int(t[-1] / 1.0), 8); g = np.linspace(0, t[-1], n + 1); dl = np.interp(g, t, x - y); dx = t[-1] / n; best = None; sg = calm * w
+    way = np.array(way[::-1]); x, y = ua[way[:, 0]], ub[way[:, 1]]; t = (x + y) / 2; n = max(int(t[-1] / 1.0), 8); g = np.linspace(0, t[-1], n + 1); dl = np.interp(g, t, x - y); dx = t[-1] / n; best = None; low = None; sg = calm * w
     if closed: tr = (la - lb) / t[-1] * g; dl = dl - tr; dl[-1] = dl[0]
-    while True:                                                      # the turning spread over more of the stroke until no rail stands still
+    while True:                                                      # the turning spread over more and more of the stroke
         r = int(math.ceil(3 * sg / dx)); k_ = np.exp(-0.5 * (np.arange(-r, r + 1) * dx / sg) ** 2); k_ /= k_.sum()
         if closed: z = np.concatenate([np.tile(dl[:-1], int(math.ceil(r / n)))[-r:], dl, np.tile(dl[1:], int(math.ceil(r / n)))[:r]])
         else:
@@ -238,8 +239,9 @@ def pair(A, B, w, step=2.0, closed=False, calm=0.55, slow=0.5, most=1.1):
         v = np.convolve(z, k_, 'valid')
         if not closed: v = v + np.linspace(dl[0] - v[0], dl[-1] - v[-1], n + 1)
         if closed: v = v + tr
-        d_ = np.diff(v) / dx; a_, b_ = 1 + d_ / 2, 1 - d_ / 2; ratio = float((np.minimum(a_, b_) / np.maximum(np.maximum(a_, b_), 1e-6)).min()); best = v
-        if ratio >= slow or sg >= most * w or closed: break
+        d_ = np.diff(v) / dx; a_, b_ = 1 + d_ / 2, 1 - d_ / 2; ratio = np.minimum(a_, b_) / np.maximum(np.maximum(a_, b_), 1e-6); bad = float((ratio < slow).mean()) + 0.25 * float(np.clip(0.3 - ratio, 0, None).mean()) + 0.02 * (sg / w - calm)
+        if low is None or bad < low - 1e-9: low, best = bad, v
+        if ratio.min() >= slow or sg >= most * w or closed: break
         sg += 0.15 * w
     if closed:
         x, y = np.maximum.accumulate(g + best / 2), np.maximum.accumulate(g - best / 2); s = np.concatenate([[0], np.cumsum(np.maximum(np.diff(x), np.diff(y)))]); m = max(int(math.ceil(s[-1] / step)), 8); h = np.linspace(0, s[-1], m + 1); PL, PR = _at(A, sa, np.interp(h, s, x) % la), _at(B, sb, np.interp(h, s, y) % lb); PL[-1], PR[-1] = PL[0], PR[0]; return PL, PR

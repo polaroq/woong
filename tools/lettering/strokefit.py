@@ -218,3 +218,7 @@ def best_fit(E, layouts, good=0.945, starts=STARTS, keep=2):
             if best[0] >= good: break
         if best[0] >= good - 0.035: break
     return best
+
+def quick(E, layouts):
+    """How well this character could explain the drawing, roughly and about eight times faster than best_fit: enough to tell one reading from another"""
+    return max((score(fit(E, l, rounds=10, points=110, pieces=True, warp=False, start=0.07), E.m) for l in layouts), default=0.0)

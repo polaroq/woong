@@ -27,6 +27,12 @@ Inputs
      tatami are used together by role (surface / line), never by the width of one and the same object.
    - A logo that is a symbol with lettering in one colour: name the symbol and the word as objects and say the type of
      each (the program alone takes the whole picture as one figure).
+   Then say what in it is lettering (`lettering`, see Output). A letter is not a shape: whoever reads it knows how many
+   strokes it has, which one runs through and which one stops, and the program then builds it stroke by stroke along the
+   drawn outline (never by stamping a typeface on it). So lettering goes to its own part of the program and is not named
+   among the objects. The program reads plain lines of Latin letters, kana and kanji by itself; it reads Hangul badly, and
+   drawn, brushed or decorated letters of any script often not at all: these are yours to name. Name too what only looks
+   like lettering (a zip, a row of teeth, a stripe pattern) when the program took it for letters (plan.json, `lettering`).
 1. Name the objects. An object is a thing, not a colour: uniform body, sleeve,
    trouser leg, lapel, belt, knot, belt tail, head, ear, eye, muzzle, hand,
    foot, tail, effect mark. Boundaries are where things end, not where lines
@@ -71,6 +77,13 @@ or `fill` with direction `across`, do not merge it back into its neighbour.
 - `kind`: `figure` (one surface, one texture) | `illustration`
 - `texture`: `fill` (tatami) | `satin`, for a figure. `satin` is a wish like the satin types below: if one object of the
   figure cannot be sewn along its strokes, the whole figure is tatami and things.json says which object and why.
+
+`lettering` (optional; without it the program goes by what it reads itself): a list, one entry per line or arc of letters.
+Once the list is there it counts as looked at: what one reader alone found and you do not name is not sewn as lettering.
+- `text`: exactly what stands there, spaces included, in the letters that are drawn (WOLF, not Wolf)
+- `box`: `[left, top, right, bottom]` as shares of the picture's width and height (0..1), just round the line
+- `colour`: `"#rrggbb"` of the letters (their fill, not their outline or shadow)
+- `"lettering": false` with a `box`: what lies there is no lettering
 
 Fields of an object:
 

@@ -911,8 +911,8 @@ def connect(seq, lastidx, deny=(), tcol=None):
     """For each pair of consecutive objects in one stop: where the first ends, where the next starts, and how the thread gets there.
     touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it).  hop: a straight move no longer
     than the no-trim distance of which no more than visible_hop_max_mm crosses stitching of another thread that nothing sewn
-    later covers (over bare cloth the measured no-trim distance stands; those hops are counted).  trim: everything else; a
-    short move that would show on another colour is trimmed too."""
+    later covers, and no more than cloth_hop_max_mm lies open on bare cloth.  trim: everything else; a short move that would
+    show is trimmed too."""
     H, W = lastidx.shape; m0, m1 = R('travel_min_margin_mm') * PPM, R('travel_margin_mm') * PPM; hop = R('no_trim_gap_mm') * PPM
     longest = R('seconds_per_trim') * R('machine_spm') / 60 * R('run_stitch_mm') * PPM       # beyond this a trim is quicker than the travel
     stats = dict(touch=0, travel=0, hop=0, trim=0, travel_mm=0.0); conns = []; ids = []
@@ -942,10 +942,11 @@ def connect(seq, lastidx, deny=(), tcol=None):
             n = max(int(np.hypot(*(pb - pa))) + 1, 2); q = (pa + (pb - pa) * np.linspace(0, 1, n)[:, None]).round().astype(int)
             j = lastidx[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)]; cov = np.array([tcol[v] if v >= 0 else -1 for v in j])
             ln = float(np.hypot(*(pb - pa))) / n; vis = float(((j < i) & (j >= 0) & (cov != tcol[i])).sum()) * ln; cloth = float((j < 0).sum()) * ln
-            if vis > R('visible_hop_max_mm') * PPM: how = 'trim'; A['trim_after'] = True; stats['trims_to_hide'] = stats.get('trims_to_hide', 0) + 1
+            if vis > R('visible_hop_max_mm') * PPM or cloth > R('cloth_hop_max_mm') * PPM: how = 'trim'; A['trim_after'] = True; stats['trims_to_hide'] = stats.get('trims_to_hide', 0) + 1
             else:
                 how = 'hop'; stats['hop_over_other_colour_mm'] = round(stats.get('hop_over_other_colour_mm', 0.0) + vis / PPM, 2)
                 stats['hop_over_cloth_mm'] = round(stats.get('hop_over_cloth_mm', 0.0) + cloth / PPM, 2); stats['hops_over_cloth'] = stats.get('hops_over_cloth', 0) + (cloth > 0.5 * PPM)
+        if how == 'trim' and np.hypot(*(pb - pa)) <= 2 * hop: A['trim_after'] = True      # said, not left to Ink/Stitch: it measures between the needle points, and a move of 3.1 mm here can be 2.9 mm there and is sewn as a stitch
         A['exit'], B['entry'] = pa, pb; stats[how] += 1
         if how == 'trim': stats.setdefault('trims_at', []).append([A['stop'], A['kind'], B['kind'], round(g / PPM, 1), [round(float(v) / PPM, 1) for v in pa], [round(float(v) / PPM, 1) for v in pb]])
         if A['kind'] == 'net': A['last'] = int(np.argmin(np.hypot(*(A['nodes'] - pa).T))); A['exit'] = pa = A['nodes'][A['last']]

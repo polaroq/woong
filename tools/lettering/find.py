@@ -135,12 +135,14 @@ def cells(st, text):
     """st: a line rolled out, black on white. -> one mask (of the strip) per character: cut where there is little ink and where the usual widths put it; a shape goes whole to the character that holds most of it"""
     ink = st < 155; col = ink.sum(0).astype(float); xs = np.flatnonzero(col); n = len(text)
     if n == 1: return [ink]
-    x0, x1 = xs[0], xs[-1] + 1; w = np.array([width(c) for c in text]); W = x1 - x0; hgt = max(1, ink.any(1).sum()); c = np.append(col[x0:x1], 0) / hgt; E = w / w.sum() * W; avg = W / n
+    x0, x1 = xs[0], xs[-1] + 1; w = np.array([width(c) for c in text]); W = x1 - x0; hgt = max(1, ink.any(1).sum()); c = np.append(col[x0:x1], 0) / hgt; full = c[:W] > 0; at = np.arange(W + 1)
+    nxt = np.append(np.minimum.accumulate(np.where(full, at[:W], W)[::-1])[::-1], W); last = np.append(-1, np.maximum.accumulate(np.where(full, at[:W], -1)))      # the first ink from here on, the last ink before here: a space between two words is nobody's width
+    gap = np.diff(np.flatnonzero(full)) - 1; Wi = W - np.maximum(gap - 0.12 * hgt, 0).sum(); E = w / w.sum() * Wi; avg = W / n
     cost = np.full((n + 1, W + 1), 1e9); back = np.zeros((n + 1, W + 1), int); cost[0, 0] = 0
     for i in range(1, n + 1):
         e = E[i - 1]
         for x in ((W,) if i == n else range(1, W)):
-            a = max(0, int(x - 2.2 * e - 0.3 * avg)); b = max(a, int(x - 0.35 * e)); p = cost[i - 1, a:b + 1] + 1.2 * ((x - np.arange(a, b + 1)) / e - 1) ** 2
+            a = max(0, int(x - 2.2 * e - 0.3 * avg - gap.max(initial=0))); b = max(a, int(x - 0.35 * e)); wide = last[x] + 1 - nxt[a:b + 1]; p = cost[i - 1, a:b + 1] + np.where(wide > 0, 1.2 * (wide / e - 1) ** 2, 1e6)
             if len(p): j = int(p.argmin()); cost[i, x] = p[j] + (0 if i == n else 3.0 * c[x]); back[i, x] = a + j
     cut = [W]
     for i in range(n, 0, -1): cut.append(back[i, cut[-1]])
