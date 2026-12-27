@@ -57,6 +57,79 @@ def split_by_width(m):
     wide = (edt(~core) <= r) & m if core.any() else np.zeros_like(m)
     return attach_stubs(m, wide, dt)
 
+def ink_width(m):
+    """-> (distance of every ink pixel to the edge of the ink, the width of the ink at every pixel: that of the centre line nearest to it)"""
+    dt = edt(m); sk = skeletonize(m); ix = ndi.distance_transform_edt(~sk, return_distances=False, return_indices=True); return dt, 2 * dt[ix[0], ix[1]], sk
+
+def leaves(m, q, bx, wc, wpx, areas=None):
+    """What leaves the thick place q (a mask in the crop bx of the ink m, wc wide), read one fill width away and two:
+      a line      keeps its width. If the place is clearly thicker than it (mass_over_line_ratio: a crossing of two strokes
+                  of one width holds a disc 1.4 times that width, so less than that says nothing) the line hangs on the
+                  place; else strokes of the place's own width meet here.
+      a wedge     still narrowing, and still at least mass_exit_max_share of a fill width wide: the place is the thick
+                  part of that stroke (a fold, a stripe).
+      a tip       has run out or nearly: a prong or a corner of the place itself.
+    -> (lines that hang on it, a stroke runs on out of it)"""
+    D = R('fill_min_width_mm') * PPM; st = np.ones((3, 3)); dq = edt(~q); lab, _ = ndi.label((m[bx] & (dq <= 2 * D + 1)) | q, st)
+    arms, ka = ndi.label((lab == lab[q][0]) & ~q & (dq >= D - 1), st); lines = 0; on = False
+    for a_ in range(1, ka + 1):
+        arm = arms == a_; near, far = arm & (dq <= D + 1), arm & (dq >= 2 * D - 1)
+        if not near.any() or (areas is not None and (arm & areas[bx]).any()): continue      # (another area there is no stroke)
+        w1 = float(np.median(wpx[bx][near])); w2 = float(np.median(wpx[bx][far])) if far.any() else 0.0
+        if w2 >= 0.75 * w1:
+            if wc < R('mass_over_line_ratio') * w1: on = True
+            else: lines += 1
+        elif w1 >= R('mass_exit_max_share') * D: on = True
+    return lines, on
+
+def one_width(ws):
+    """Widths along the centre lines of a shape: is it drawn in one width (a letter with its counters, a ring, a bar)?"""
+    return len(ws) >= 8 and float(np.percentile(ws, 90)) <= R('one_width_ratio') * max(float(np.percentile(ws, 20)), 1.0)
+
+def masses(m, wide):
+    """Places where the line colour is an area although no disc of the widest satin fits in them.
+    What a dark shape is does not follow from whether a satin could span it. Sewn as satin such a place is columns that meet
+    in fans, beside a like place that is a fill only because it is a little wider.
+      necks   where a fill fits (fill_min_width_mm), joined to a place where the widest satin fits: the limbs of that area
+              (not a long band that hangs on it, band_min_aspect: a border, a ring - 'long, so satin').
+      masses  a compact place where a fill fits (smaller than mass_compact_max_widths of its width, squared) with lines
+              hanging on it and no stroke running on out of it (leaves): lines that run together into a shadow, a marking
+              with prongs, the swelling where outlines meet. With nothing leaving it, it is a shape by itself (a letter,
+              a bar) and is judged as one.
+      faces   a blob that is an area once its small holes are closed (details smaller than detail_on_top_max_mm lie on a
+              base, they are not holes in it: an eye on a head, a dot on a disc) - unless it is strokes of one width
+              around its holes (one_width: a letter with its counters, a ring), or the holes take more of it than
+              detail_on_top_max_share (a net of lines around cells: stripes, folds close together).
+    -> the ink that is an area for one of these reasons (without `wide`)"""
+    D = R('fill_min_width_mm') * PPM; r = D / 2; out = np.zeros_like(m); H, W = m.shape; st = np.ones((3, 3)); dt, wpx, sk = ink_width(m)
+    core = dt > r; opened = (edt(~core) <= r) & m if core.any() else out.copy(); cc, n = ndi.label(opened, st)
+    with7 = np.zeros(n + 1, bool); with7[np.unique(cc[wide & opened])] = True; with7[0] = False
+    for j, sl in enumerate(ndi.find_objects(cc), 1):
+        if with7[j]:
+            el, ke = ndi.label((cc[sl] == j) & ~wide[sl], st)
+            for e in range(1, ke + 1):
+                x = el == e; we = 2 * float(dt[sl][x].max())
+                if x.sum() < R('band_min_aspect') * we ** 2: out[sl] |= x
+            continue
+        pad = int(2 * D) + 4; bx = tuple(slice(max(s_.start - pad, 0), min(s_.stop + pad, lim)) for s_, lim in zip(sl, (H, W))); q = cc[bx] == j
+        wc = 2 * float(dt[bx][q].max())
+        if q.sum() >= R('mass_compact_max_widths') * wc ** 2: continue      # a band
+        lines, on = leaves(m, q, bx, wc, wpx, opened & ~cc.astype(bool) | (opened & (cc != j)))
+        if lines and not on: out[bx] |= q
+    holes, kh = ndi.label(~np.pad(m, 1)); holes = holes[1:-1, 1:-1]; small = np.zeros(kh + 1, bool)
+    if kh > 1:
+        edge = np.unique(np.concatenate([holes[0], holes[-1], holes[:, 0], holes[:, -1]])); wh = 2 * np.atleast_1d(ndi.maximum(edt(~m), holes, range(1, kh + 1)))
+        small[1:] = (wh < R('detail_on_top_max_mm') * PPM) & (np.bincount(holes.ravel(), minlength=kh + 1)[1:] <= R('blob_max_aspect') * wh ** 2); small[edge] = False; small[0] = False      # (small in every direction: not longer than blob_max_aspect of its width - a gap along a ring, the cloth between two stripes, is no detail)
+    if small.any():
+        closed = m | small[holes]; got = split_by_width(closed)[0] & m & ~wide & ~out; gl, gk = ndi.label(got, st); hsz = np.bincount(holes.ravel(), minlength=kh + 1)
+        for j, sl in enumerate(ndi.find_objects(gl), 1):
+            bx = tuple(slice(max(s_.start - 1, 0), min(s_.stop + 1, lim)) for s_, lim in zip(sl, (H, W))); q = gl[bx] == j
+            hs = np.unique(holes[bx][(cv2.dilate(q.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & small[holes[bx]]])      # the details that lie on it
+            if not len(hs) or one_width(wpx[bx][q & sk[bx]]): continue      # no hole in it: nothing new; strokes of one width around their holes: a letter, a ring
+            if hsz[hs].sum() > R('detail_on_top_max_share') * (q.sum() + hsz[hs].sum()): continue      # more cells than ink: a net of lines (stripes, folds close together), no base with details on it
+            out[bx] |= q
+    return out & ~wide
+
 def split_thin(m):
     """A shape that is sewn as a fill, and the parts of it that no fill can be sewn in: long stretches thinner than
     figure_line_below_mm (hairlines: a whisker on a head, a thread between two masses), which meet the area with a step.
@@ -212,7 +285,8 @@ def plan_parts(M, colors, lum, art, ink, thread=None, bodies=False, areas=None):
             if bodies and alone.any():
                 al, ka = ndi.label(alone); wmax = np.atleast_1d(ndi.maximum(edt(alone), al, range(1, ka + 1))) if ka else np.zeros(0)
                 big = np.concatenate([[False], 2 * wmax / PPM > R('split_satin_max_width_mm')])[al]; netm = netm | big; alone = alone & ~big
-            solid = split_by_width(netm | ground)[0]
+            mg = netm | ground; solid = split_by_width(mg)[0]; more = masses(mg, solid)
+            if more.any(): solid = attach_stubs(mg, solid | more)[0]
         solid = solid & netm; cc, k = ndi.label(solid)
         if k:                                                        # wide line colour is a thing of its own only if the drawing bounds it: where most of
             ring = (cv2.dilate(cc.astype(np.float32), np.ones((5, 5), np.uint8)).astype(np.int32)) * (cc == 0)      # its edge is a cut inside the line colour it is the thick part of an outline
@@ -926,6 +1000,46 @@ def load_plan(plan_path, out_dir):
         if plan_path: raise SystemExit(f'no such plan: {plan_path}')
         return None
     op = json.load(open(path)); return op if isinstance(op, dict) else dict(objects=op)
+
+def plan_stamp(op, pc, dark):
+    """Where the pieces are that a plan names, so that the judge's word stays with the piece it was said about. A piece
+    number is the number of a piece in one reading of the picture; a later version of the reading may number the pieces
+    otherwise (a dark area more is found, and every number after it moves), and a stored plan would then speak about other
+    pieces without anybody noticing. So a plan is stamped when it is first used: for each piece it names a point well
+    inside it (the point farthest from its edge) as fractions of the picture's width and height, and whether it is a piece
+    of the line colour (dark: mask of that colour). -> the plan with 'anchors' {piece number: [x, y, dark]}"""
+    H, W = pc.shape; sls = ndi.find_objects(pc); at = {}
+    for i in sorted({i for o in op.get('objects', []) if isinstance(o, dict) for i in o.get('pieces') or [] if isinstance(i, int) and not isinstance(i, bool) and 1 <= i <= len(sls)}):
+        sl = sls[i - 1]
+        if sl is None: continue
+        d = edt(np.pad(pc[sl] == i, 1))[1:-1, 1:-1]; y, x = np.unravel_index(int(d.argmax()), d.shape); y += sl[0].start; x += sl[1].start
+        at[str(i)] = [round((x + 0.5) / W, 5), round((y + 0.5) / H, 5), int(bool(dark[y, x]))]
+    return dict(op, anchors=at)
+
+def plan_at(op, pc, n0):
+    """A stamped plan (plan_stamp) with its piece numbers read again at its anchors, in this reading of the picture: the
+    piece that is there now, if it is of the same kind (a colour piece, or a piece of the line colour; n0: the number of
+    colour pieces). -> (plan, [(object name, why)] for the pieces that are no pieces of their own here)"""
+    at = op.get('anchors') if isinstance(op, dict) else None
+    if not at: return op, []
+    H, W = pc.shape; lost = []; objs = []
+    for o in op.get('objects', []):
+        if isinstance(o, dict) and isinstance(o.get('pieces'), list):
+            ids = []
+            for i in o['pieces']:
+                a = at.get(str(i)); j = int(pc[min(int(a[1] * H), H - 1), min(int(a[0] * W), W - 1)]) if a else 0
+                if not a: lost.append((o.get('name'), f'piece {i} has no anchor in the plan: not used'))
+                elif j == 0 or (j > n0) != bool(a[2]): lost.append((o.get('name'), f'piece {i} of the plan is no piece of its own in this reading of the picture: what was said about it is not used'))
+                elif j not in ids: ids.append(j)                 # (a piece may be named twice in a plan: by the ground it lies on and by its own object)
+            o = dict(o, pieces=ids)
+        objs.append(o)
+    return dict(op, objects=objs), lost
+
+def plan_dump(op, path):
+    """Write a plan as the plans are written, its anchors one piece a line."""
+    at = op.get('anchors'); s = json.dumps({k: v for k, v in op.items() if k != 'anchors'}, ensure_ascii=False, indent=1)
+    if at: s = s[:s.rstrip().rfind('}')].rstrip() + ',\n "anchors": {\n' + ',\n'.join(f'  {json.dumps(k)}: {json.dumps(v)}' for k, v in at.items()) + '\n }\n}'
+    open(path, 'w', encoding='utf-8').write(s + '\n')
 
 def min_dot(xs, ys, off=(0, 0)):
     """A dot as one small satin across its short side: its own size, or the smallest sewable size if it is smaller.
@@ -1651,6 +1765,7 @@ def score(out_dir, art, stops_rgb, plan):
                 connectors=len(conns), connectors_found=sum(1 for f in found if f), connectors_bare=bare_n, connectors_bare_mm=round(bare_mm, 1), bare_ids=bare_ids, flags=flags)
 
 def punch(path, out_dir, size_mm=100, do_sew=True, plan_path=None, engine='layers'):
+    out_dir = os.path.abspath(out_dir)                             # (the sewing program is started in another folder: a relative path would give an empty file)
     t0 = time.time(); os.makedirs(out_dir, exist_ok=True); deny = set(); passes = 0; make = build
     if engine == 'layers': import layers; make = layers.build      # things first, one technique per thing, whole silhouettes (see layers.py)
     while True:

@@ -425,11 +425,6 @@
   "source": "guess",
   "note": "ink_parts (layers.py): ... and stand within this many of its widths from it"
  },
- "over_edge_width_ratio": {
-  "value": 1.6,
-  "source": "guess",
-  "note": "outline_over_areas (layers.py): the line work at the two ends of a stretch of edge that belongs to a dark area is one outline if its widths there are within this factor. Measured on the test pictures: an outline before and after an area 1.0-1.3; an outline and a detail line 1.9 or more"
- },
  "over_edge_end_split_deg": {
   "value": 135,
   "source": "guess",
@@ -443,17 +438,17 @@
  "over_edge_corner_every_widths": {
   "value": 8.0,
   "source": "guess",
-  "note": "outline_over_areas: an outline has no more than one sharp turn in this many of its widths; an edge with more is jagged (fur, flames): the edge of the area itself, no satin is laid along it"
+  "note": "outline_over_areas: beside another colour an outline has no more than one sharp turn in this many widths of the drawing's lines; an edge with more is jagged (fur, flames): the edge of the area itself. On bare cloth: over_edge_cloth_corner_every_widths"
+ },
+ "over_edge_cloth_corner_every_widths": {
+  "value": 3.0,
+  "source": "guess",
+  "note": "outline_over_areas: on bare cloth the outline runs over the edge of a dark area unless that edge turns sharply more often than once in this many line widths (fine fur: the edge of the area itself). Feathers and spikes with sides a few line widths long are corners of an outline. Beside another colour the stricter over_edge_corner_every_widths holds: the zigzag between a dark fur patch and the fur beside it stays the edge of the area (the user: 'sew this part together in tatami')"
  },
  "over_edge_keep_share": {
   "value": 0.5,
   "source": "guess",
-  "note": "outline_over_areas: with its outlines taken off, at least this share of the area must be left, and at least this share of what is left must be as wide as a fill needs (fill_min_width_mm); otherwise the area stays whole"
- },
- "over_edge_colour_max_share": {
-  "value": 0.2,
-  "source": "guess",
-  "note": "layers.outline_over_areas: the outline runs on over the edge of a dark area only along bare cloth. If more than this share of the stretch lies next to another colour, the dark fill covers that join and no band of satin is laid in the dark object (seen on a patch: bands around white paws on a dark body read as satin and tatami mixed in one object)"
+  "note": "outline_over_areas: the outline runs on over the edge of a dark area if beside all its outlines something is left that a fill can be sewn in: at least fill_min_mm2, and at least this share of it at least fill_narrow_part_mm wide, the small things that lie on it closed (the user: 'fill the part without the outline with tatami', 'I would continue the satin along the edge of the tatami'). If not, the area keeps its edge and stays a fill - unless its outline along the cloth alone takes this share of it: then it never was an area and is line work altogether"
  },
  "part_tip_stroke_below_mm": {
   "value": 2.0,
@@ -689,5 +684,35 @@
   "value": 4,
   "source": "guess",
   "note": "... and only if there are fragments at all (at least this many pieces between them): two close shades that are one piece each may be the artist's two tones"
+ },
+ "mass_compact_max_widths": {
+  "value": 2.0,
+  "source": "guess",
+  "note": "punch.masses: a place of the line colour where a fill fits (fill_min_width_mm) but not the widest satin is a mass (an area: tatami) only if it is compact: smaller than this many of its widths, squared. A longer one is a band (a bar, the stem of a letter): a satin along it. Source of the rule itself: the user's judgement on the result page (fox tail marking, octopus shadow, the swelling where outlines meet: 'the same kind of thing as the fill beside it - sewn as tatami, only the outline in satin') and 'satin beside same-colour tatami reads as a separate raised part' (research note base_fill_and_outline.md, Q3)"
+ },
+ "mass_exit_max_share": {
+  "value": 0.6,
+  "source": "guess",
+  "note": "punch.leaves: what leaves a thick place is read one fill width away and two. If it is still narrowing there and still at least this share of a fill width wide (3 mm), it is one stroke that only widens here (a wedge: a fold, a stripe): the place is the thick part of that stroke - satin. Below it the thing that leaves is a prong or a corner of the place itself. Folds on the test mascots taper at about 0.3 mm per mm: 3.5 mm there"
+ },
+ "mass_over_line_ratio": {
+  "value": 1.8,
+  "source": "guess",
+  "note": "punch.leaves: a line (it keeps its width one fill width on and two) hangs on a thick place only if the place is at least this many times as wide as the line; else strokes of the place's own width meet there and it stays strokes. A crossing of two strokes of one width holds a disc 1.41 times that width, more at a shallow angle - so the ratio must lie clearly above that. Measured against the lines of the picture itself: a drawing with bold lines needs a thicker place. Rule from the user's judgement on the result page: 'the same kind of thing as the fill beside it: tatami, only the outline in satin'"
+ },
+ "detail_on_top_max_mm": {
+  "value": 5.0,
+  "source": "page",
+  "note": "a detail smaller than this lies ON its base, it is not a hole in it: 'When designing, it is best to embroider on top of the tatami rather than cut a little hole for another object' (Embroidery Legacy fill guide); 'One layer of satin on top of one layer of fill ... is not something to cut out; in cutting out or removing it you will absolutely cause a gap' (Campbell); no hole under a top object smaller than 5 x 5 mm (retailer write-up). research_notes/코멘트 근거 확인/small_pieces_and_complex_shapes.md S3 (strong for 'on top', some for the number). Small in every direction: narrower than this and not longer than blob_max_aspect of its width; a long gap (the cloth between a disc and a ring around it, between two stripes) is no detail. punch.masses reads a dark blob with such holes closed: an eye on a head makes the head no ring of satin columns"
+ },
+ "one_width_ratio": {
+  "value": 1.5,
+  "source": "guess",
+  "note": "punch.masses: a blob with small holes is strokes around those holes, not an area, if it is drawn in one width: along its centre lines the 90th percentile of its width is at most this many times the 20th (a letter with its counters, a ring). A head with eyes is thin beside the eyes and thick at the chin. Limit: lettering with strong thick-thin contrast reads as a blob here; the judge names lettering"
+ },
+ "detail_on_top_max_share": {
+  "value": 0.33,
+  "source": "guess",
+  "note": "punch.masses: a dark blob is a base with details on it (an area: tatami, the details sewn on top) only if its small holes take no more than this share of it. Measured on the test pictures: the eyes of a face disc take 0.08-0.14, the cells in the line work of a jacket (stripes of a collar, folds close together) more than half - that is a net of lines, each a satin"
  }
 }
