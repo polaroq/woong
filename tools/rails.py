@@ -19,7 +19,7 @@ refit(...)      a column that was found another way (a centre line with widths, 
   ring          its last stitch lies on its first.
   rungs         the stitches turn evenly from one end of the column to the other."""
 import math
-import numpy as np
+import numpy as np, cv2
 from scipy.spatial import cKDTree
 
 def _unit(v):
@@ -37,6 +37,13 @@ def _cut_tail(p, d):
     if L <= 0: return p[:1]
     k = int(np.searchsorted(s, L)); a = (L - s[k - 1]) / max(s[k] - s[k - 1], 1e-9); return np.vstack([p[:k], p[k - 1] + a * (p[k] - p[k - 1])])
 
+def _evenly(p, corners, step):
+    """A closed line of points with its points `step` apart (as nearly as goes) all the way round; the corners stay."""
+    n = len(p); k = sorted({int(np.argmin(np.hypot(*(p - c).T))) for c in corners}) or [0]; out = []
+    for a, b in zip(k, k[1:] + [k[0] + n]):
+        q = p[np.arange(a, b + 1) % n]; L = _arc(q); out.append(_resample_n(q, max(1, int(round(L / step))) + 1)[:-1])
+    return np.vstack(out)
+
 class Edge:
     """The outline of a shape (bool mask) as smooth closed curves (potrace, the settings the fills are traced with), in
     points about 1 px apart, in the coordinates of the raster (the middle of a cell has whole numbers)."""
@@ -44,11 +51,11 @@ class Edge:
         import potrace
         m = np.asarray(mask, bool); self.m = m; self.H, self.W = m.shape; self.curves = []; pm = np.pad(m, 2)
         for curve in (potrace.Bitmap(~pm).trace(turdsize=2, alphamax=1.0, opticurve=True, opttolerance=0.2) if m.any() else ()):      # this potrace binding takes the background as set
-            Q = lambda q: np.array([q.x - 2.5, q.y - 2.5]); cur = Q(curve.start_point); P = []
+            Q = lambda q: np.array([q.x - 2.5, q.y - 2.5]); cur = Q(curve.start_point); P = []; cor = []
             for s in curve.segments:
                 e = Q(s.end_point)
                 if s.is_corner:
-                    c = Q(s.c)
+                    c = Q(s.c); cor.append(c)
                     for a, b in ((cur, c), (c, e)): n = max(1, int(math.ceil(np.hypot(*(b - a)) / step))); P.append(a + (b - a) * (np.arange(n) / n)[:, None])
                 else:
                     c1, c2 = Q(s.c1), Q(s.c2); n = max(2, int(math.ceil((np.hypot(*(c1 - cur)) + np.hypot(*(c2 - c1)) + np.hypot(*(e - c2))) / step))); t = (np.arange(n) / n)[:, None]
@@ -56,6 +63,7 @@ class Edge:
                 cur = e
             p = np.vstack(P); keep = np.hypot(*(np.roll(p, -1, 0) - p).T) > 1e-6; p = p[keep]
             if len(p) < 8: continue
+            p = _evenly(p, cor, step)                                # (a curve's own points lie closer together where it bends: a window of so many points would be a different length there)
             d = np.roll(p, -1, 0) - p; d /= np.hypot(*d.T)[:, None]; nr = np.stack([d[:, 1], -d[:, 0]], 1)
             q = (p + d * 0.3 + nr * 1.5).round().astype(int); ok = (q[:, 0] >= 0) & (q[:, 0] < self.W) & (q[:, 1] >= 0) & (q[:, 1] < self.H); ins = np.zeros(len(p), bool); ins[ok] = m[q[ok, 1], q[ok, 0]]
             self.curves.append(dict(p=p, d=d, out=-nr if ins.mean() > 0.5 else nr, n=len(p)))       # out: away from the shape
@@ -119,17 +127,21 @@ def turns(E, A, B, leg=4):
     i = (a + np.arange((b - a) % n + 1)) % n; P = c['p']; u, v = P[i] - P[(i - leg) % n], P[(i + leg) % n] - P[i]
     return float(np.degrees(np.arccos(np.clip((u * v).sum(1) / np.maximum(np.hypot(*u.T) * np.hypot(*v.T), 1e-9), -1, 1))).max())
 
-def _follow(E, cid, pos, sgn, t, outw, maxlen, w, cosm, stop=None):
+def _follow(E, cid, pos, sgn, t, outw, maxlen, w, cosm, stop=None, theirs=None):
     """Along the outline from place pos as long as it runs with the stroke (direction t). -> (points passed, why it ended:
     'stop' (stop(point) is true) | 'close' (it turns in towards the other rail: the end edge of the stroke) | 'away' (it turns
-    off: the mouth of another stroke) | 'notch' (the edge of another stroke begins there) | 'len', the index of the last point)"""
-    c = E.curves[cid]; n = c['n']; pts = []; L = 0.0; prev = None; last = None; la = max(4.0, 0.15 * w); nt = E.notch(cid, max(4.0, 0.2 * w))
+    off: the mouth of another stroke) | 'notch' (the edge of another stroke begins there) | 'joined' (theirs(point, direction): it has
+    become the edge of the stroke this one stops at) | 'len', the index of the last point)"""
+    c = E.curves[cid]; n = c['n']; pts = []; L = 0.0; prev = None; last = None; run = 0; la = max(4.0, 0.15 * w); nt = E.notch(cid, max(4.0, 0.2 * w))
     for i, q in E.walk(cid, pos, sgn):
         if prev is not None: L += float(np.hypot(*(q - prev)))
         if L > maxlen: return pts, 'len', last
         pts.append(q); prev = q; last = i
         if stop is not None and stop(q): return pts, 'stop', last
         nd = c['d'][i] if sgn > 0 else -c['d'][(i - 1) % n]
+        if theirs is not None:
+            run = run + 1 if theirs(q, nd) else 0
+            if run >= 5: return pts[:max(len(pts) - 5, 1)], 'joined', (last - sgn * min(5, len(pts) - 1)) % n
         if nt[i] >= NOTCH and nt[(i + sgn) % n] <= nt[i]: return pts, 'notch', last      # from here on it is the edge of another stroke, even if that runs the same way
         if float(nd @ t) < cosm:
             a = E.ahead(cid, i, sgn, la)
@@ -151,7 +163,67 @@ def _straight(p, tol):
     """No point of the line is farther from its chord than tol times its length (or 1 px)."""
     v = p[-1] - p[0]; L = float(np.hypot(*v)); return L > 1e-6 and float(np.abs((p - p[0]) @ np.array([-v[1], v[0]]) / L).max()) <= max(1.0, tol * L)
 
-def refit(E, PL, PR, ends, lo=3.0, step=2.0, tol=2.5, max_deg=50.0, short=1.7, closed=False, hold=()):
+def crop(PL, PR, depth, step=2.0):
+    """Where a stroke that stops under this column may not go: (x0, y0, deeper than `depth` from its rails, in it or on its rails)"""
+    m_ = depth + 4.0; un = lambda v: _unit(v) if _unit(v).any() else np.array([1.0, 0.0])      # the column carried on past its two ends: what runs along its end lies under it too
+    c_ = (PL + PR) / 2; nk = len(c_); k_ = max(2, int(round(0.6 * float(np.median(np.hypot(*(PL - PR).T))) / step))); i0, i1 = min(k_ // 3, nk - 2), max(nk - 1 - k_ // 3, 1)
+    t0, t1 = un(c_[i0] - c_[min(i0 + k_, nk - 1)]) if i0 < nk - 1 else un(c_[0] - c_[-1]), un(c_[i1] - c_[max(i1 - k_, 0)])
+    PL, PR = (np.vstack([P_[i0] + t0 * (abs(float((P_[0] - P_[i0]) @ t0)) + m_), P_[i0:i1 + 1], P_[i1] + t1 * (abs(float((P_[-1] - P_[i1]) @ t1)) + m_)]) for P_ in (PL, PR))
+    poly = np.vstack([PL, PR[::-1]]).round().astype(np.int32); x, y, w_, h_ = cv2.boundingRect(poly); o_ = np.array([x - 1, y - 1]); cr = np.zeros((h_ + 2, w_ + 2), np.uint8); cv2.fillPoly(cr, [poly - o_], 1)
+    edge = np.ones_like(cr); cv2.polylines(edge, [(PL - o_).round().astype(np.int32), (PR - o_).round().astype(np.int32)], False, 0, 1)
+    far = cv2.distanceTransform(edge, cv2.DIST_L2, 3); return x - 1, y - 1, (cr > 0) & (far > max(depth, 0.5)), (cr > 0) | (far <= 2.0)
+
+def under(cr):
+    """cr: the crops of the strokes an end stops at. -> deep(q): q lies the rulebook depth inside one of them (with .along, .within, .gap, .towards)"""
+    def deep(q):
+        x, y = int(round(q[0])), int(round(q[1]))
+        return any(0 <= x - c_[0] < c_[2].shape[1] and 0 <= y - c_[1] < c_[2].shape[0] and c_[2][y - c_[1], x - c_[0]] for c_ in cr)
+    def along(q, z=2):
+        """The way the edge of that stroke runs beside q (z = 2: the edge of where one is deep enough inside it; 3: its own edge)"""
+        x, y = int(round(q[0])), int(round(q[1])); k = 7
+        for c_ in cr:
+            w_ = np.zeros((2 * k + 1, 2 * k + 1), np.float32); x0, y0 = x - c_[0] - k, y - c_[1] - k; h_, wd_ = c_[z].shape; sy, sx = slice(max(y0, 0), min(y0 + 2 * k + 1, h_)), slice(max(x0, 0), min(x0 + 2 * k + 1, wd_))
+            if sy.stop <= sy.start or sx.stop <= sx.start: continue
+            w_[sy.start - y0:sy.stop - y0, sx.start - x0:sx.stop - x0] = c_[z][sy, sx]
+            if not 0 < w_.sum() < w_.size: continue
+            u = np.arange(-k, k + 1); g = np.array([(w_ * u[None]).sum(), (w_ * u[:, None]).sum()]); n_ = float(np.hypot(*g))
+            if n_ > 1e-6: return np.array([-g[1], g[0]]) / n_
+        return None
+    def within(q):
+        """q lies in one of those strokes, or on its edge"""
+        x, y = int(round(q[0])), int(round(q[1])); return any(0 <= x - c_[0] < c_[3].shape[1] and 0 <= y - c_[1] < c_[3].shape[0] and c_[3][y - c_[1], x - c_[0]] for c_ in cr)
+    gaps = {}
+    def gap(q, far=60):
+        """How far q is from the nearest of those strokes"""
+        best = 1e9
+        for n_, c_ in enumerate(cr):
+            h_, wd_ = c_[3].shape
+            if n_ not in gaps: gaps[n_] = cv2.distanceTransform((~np.pad(c_[3], far)).astype(np.uint8), cv2.DIST_L2, 3)
+            x, y = int(round(q[0])) - c_[0] + far, int(round(q[1])) - c_[1] + far
+            if 0 <= x < wd_ + 2 * far and 0 <= y < h_ + 2 * far: best = min(best, float(gaps[n_][y, x]))
+        return best
+    def towards(q):
+        """The way from q into the nearest of those strokes"""
+        v = None; g0 = gap(q)
+        if g0 >= 1e9: return None
+        for k in range(16):
+            a_ = math.pi * k / 8; u = np.array([math.cos(a_), math.sin(a_)]); z = q + u * (g0 + 3.0); n_ = sum(1 for m_ in (1.0, 2.0, 3.0, 4.0) if within(q + u * (g0 + m_)))
+            if n_ and (v is None or n_ > v[0]): v = (n_, [u])
+            elif n_ and n_ == v[0]: v[1].append(u)
+        return None if v is None else _unit(np.mean(v[1], axis=0))
+    pts = {}
+    def nearest(q):
+        """The nearest place that lies deep enough inside one of those strokes: straight across their edge"""
+        best = None
+        for n_, c_ in enumerate(cr):
+            if n_ not in pts: y_, x_ = np.nonzero(c_[2] & (cv2.erode(c_[2].astype(np.uint8), np.ones((3, 3), np.uint8)) == 0)); pts[n_] = np.stack([x_ + c_[0], y_ + c_[1]], 1).astype(float)
+            if not len(pts[n_]): continue
+            d_ = np.hypot(*(pts[n_] - q).T); i_ = int(d_.argmin())
+            if best is None or d_[i_] < best[0]: best = (float(d_[i_]), pts[n_][i_])
+        return best
+    deep.along, deep.within, deep.gap, deep.towards, deep.nearest = along, within, gap, towards, nearest; return deep
+
+def refit(E, PL, PR, ends, lo=3.0, step=2.0, tol=2.5, max_deg=50.0, short=1.7, closed=False, hold=(), known=False):
     """PL, PR: the rails of a column as paired points (its first end at index 0), found another way.
     ends: for each of its two ends ('free', inside) | ('stop', deep) | ('keep', None).  inside(q): the stroke may run on to q
     (it is in the shape, and in no stroke that this one has to leave alone).  deep(q): q lies the rulebook depth inside the
@@ -159,7 +231,8 @@ def refit(E, PL, PR, ends, lo=3.0, step=2.0, tol=2.5, max_deg=50.0, short=1.7, c
     lo: half the width of the narrowest satin; the rails are never nearer than twice that.  short: how far a free end stops
     short of the drawn end.  closed: a ring whose last pair is its first.
     hold: [(first, last + 1, r)]: samples where the edge on side r is not this stroke's (two strokes run together there): it
-    keeps its width beside its other edge.
+    keeps its width beside its other edge.  known: all other samples are known to be on this stroke's own edge (a letter laid
+    after a hand-made one), so nothing has to be guessed about whose edge it is.
     -> PL, PR (paired; their number may differ), or None if all of it lies under a stroke it stops at"""
     X = [np.array(PL, float), np.array(PR, float)]; n = len(X[0])
     if not E.ok or n < 3: return X[0], X[1]
@@ -184,8 +257,9 @@ def refit(E, PL, PR, ends, lo=3.0, step=2.0, tol=2.5, max_deg=50.0, short=1.7, c
         for j in np.flatnonzero((on[:-1] != on[1:]) | brk):         # an edge that turns off into a mouth (a rounded inner corner) is left where it begins to turn
             if j in skip and not brk[j]: continue
             for a, s in (((j, -1),) if on[j] and not brk[j] else ((j + 1, 1),) if on[j + 1] and not brk[j] else ((j, -1), (j + 1, 1))):
-                c_ = 0
-                while 0 <= a < n and on[a] and abs(al[a]) < calm and c_ < 0.5 * w / step: on[a] = False; a += s; c_ += 1
+                c_ = 0; far_ = [a + s * k for k in range(1, int(0.6 * w / step) + 2)]; z = next((k for k, i in enumerate(far_) if not (0 <= i < n and on[i] and cid[i] == cid[a])), len(far_)); far_ = far_[min(max(2, int(0.3 * w / step)), max(z - 1, 0)):z]
+                ref = _unit(dr[far_].mean(0)) if far_ else None      # the way the edge itself runs farther on (an edge that only lies at a slant to the middle does not turn off)
+                while 0 <= a < n and on[a] and abs(al[a]) < calm and (ref is None or abs(float(dr[a] @ ref)) < calm) and c_ < 0.5 * w / step: on[a] = False; a += s; c_ += 1
         for h0, h1, hr in hold:
             if hr == r: on[h0:h1] = False
         X[r] = np.where(on[:, None], pt, X[r]); ON.append(on); AT.append((cid, pos, dr))
@@ -195,7 +269,8 @@ def refit(E, PL, PR, ends, lo=3.0, step=2.0, tol=2.5, max_deg=50.0, short=1.7, c
         for a, b in zip(e[::2], e[1::2]):                            # across a mouth
             u = (np.arange(1, b - a + 1) / (b - a + 1))[:, None]; pa, pb = (X[r][a - 1] if a > 0 else None), (X[r][b] if b < n else None); far_side = op[max(a - 1, 0):min(b + 1, n)].mean() if b > a else 0
             if pa is not None and pb is not None and _straight(X[1 - r][max(a - 1, 0):b + 1] if far_side > 0.6 else np.vstack([pa, C[a:b] + (X[r][a:b] - C[a:b]), pb]), 0.04): Y[r][a:b] = pa + (pb - pa) * u; continue      # a straight stroke: from corner to corner
-            if far_side > 0.6:                                       # its other edge is there: beside that edge, as wide as before and after
+            i0, i1 = max(a - 1, 0), min(b + 1, n); go = ((X[1 - r][i0 + 1:i1] - X[1 - r][i0:i1 - 1]) * T[i0 + 1:i1]).sum(1); turns_ = float(-go[go < 0].sum()) > 0.1 * max(float(go[go > 0].sum()), 1e-6)      # (the stitches fan out round a corner of the other edge: it stands still there and says nothing about the way)
+            if far_side > 0.6 and not turns_:                        # its other edge is there: beside that edge, as wide as before and after
                 O = X[1 - r]; To = _way(O, max(1, int(round(0.25 * w / step))), closed); f = lambda i: (lambda v: np.array([v @ To[i], v @ np.array([-To[i][1], To[i][0]])]))(X[r][i] - O[i])
                 sg = 1.0 if float((X[r][(a + b) // 2 if b > a else a] - O[(a + b) // 2 if b > a else a]) @ np.array([-To[(a + b) // 2][1], To[(a + b) // 2][0]])) > 0 else -1.0
                 va = f(a - 1) if a > 0 else None; vb = f(b) if b < n else None; mod = np.array([0.0, sg * float(np.median(W[a:b]))])
@@ -204,7 +279,7 @@ def refit(E, PL, PR, ends, lo=3.0, step=2.0, tol=2.5, max_deg=50.0, short=1.7, c
             if pa is None and pb is None: continue                   # no edge anywhere: the model
             raw = X[r][a:b]; da = pa - (X[r][a] - (X[r][min(a + 1, b - 1)] - X[r][a])) if pa is not None else None; db = pb - (X[r][b - 1] + (X[r][b - 1] - X[r][max(b - 2, a)])) if pb is not None else None
             Y[r][a:b] = raw + (db if da is None else da if db is None else da * (1 - u) + db * u)
-    X = Y
+    X = list(_inside(E, *Y, ON))
     for r in (0, 1):                                                 # a rail never runs backwards (set right from the middle outwards: what is not known at an end must not move the rest)
         for i in range(n // 2 + 1, n):
             if float((X[r][i] - X[r][i - 1]) @ T[i]) < 0: X[r][i] = X[r][i - 1]
@@ -216,12 +291,32 @@ def refit(E, PL, PR, ends, lo=3.0, step=2.0, tol=2.5, max_deg=50.0, short=1.7, c
         kind, test = ends[e]
         if kind == 'keep': continue
         if e == 0: X = [flip(v) for v in X]; ON = [flip(v) for v in ON]; AT = [tuple(flip(v) for v in a) for a in AT]
-        done = _end(E, X, ON, AT, kind, test, w, step, zone, cosm, short, lo, ends[1 - e][1] if ends[1 - e][0] == 'stop' else (lambda q: False)) or _end(E, X, ON, AT, 'free', lambda q: False, w, step, zone, cosm, short, lo)      # (it never comes to lie under that stroke: it ends where the shape ends)
+        done = _end(E, X, ON, AT, kind, test, w, step, zone, cosm, short, lo, ends[1 - e][1] if ends[1 - e][0] == 'stop' else (lambda q: False), known) or _end(E, X, ON, AT, 'free', lambda q: False, w, step, zone, cosm, short, lo)      # (it never comes to lie under that stroke: it ends where the shape ends)
         X, ON, AT = done
         if e == 0: X = [flip(v) for v in X]; ON = [flip(v) for v in ON]; AT = [tuple(flip(v) for v in a) for a in AT]
-    return _even(np.ascontiguousarray(X[0]), np.ascontiguousarray(X[1]), w, step, lo, False)
+    return _even(*_inside(E, np.ascontiguousarray(X[0]), np.ascontiguousarray(X[1]), ON), w, step, lo, False)
 
-def _end(E, X, ON, AT, kind, test, w, step, zone, cosm, short, lo, other=lambda q: False):
+def _inside(E, A, B, on=None, gap=2.5):
+    """Every stitch lies on the drawing from rail to rail: one that runs across more than `gap` px of open ground - past a tip, or over
+    to the shape next to it - ends where the ground begins, seen from the rail that is known to lie on the stroke's own edge (on: for
+    each rail, where it is), else from the middle. Two rails that both lie on own edges span what is between them."""
+    A, B = A.copy(), B.copy(); no = np.zeros(len(A), bool); oa, ob = on if on is not None else (no, no); d = B - A; L = np.hypot(*d.T); k = int(math.ceil(float(L.max(initial=0.0)) * 2)) + 1; g = int(round(gap * 2))
+    if k <= g: return A, B
+    t = np.linspace(0, 1, k); q = (A[:, None] + d[:, None] * t[None, :, None]).round().astype(int); ok = (q[..., 0] >= 0) & (q[..., 0] < E.W) & (q[..., 1] >= 0) & (q[..., 1] < E.H); ins = np.zeros(ok.shape, bool); ins[ok] = E.m[q[..., 1][ok], q[..., 0][ok]]
+    for i in np.flatnonzero(~ins[:, 1:-1].all(1) & (L > 2) & ~(oa & ob)):
+        n_ = max(int(math.ceil(gap / max(L[i], 1e-6) * (k - 1))), 1); bad = [(a, b) for a, b in _spans(~ins[i]) if b - a > n_]
+        if not bad: continue
+        m = k // 2 if oa[i] == ob[i] else 0 if oa[i] else k - 1      # where to look from
+        if oa[i] == ob[i] and any(a <= m < b for a, b in bad): continue
+        lo_, hi_ = max((b for a, b in bad if b <= m), default=0), min((a for a, b in bad if a > m), default=k)
+        if hi_ < k and hi_ > lo_: B[i] = A[i] + d[i] * t[hi_ - 1]
+        if lo_ > 0 and hi_ > lo_: A[i] = A[i] + d[i] * t[lo_]
+    return A, B
+
+def _spans(v):
+    e = np.flatnonzero(np.diff(np.concatenate([[0], np.asarray(v, int), [0]]))); return list(zip(e[::2].tolist(), e[1::2].tolist()))
+
+def _end(E, X, ON, AT, kind, test, w, step, zone, cosm, short, lo, other=lambda q: False, known=False):
     """The last end of a column (see refit). -> X, ON, AT with the end made new; unchanged if there is no edge to go by; None
     if a stopping end never comes to lie under its stroke. other: the same test as `test` for the other end."""
     n = len(X[0]); lim = [n, n]; a0 = max(n - zone, 0); deep = test if kind == 'stop' else (lambda q: False)
@@ -235,7 +330,11 @@ def _end(E, X, ON, AT, kind, test, w, step, zone, cosm, short, lo, other=lambda 
             f = np.flatnonzero((ON[r] & ~D[r])[:ub]); b_ = int(f[-1]) + 1 if len(f) else 1; d = np.flatnonzero(D[r][b_:])
             if len(d): lim[r] = int(d[0]) + b_
         a0 = min(a0, *(max(v - 4, 0) for v in lim))
-    js = []
+    js = []; along_ = getattr(deep, 'along', None); along2 = math.cos(math.radians(25.0))
+    def theirs(q, nd):
+        """Is the outline there, running along nd, the edge of the stroke this end stops at?"""
+        if along_ is None or not deep.within(q): return False
+        v = along_(q, 3); return v is not None and abs(float(v @ nd)) > along2
     def notch_after(r, i):
         """Does a notch of the outline lie between the samples i and i + 1 of rail r?"""
         cid = int(AT[r][0][i]); nt = E.notch(cid, max(4.0, 0.2 * w)); m = len(nt); a, b = float(AT[r][1][i]), float(AT[r][1][i + 1])
@@ -244,7 +343,7 @@ def _end(E, X, ON, AT, kind, test, w, step, zone, cosm, short, lo, other=lambda 
     for r in (0, 1):
         v = np.flatnonzero(ON[r][a0:lim[r]]) + a0; j = None
         for k in v:                                                  # up to where the middle lies under the other stroke its edge may be lost and found again; after that, or beyond a notch near there, what runs along with it is the edge of the other stroke
-            if j is not None and ic is not None and (k > j + 1 and k > ic or k == j + 1 and k >= ic - 1.5 * w / step and notch_after(r, j)): break
+            if not known and j is not None and ic is not None and (k > j + 1 and k > ic or k == j + 1 and k >= ic - 1.5 * w / step and notch_after(r, j)): break
             j = int(k)
         js.append(j)
     if js[0] is None and js[1] is None:
@@ -260,7 +359,7 @@ def _end(E, X, ON, AT, kind, test, w, step, zone, cosm, short, lo, other=lambda 
         j = js[r]; path = [q.copy() for q in X[r][j0:(j if j is not None else j0) + 1]]; why = 'open'; end_ = None
         if j is not None:
             tj = way_at(j) if way_at(j).any() else t; sgn = 1 if float(AT[r][2][j] @ tj) > 0 else -1
-            ext, why, last = _follow(E, int(AT[r][0][j]), float(AT[r][1][j]), sgn, tj, outs[r], 3.0 * w + 20, w, cosm, deep if kind == 'stop' else None); path += [q.copy() for q in ext]; end_ = (int(AT[r][0][j]), last if last is not None else float(AT[r][1][j]), sgn)
+            ext, why, last = _follow(E, int(AT[r][0][j]), float(AT[r][1][j]), sgn, tj, outs[r], 3.0 * w + 20, w, cosm, deep if kind == 'stop' else None, theirs if kind == 'stop' else None); path += [q.copy() for q in ext]; end_ = (int(AT[r][0][j]), last if last is not None else float(AT[r][1][j]), sgn)
         path = np.array(path); s = _cum(path) if len(path) > 1 else np.zeros(1); m = len(path); at = lambda d: path[int(np.searchsorted(s, max(d, 0.0) * 0.999))]
         if len(path) > 2 and why == 'away':                          # the rounded corner of a mouth: where the edge begins to turn off from the way it was running
             seg = np.diff(path, axis=0); seg = seg / np.maximum(np.hypot(*seg.T), 1e-9)[:, None]; ref = _unit(at(s[-1] - 0.5 * w) - at(s[-1] - 1.2 * w))
@@ -328,6 +427,11 @@ def _arrive(E, X, paths, whys, own, ends_, js, outs, j0, t, w, step, lo, deep, b
         if v is None: return None
         while s_ < 0.6 * w and not deep(z): z = z + v * 0.5; s_ += 0.5
         return more + [z] if deep(z) else None
+    def touch(r):
+        """It stands on the edge of that stroke already: straight across the edge into it"""
+        q = paths[r][-1]
+        if not hasattr(deep, 'nearest') or gap(q) > 2.5: return None
+        v = deep.nearest(q); return None if v is None or v[0] > 0.6 * w else v[1][None]
     def across(r):
         if not hasattr(deep, 'along') or js[r] is None or js[1 - r] is None: return None
         p0, e_ = paths[r][-1], paths[1 - r][-1]; v = deep.along(e_)
@@ -344,7 +448,7 @@ def _arrive(E, X, paths, whys, own, ends_, js, outs, j0, t, w, step, lo, deep, b
     order = sorted((r for r in (0, 1) if whys[r] != 'stop'), key=lambda r: gap(paths[r][-1])); last = []
     for r in order:
         turned = whys[r] in ('close', 'len')                         # (an edge that turned in: the end edge of the other stroke there; it leads on along the outline)
-        for way in (((lambda: notch(r, 1.2 * w + 6)),) if turned else ()) + ((lambda: on(paths[r][-1], beside(r), far)), (lambda: on(paths[r][-1], own[r], far))) + (() if turned else ((lambda: notch(r, 1.2 * w + 6)),)) + (((lambda: across(r)),) if whys[1 - r] == 'stop' else ()):
+        for way in ((lambda: touch(r)),) + (((lambda: notch(r, 1.2 * w + 6)),) if turned else ((lambda: notch(r, 0.4 * w)),) if whys[r] == 'away' else ()) + ((lambda: on(paths[r][-1], beside(r), far)), (lambda: on(paths[r][-1], own[r], far))) + (() if turned else ((lambda: notch(r, 1.2 * w + 6)),)) + (((lambda: across(r)),) if whys[1 - r] == 'stop' else ()):
             g = way()
             if g is not None: paths[r] = np.vstack([paths[r], g]); whys[r] = 'stop'; break
         else: last.append(r)

@@ -1049,18 +1049,12 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
             sh = (terr == h + 1) & mask; col = dot_column(sh)
             if col is not None: blobs[h] = dict(col=col, poly=np.vstack([col[1], col[2][::-1]]).round().astype(np.int32), shape=sh)
     # ---- pass 2: the ends that stop under another stroke are cut there
-    crops = {}; gaps = {}
+    crops = {}
     def crop(key, PL, PR, depth):
         """Where a stroke that stops under this column may not go: (x0, y0, deeper than `depth` from its rails, in it or on its rails)"""
         key = (key, int(round(depth * 2)))
         if key not in crops:
-            m_ = depth + 4.0                                         # the column carried on past its two ends: what runs along its end lies under it too
-            c_ = (PL + PR) / 2; nk = len(c_); k_ = max(2, int(round(0.6 * float(np.median(np.hypot(*(PL - PR).T))) / STEP))); i0, i1 = min(k_ // 3, nk - 2), max(nk - 1 - k_ // 3, 1)
-            t0, t1 = unit(c_[i0] - c_[min(i0 + k_, nk - 1)]) if i0 < nk - 1 else unit(c_[0] - c_[-1]), unit(c_[i1] - c_[max(i1 - k_, 0)])
-            PL, PR = (np.vstack([P_[i0] + t0 * (abs(float((P_[0] - P_[i0]) @ t0)) + m_), P_[i0:i1 + 1], P_[i1] + t1 * (abs(float((P_[-1] - P_[i1]) @ t1)) + m_)]) for P_ in (PL, PR))
-            poly = np.vstack([PL, PR[::-1]]).round().astype(np.int32); x, y, w_, h_ = cv2.boundingRect(poly); o_ = np.array([x - 1, y - 1]); cr = np.zeros((h_ + 2, w_ + 2), np.uint8); cv2.fillPoly(cr, [poly - o_], 1)
-            edge = np.ones_like(cr); cv2.polylines(edge, [(PL - o_).round().astype(np.int32), (PR - o_).round().astype(np.int32)], False, 0, 1)
-            far = cv2.distanceTransform(edge, cv2.DIST_L2, 3); crops[key] = (x - 1, y - 1, (cr > 0) & (far > max(depth, 0.5)), (cr > 0) | (far <= 2.0))
+            crops[key] = RL.crop(PL, PR, depth, STEP)
         return crops[key]
     def targets(n_, p, side):
         """What the end `side` of piece p stops under: [(crop, piece index | ('blob', hub) | None)]"""
@@ -1127,44 +1121,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
                 r = int(np.hypot(*(p['PR'][at_] - q)) < np.hypot(*(p['PL'][at_] - q))); hold.append((i0, nb, 1 - r) if m_ > nb // 2 else (0, i1, 1 - r))
         return RL.refit(E, p['PL'][:nb], p['PR'][:nb], ends, lo, STEP, short=short, closed=bool(p['body']), hold=hold)
     for n_, p in enumerate(pieces): p['rails'] = lay(n_)
-    def under(cr):
-        """q lies the rulebook depth inside one of the strokes this end stops under"""
-        def deep(q):
-            x, y = int(round(q[0])), int(round(q[1]))
-            return any(0 <= x - c_[0] < c_[2].shape[1] and 0 <= y - c_[1] < c_[2].shape[0] and c_[2][y - c_[1], x - c_[0]] for c_ in cr)
-        def along(q):
-            """The way the edge of that stroke runs beside q"""
-            x, y = int(round(q[0])), int(round(q[1])); k = 7
-            for c_ in cr:
-                w_ = np.zeros((2 * k + 1, 2 * k + 1), np.float32); x0, y0 = x - c_[0] - k, y - c_[1] - k; h_, wd_ = c_[2].shape; sy, sx = slice(max(y0, 0), min(y0 + 2 * k + 1, h_)), slice(max(x0, 0), min(x0 + 2 * k + 1, wd_))
-                if sy.stop <= sy.start or sx.stop <= sx.start: continue
-                w_[sy.start - y0:sy.stop - y0, sx.start - x0:sx.stop - x0] = c_[2][sy, sx]
-                if not 0 < w_.sum() < w_.size: continue
-                u = np.arange(-k, k + 1); g = np.array([(w_ * u[None]).sum(), (w_ * u[:, None]).sum()]); n_ = float(np.hypot(*g))
-                if n_ > 1e-6: return np.array([-g[1], g[0]]) / n_
-            return None
-        def within(q):
-            """q lies in one of those strokes, or on its edge"""
-            x, y = int(round(q[0])), int(round(q[1])); return any(0 <= x - c_[0] < c_[3].shape[1] and 0 <= y - c_[1] < c_[3].shape[0] and c_[3][y - c_[1], x - c_[0]] for c_ in cr)
-        def gap(q, far=60):
-            """How far q is from the nearest of those strokes"""
-            best = 1e9
-            for c_ in cr:
-                h_, wd_ = c_[3].shape; k = id(c_[3])
-                if k not in gaps: gaps[k] = (cv2.distanceTransform((~np.pad(c_[3], far)).astype(np.uint8), cv2.DIST_L2, 3), c_[3])      # (the mask is kept with it: its id stays its own)
-                x, y = int(round(q[0])) - c_[0] + far, int(round(q[1])) - c_[1] + far
-                if 0 <= x < wd_ + 2 * far and 0 <= y < h_ + 2 * far: best = min(best, float(gaps[k][0][y, x]))
-            return best
-        def towards(q):
-            """The way from q into the nearest of those strokes"""
-            v = None; g0 = gap(q)
-            if g0 >= 1e9: return None
-            for k in range(16):
-                a_ = math.pi * k / 8; u = np.array([math.cos(a_), math.sin(a_)]); z = q + u * (g0 + 3.0); n_ = sum(1 for m_ in (1.0, 2.0, 3.0, 4.0) if within(q + u * (g0 + m_)))
-                if n_ and (v is None or n_ > v[0]): v = (n_, [u])
-                elif n_ and n_ == v[0]: v[1].append(u)
-            return None if v is None else unit(np.mean(v[1], axis=0))
-        deep.along, deep.within, deep.gap, deep.towards = along, within, gap, towards; return deep
+    under = RL.under                                                 # q lies the rulebook depth inside one of the strokes this end stops under
     for p in pieces: p['obj'] = None
     left = set(range(len(pieces))); lay_order = []
     while left:                                                      # what others stop under is cut first, so that they stop under it as it is sewn
