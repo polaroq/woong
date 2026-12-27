@@ -1,0 +1,44 @@
+/* the inspection drawing: one file per picture, three views by a class on the svg (m-lay layers, m-ov overlaps, m-sat satin paths) */
+.ins{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ins .paper{fill:#ece8e0}
+.ins .hl{fill:#fff;fill-opacity:.36}
+.ins .hd{fill:#000;fill-opacity:.2}
+.ins .fl,.ins .fd,.ins .ax,.ins .ah,.ins .num,.ins .tvs,.ins .trims,.ins .ov,.ins .ends{display:none}
+.ins text{font-family:var(--mono);font-size:1.5px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.ins .tvs,.ins .trims,.ins .ov,.ins .ends{pointer-events:none}
+.ins .r,.ins .tv,.ins .trim,.ins .sr,.ins .ax{fill:none}
+.ins.m-lay .fb,.ins.m-lay .sb{fill:var(--c)}
+.ins.m-lay .t.dk .fl,.ins.m-lay .t:not(.dk) .fd{display:inline}
+.ins.m-lay .sr{stroke:#fff;stroke-opacity:.42;stroke-width:.16}
+.ins.m-lay .t:not(.dk) .sr{stroke:#000;stroke-opacity:.25}
+.ins.m-lay .r{stroke:var(--c);stroke-width:.32;stroke-linecap:round}
+.ins.m-lay .t.past{opacity:.2}
+.ins.m-lay .t.later{display:none}
+.ins.m-lay .t.cur .fb,.ins.m-lay .t.cur .sb{stroke:#00c2ff;stroke-width:.24;stroke-linejoin:round}
+.ins.m-lay .t.cur .r{stroke:#00c2ff;stroke-width:.42}
+.ins.m-ov .fb,.ins.m-ov .sb{fill:#7d837e;fill-opacity:.22;stroke:#30353a;stroke-width:.07}
+.ins.m-ov .sr{display:none}
+.ins.m-ov .r{stroke:#30353a;stroke-width:.12}
+.ins.m-ov .ov{display:inline}
+.ins .ov .sf{fill:#2f9e44;fill-opacity:.5}
+.ins .ov .ff{fill:#1c7ed6;fill-opacity:.62}
+.ins .ov .ss{fill:#f08c00;fill-opacity:.68}
+.ins .ov .x3{fill:#e03131;fill-opacity:.78}
+.ins .ov .hole{fill:#c2255c;stroke:#c2255c;stroke-width:.1}
+.ins .ov .hring{fill:none;stroke:#c2255c;stroke-width:.32}
+.ins .ov .cring{fill:none;stroke:#c2255c;stroke-width:.18;stroke-dasharray:.5 .4}
+.ins.m-sat .fb{fill:var(--p)}
+.ins.m-sat .fd{display:inline}
+.ins.m-sat .sb{fill:var(--k);fill-opacity:.82;stroke:#1b1b1b;stroke-width:.09}
+.ins.m-sat .sr{stroke:#000;stroke-opacity:.32;stroke-width:.07}
+.ins.m-sat .ax{display:inline;stroke:#111;stroke-width:.13}
+.ins.m-sat .ah{display:inline;fill:#111}
+.ins.m-sat .num{display:inline;fill:#111;stroke:#fff;stroke-width:.4;paint-order:stroke;font-weight:500}
+.ins.m-sat .r{stroke:#0b7a3b;stroke-width:.3}
+.ins.m-sat .tvs,.ins.m-sat .trims,.ins.m-sat .ends{display:inline}
+.ins .tv{stroke:#0b7a3b;stroke-width:.14;stroke-dasharray:.5 .45}
+.ins .trim{stroke:#e03131;stroke-opacity:.6;stroke-width:.1;stroke-dasharray:.9 .6}
+.ins .e.bt{fill:#e03131;stroke:#fff;stroke-width:.1}
+.ins .e.ok{fill:#fff;stroke:#111;stroke-width:.08}
+.ins .er{fill:none;stroke:#e03131;stroke-width:.22}
+.ins.m-sat .s.stub .sb{stroke:#e03131;stroke-width:.3;stroke-dasharray:.6 .35}

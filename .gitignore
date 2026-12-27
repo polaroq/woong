@@ -1,2 +1,5 @@
 testset/**/*.png
 __pycache__/
+
+# screenshots of the result page tests show the pictures
+tools/result_page/shots/
