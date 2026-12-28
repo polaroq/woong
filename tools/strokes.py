@@ -283,7 +283,7 @@ def zones(B, hubs, mask):
             if b['zone'][e] > hub['r'] + 2 and (float(v @ d) <= 0 or abs(float(v[0] * d[1] - v[1] * d[0])) > max(hub['r'], st['w'] / 2) + 2):
                 far = np.flatnonzero(np.hypot(*(b['xy'] - hub['c']).T) >= hub['r'] + 1)      # run on straight it would never come to the hub: the stroke bends before it, and up to the hub's circle its skeleton is its middle
                 if len(far):
-                    i = int(far[0] if e == 0 else far[-1])
+                    i = int(far[0] if e == 0 else far[-1]); w_ = b['w'] * R('like_width_ratio') + 1.5      # ... but only where it is still as wide as itself: where it widens it runs together with another line (a vein that leaves the rim of a wing at a flat angle), and that width is not its own
                     if (i < rel[0]) if e == 0 else (i > rel[1]): rel[e] = i; b['bent'][e] = True
         if any(b['bent']):
             measure(b)
@@ -354,7 +354,8 @@ def in_front(ends, live, S, B, hub, front, E, edges):
     junctions, one that bends more at 16 of 90). Whether it bends is asked of its free edge, the one on which no mark hangs: a wide mark pulls the middle line in though that edge runs on smoothly.
     edges(x, y): the two pairs of points between which the edges of the shape run on from the one line to the other. Three or more: the contour of the one in front, by what the judge said (front: Front; the cloth lies behind everything). If nothing says which of
     them that is, the silhouette: the two lines that have the cloth on one side are one line if their edge on the cloth runs on without a bend (the same 51 of 62), however different their widths are
-    (the wide rim of a wing goes on in the thin line over the body, not in the vein that starts there); else none.
+    (the wide rim of a wing goes on in the thin line over the body, not in the vein that starts there). Two things that touch in front of a third one (a bubble at the side of a machine): each
+    contour goes on as itself - two lines with the same two things on their sides are one line -, the straighter one on top; else none.
     -> (x, y, by what) or None"""
     by = {x: B[ends[x][0]]['by'][ends[x][1]] for x in live}
     if any(v is None or 0 in v for v in by.values()): return None
@@ -375,8 +376,10 @@ def in_front(ends, live, S, B, hub, front, E, edges):
     if top is None and len(of.get(1, ())) == 2 and not os.environ.get('NO_SIL'):
         x, y = of[1]
         if ends[x][0] != ends[y][0] and _corner(E, edges(x, y), min(S[x]['w'], S[y]['w'])) < R('border_bend_deg'): return x, y, 'the silhouette runs on'
-    if top is None or len(of[top]) != 2 or not fits(*of[top]): return None
-    return (*of[top], 'the contour of the thing in front')
+    if top is not None and len(of[top]) == 2 and fits(*of[top]): return (*of[top], 'the contour of the thing in front')
+    if len(of) < 3: return None                                      # (with two things only every line has the same two on its sides: that says nothing)
+    two = sorted((angle(-S[x]['t'], S[y]['t']), x, y) for n, x in enumerate(edge) for y in edge[n + 1:] if set(by[x]) == set(by[y]) and fits(x, y))
+    return (*two[0][1:], 'two things that touch, each with its own contour') if two and not os.environ.get('NO_TOUCH') else None
 
 def pair(B, hubs, labelled, off_edge, keep=(), inside=None, carry=frozenset(), side=None, E=None, front=None, fine=frozenset()):
     """-> link {(b, e): (b, e)} through partners; stop {(b, e): dict(hub, onto=(b, e) | 'blob' | None, main=bool)}
@@ -427,10 +430,9 @@ def pair(B, hubs, labelled, off_edge, keep=(), inside=None, carry=frozenset(), s
         on_ = lambda x: any(y != x and not spur_like(*ends[y]) and angle(-S[x]['t'], S[y]['t']) < R('own_end_turn_max_deg') and max(S[x]['w'], S[y]['w']) < R('leg_width_same_ratio') * min(S[x]['w'], S[y]['w']) for y in range(len(ends)))      # a short end that carries a stroke straight on is the end of that stroke (the foot of an R), not a way into a corner
         live = [x for x in range(len(ends)) if not spur_like(*ends[x]) or (len(ends) > 3 and on_(x))]      # what meets here is counted without those: a line that turns back on itself in a cusp is a corner, not a meeting of three
         if len(live) < 2: live = list(range(len(ends)))
-        if len(live) >= 3 and hub['r'] > R('blob_hub_ratio') * max(S[x]['wh'] for x in live) / 2 and 2 * hub['r'] >= run:      # far wider than what meets in it: a thing of its own
-            hub['blob'] = True
-            for x in ends: stop[x] = dict(hub=h, onto='blob', main=False)
-            continue
+        cross = lambda x, y: (lambda p, q: ((p[0], q[0]), (p[1], q[1])))(rung_of(S[x], True), rung_of(S[y], False)); wide = len(live) >= 3 and hub['r'] > R('blob_hub_ratio') * max(S[x]['wh'] for x in live) / 2 and 2 * hub['r'] >= run      # far wider than what meets in it
+        body = wide and 2 * hub['r'] >= R('fill_min_width_mm') * PPM         # a flat area has room there: a body, which lines come to and do not cross (inkparts.bands leads a contour on along its edge)
+        knows = in_front(ends, live, S, B, hub, front, E, cross) if carried.get(h) is None and labelled and OWN and not body and not os.environ.get('NO_FRONT') else None      # the things around the hub say more than the angles
         cand = []; one = {}
         for x in live:
             for y in live:
@@ -452,12 +454,22 @@ def pair(B, hubs, labelled, off_edge, keep=(), inside=None, carry=frozenset(), s
                 cost = turn / tmax + R('line_width_weight' if OWN else 'pair_width_weight') * abs(math.log(max(S[x]['w'], 1.0) / max(S[y]['w'], 1.0)))
                 if labelled and B[i]['outline'] != B[j]['outline']: cost += R('pair_label_penalty')
                 cand.append((cost, turn, x, y, real, (S[x]['w'] + S[y]['w']) / 2))
+        if knows is None and wide:
+            # a thing of its own (a nose, the centre of a star) - unless a line that comes from one junction runs straight through it to the next (a contour that something touches, the stem of a feather)
+            # and what it passes there is no wider than something that is drawn against a line
+            on = lambda x: B[ends[x][0]]['ends'][1 - ends[x][1]][0] != 'tip'
+            stem = [c for c in cand if not body and c[1] < R('straight_turn_max_deg') and on(c[2]) and on(c[3]) and 2 * hub['r'] < R('line_swell_ratio') * max(S[c[2]]['w'], S[c[3]]['w'])]
+            if not stem or os.environ.get('OLD_BLOB'):
+                hub['blob'] = True
+                for x in ends: stop[x] = dict(hub=h, onto='blob', main=False)
+                continue
+            m_ = min(stem); knows = (m_[2], m_[3], 'a line that goes on to the next junction')
         def notched(x, y):
             """Has the edge that is said to carry on from the one to the other a notch (the waist between the two bowls of a B)?"""
             sd, rl = one.get((min(x, y), max(x, y)), ((False, False), None)); k = [k for k in (0, 1) if sd[k]]
             v = [RL.turns(E, *rl[k_]) for k_ in k] if E is not None else []
             return bool(v) and all(t_ is not None and t_ > R('notch_turn_deg') for t_ in v)
-        if side is not None and len(live) >= 3 and all(c[1] >= R('straight_turn_max_deg') or notched(c[2], c[3]) or (len(live) == 3 and not c[4]) for c in cand):      # nothing runs straight through (where three meet, what runs through has an edge that runs on beside it): the stroke that goes round a small opening goes round all of it
+        if side is not None and len(live) >= 3 and all(c[1] >= R('straight_turn_max_deg') or not labelled and (notched(c[2], c[3]) or len(live) == 3 and not c[4]) for c in cand):      # nothing runs straight through (where three strokes of one shape meet, what runs through has an edge that runs on beside it): the stroke that goes round a small opening goes round all of it
             for n, x in enumerate(live):
                 for y in live[n + 1:]:
                     (i, e), (j, f) = ends[x], ends[y]
@@ -465,9 +477,7 @@ def pair(B, hubs, labelled, off_edge, keep=(), inside=None, carry=frozenset(), s
                     turn = angle(-S[x]['t'], S[y]['t'])
                     if turn < R('carry_turn_max_deg'): cand = [c for c in cand if (c[2], c[3]) != (x, y)] + [(turn / R('carry_turn_max_deg') - 1.0, turn, x, y, True, (S[x]['w'] + S[y]['w']) / 2)]
         cand.sort(); forced = carried.get(h); hub['why'] = 'the straightest'
-        if forced is None and labelled and OWN and not os.environ.get('NO_FRONT'):      # the things around the hub say more than the angles
-            f_ = in_front(ends, live, S, B, hub, front, E, lambda x, y: (lambda p, q: ((p[0], q[0]), (p[1], q[1])))(rung_of(S[x], True), rung_of(S[y], False))); hub['was'] = (ends[cand[0][2]], ends[cand[0][3]]) if cand else None
-            if f_ is not None: forced = (ends[f_[0]], ends[f_[1]]); hub['why'] = f_[2]
+        if knows is not None: forced = (ends[knows[0]], ends[knows[1]]); hub['why'] = knows[2]
         if forced is not None: cand = [(-1.0, 0.0, *sorted(ends.index(v) for v in forced), True, 0.0)] + [c for c in cand if not {ends[c[2]], ends[c[3]]} & set(forced)]
         if cand and not cand[0][4]:                                  # two strokes that cross: the one several times as wide is kept whole and the thin one stops at it from either side - unless the thin one runs along an edge of the shape
             for c in cand[1:]:
@@ -931,8 +941,9 @@ def first_reading(mask, dt, near, all_run, graph=None):
 
 def one_way(pieces):
     """A run line and a thin satin are a fraction of a millimetre apart, and lines drawn alike must not come out as one here and the other there (the veins of a wing, the barbs of a feather). Of one kind
-    are the thin strokes that hang on the same stroke; a stroke and the one it stops at, if both are drawn equally thick (one pen); and kinds whose middle width (like_width_ratio) and middle length
-    (like_length_ratio) are alike, wherever they are: the left wing and the right one. No kind goes from one width to its double: it is parted where the widths leave the widest gap. The middle width of
+    are first the strokes of a row: three long ones or more side by side, alike in width and length, each with a free tip (whiskers, lashes), whatever each of them hangs on (one of them starts at the line
+    of an eye: it is a whisker all the same). Then the thin strokes that hang on the same stroke; a stroke and the one it stops at, if both are drawn equally thick (one pen); and kinds whose middle width
+    (like_width_ratio) and middle length (like_length_ratio) are alike, wherever they are: the left wing and the right one. No kind goes from one width to its double: it is parted where the widths leave the widest gap. The middle width of
     a kind (by length) says how all of it is sewn, as far as it can be: a run line up to run_max_width_mm times like_width_ratio, a satin from satin_min_draw_mm. Sets p['run'] of every piece.
     -> how many were changed, the kinds of three long lines (band_min_aspect) and more that are run lines: (middle width, middle length: mm)"""
     lim, r, least = R('run_max_width_mm'), R('like_width_ratio'), R('satin_min_draw_mm'); ids = [n for n, p in enumerate(pieces) if p.get('fin') is not None and p['wrun'] < R('thin_satin_below_mm')]; up = {n: n for n in ids}
@@ -940,10 +951,16 @@ def one_way(pieces):
         while up[n] != n: n = up[n]
         return n
     W_, L_ = {n: max(pieces[n]['wrun'], 1e-3) for n in ids}, {n: max(pieces[n]['len'], 1e-3) for n in ids}; ratio = lambda x, y: max(x, y) / min(x, y); hang = {n: {m for m in pieces[n].get('wait') or () if not isinstance(m, tuple)} for n in ids}
+    long_ = [n for n in ids if 'tip' in pieces[n]['kinds'] and L_[n] >= R('band_min_aspect') * W_[n]]; at = {n: pieces[n]['fin'][2].mean(0) / PPM for n in long_}; row = {}
+    for i, n in enumerate(long_):
+        for m in long_[:i]:
+            if ratio(W_[n], W_[m]) <= r and ratio(L_[n], L_[m]) <= R('like_length_ratio') and np.hypot(*(at[n] - at[m])) <= max(L_[n], L_[m]): up[root(n)] = root(m)
+    for n in long_: row.setdefault(root(n), set()).add(n)
+    up = {n: n for n in ids}; row = {n: min(v) for v in row.values() if len(v) >= 3 for n in v}; up.update(row)
     for i, n in enumerate(ids):
         for m in ids[:i]:
-            v = ratio(W_[n], W_[m])
-            if (hang[n] & hang[m] and v <= R('group_shape_ratio') and ratio(L_[n], L_[m]) <= R('group_length_ratio')) or ((m in hang[n] or n in hang[m]) and v <= r and max(W_[n], W_[m]) <= lim * r): up[root(n)] = root(m)
+            v = ratio(W_[n], W_[m]); one = n in row, m in row
+            if (hang[n] & hang[m] and one[0] == one[1] and v <= R('group_shape_ratio') and ratio(L_[n], L_[m]) <= R('group_length_ratio')) or ((m in hang[n] or n in hang[m]) and not any(one) and v <= r and max(W_[n], W_[m]) <= lim * r): up[root(n)] = root(m)
     def mid(g, f):                                                   # the middle by length
         v = sorted((f[n], L_[n]) for n in g); c = np.cumsum([l for _, l in v]); return v[int(np.searchsorted(c, c[-1] / 2))][0]
     def part(g):
@@ -1265,7 +1282,10 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
     fin = [p for p in pieces if p.get('fin') is not None]; alike, kinds = one_way(pieces)
     if kinds:                                                        # a branch drawn like the run lines here that was taken for the end of a thicker line (the vein at the root of a wing, for the end of the wing's rim): a line of its own
         W1, L1 = (lambda i: B[i]['w'] / PPM), (lambda i: B[i]['s'][-1] / PPM); like = lambda i, k: max(W1(i), k[0]) <= R('like_width_ratio') * min(W1(i), k[0]) and max(L1(i), k[1]) <= R('like_length_ratio') * min(L1(i), k[1])
-        more = {i for (i, e), (j, _) in link.items() if i not in _fine and W1(j) > max(W1(i) * R('like_width_ratio'), R('run_max_width_mm')) and any(like(i, k) and B[i]['st'][e]['w'] / PPM <= k[0] * R('like_width_ratio') for k in kinds)}      # (thin where it leaves the thicker one, too: what tapers from its width to a point is the end of it)
+        def W0(i, e):                                                # its width where it leaves the thicker one, from where it is a line of its own on (nearer to it the two run together)
+            b = B[i]; s_ = b['s']; a_, z_ = (b['runs'][0] if e == 0 else b['runs'][-1]) if b['runs'] else b['rel']; k_ = a_ if e == 0 else z_; g = np.flatnonzero(np.abs(s_[a_:z_ + 1] - s_[k_]) <= max(1.2 * b['w'], 12.0)) + a_
+            return 2 * float(np.median(b['h'][g])) / PPM
+        more = {i for (i, e), (j, _) in link.items() if i not in _fine and W1(j) > max(W1(i) * R('like_width_ratio'), R('run_max_width_mm')) and any(like(i, k) and W0(i, e) <= k[0] * R('like_width_ratio') for k in kinds)}      # (thin there too: what tapers from the other's width to a point is the end of it)
         if more: return decompose(mask, near, ground, all_run, debug, _pre, _keep, _round, give, rims, again, _carry, front, _fine | more)
     # a stroke that tapers to nothing is a satin to its tip. Only where the tip is a hairline of its own (see tip_cut) the
     # satin ends where the stroke is as thin as a satin may be, and a run line goes on from there: laid first, starting

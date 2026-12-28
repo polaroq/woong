@@ -594,6 +594,37 @@ def connect(seq, lastidx, deny=(), tcol=None):
     stats['travel_mm'] = round(stats['travel_mm'], 1); stats['connector_ids'] = ids
     return stats, conns
 
+def aim(seq):
+    """Every column is sewn from where the thread comes in to where it leaves. Ink/Stitch sews a column in the direction of its rails: from the place where the thread comes in it first runs back along the
+    middle to the first rung, and what lies beyond the place where the thread is to leave it reaches by another run along the middle, sews that part towards it and has a joint there. Against the way of the
+    thread both runs go along all of the column (it was so for 41 percent of the columns of 13 designs: 25 m of running under 27 m of columns, 14 m with the rails turned round).
+    And where a column passes the same place twice (the rim of a wing that comes back to its own beginning) it is not to be left: Ink/Stitch parts underlay and satin each at the point nearest to it, the one
+    here and the other there, and the underlay of one stretch comes to lie on its finished satin. It is left at its end instead, or beside that place, if one of them is no farther than a move without a trim.
+    And a column that is left at its end is left from its second rail (Ink/Stitch sews first rail, second rail, first ..., and goes to no other point there): the rail at whose end the thread is to leave is the
+    second one. On the other one the thread would lie across the whole end of the column, and a short move would become a long one.
+    -> dict(turned, exit_moved, sides_changed: how many)"""
+    n = dict(turned=0, exit_moved=0, sides_changed=0); reach = R('no_trim_gap_mm') * PPM
+    for o in seq:
+        if o['kind'] != 'satin' or (o.get('entry') is None and o.get('exit') is None): continue
+        L, Rr = np.asarray(o['L'], float), np.asarray(o['R'], float); k = np.maximum(np.ceil(np.maximum(np.hypot(*np.diff(L, axis=0).T), np.hypot(*np.diff(Rr, axis=0).T)) / 3).astype(int), 1); at = np.concatenate([np.arange(v) / v + i for i, v in enumerate(k)] + [[len(L) - 1.0]])
+        a, b = (np.stack([np.interp(at, np.arange(len(L)), v[:, j]) for j in (0, 1)], 1) for v in (L, Rr)); C, h = (a + b) / 2, np.hypot(*(a - b).T) / 2; s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(C, axis=0).T))]); ln = float(s[-1])
+        def places(p):                                               # where along the column this point lies: one place for every time the column passes it
+            d = np.hypot(*(C - np.asarray(p, float)).T); g = np.maximum(d - h, 3); q = np.flatnonzero(g <= g.min() + 2 * PPM)      # (its underlay does not come as near to its edge as its satin: a stretch 2 mm farther away can be the nearer one for it)
+            return [float(s[g[d[g].argmin()]]) for g in np.split(q, np.flatnonzero(np.diff(s[q]) > np.maximum(2 * h[q[1:]], 10)) + 1)]
+        ein = places(o['entry']) if o.get('entry') is not None else None; aus = places(o['exit']) if o.get('exit') is not None else None
+        if aus is not None and len(aus) > 1:                         # it passes there twice
+            p = np.asarray(o['exit'], float); best = []
+            for q, x in ((C[-1], ln), (C[0], 0.0)):
+                if np.hypot(*(q - p)) <= reach: best.append((min((e if x else ln - e) for e in ein or [0.0]) + float(np.hypot(*(q - p))), q, x))
+            if not best:
+                j = [i for i in np.flatnonzero(np.hypot(*(C - p).T) <= reach) if len(places(C[i])) == 1]
+                if j: i = min(j, key=lambda i: np.hypot(*(C[i] - p))); best.append((0.0, C[i], float(s[i])))
+            if best: _, q, x = min(best, key=lambda v: v[0]); o['exit'], aus = q.copy(), [x]; n['exit_moved'] += 1
+        way = lambda back: min((ln - e if back else e) for e in ein or [ln if back else 0.0]) + min((x if back else ln - x) for x in aus or [0.0 if back else ln])
+        if way(True) < way(False) - 1: o['L'], o['R'] = L[::-1].copy(), Rr[::-1].copy(); n['turned'] += 1
+        if o.get('exit') is not None and np.hypot(*(np.asarray(o['L'][-1], float) - o['exit'])) < np.hypot(*(np.asarray(o['R'][-1], float) - o['exit'])) - 1: o['L'], o['R'] = o['R'], o['L']; n['sides_changed'] += 1
+    return n
+
 # ------------------------------------------------------------------ SVG pieces
 class Doc:
     def __init__(self): self.out, self.n = [], 0
@@ -611,7 +642,7 @@ class Doc:
         self.out.append(f'<path id="{i}" d="{o["d"]}" style="fill:{color};fill-rule:evenodd;stroke:none" inkstitch:angle="{o["angle"]:.0f}" '
                         f'inkstitch:max_stitch_length_mm="{R("fill_max_stitch_mm")}" inkstitch:row_spacing_mm="{R("fill_row_spacing_mm")}" inkstitch:expand_mm="{R("fill_expand_mm")}" '
                         f'inkstitch:fill_underlay="{"true" if o["underlay"] else "false"}" inkstitch:fill_underlay_inset_mm="{o.get("inset", R("fill_underlay_inset_mm"))}" '
-                        f'inkstitch:fill_underlay_row_spacing_mm="{R("fill_underlay_spacing_mm")}"/>'); self.cmds(i, o)
+                        f'inkstitch:fill_underlay_row_spacing_mm="{R("fill_underlay_spacing_mm")}" inkstitch:min_stitch_length_mm="{R("fill_min_stitch_mm")}"/>'); self.cmds(i, o)
     def satin(self, o, color):
         w = o['width']; i = self.nid('satin'); sw = o.get('sew') or {}      # (sew: how the word is sewn that this column belongs to)
         if w < R('underlay_none_below_mm'): ul = ''
@@ -710,11 +741,12 @@ def min_dot(xs, ys, off=(0, 0)):
     o = dict(kind='satin', top=True, blob=True, c=cl_, L=cl_ - hh, R=cl_ + hh, width=2 * hw / PPM, length=2 * hl / PPM, chain=-1, poly=np.vstack([cl_ - hh, (cl_ + hh)[::-1]]).round().astype(np.int32), deps=set())
     return o, hl > (ra + 1) / 2 or hw > (rb + 1) / 2, (cx, cy), rr
 
-def band_column(q, thin_pct=50, ground=None, ext=0.0, raw=None):
+def band_column(q, thin_pct=50, ground=None, ext=0.0, raw=None, least=None):
     """One satin over a whole piece: stitches across it, the column following the piece's own longest centre line even where
     it curves. -> obj (with the sharpest turn within one width, in degrees, as obj['turn']) or None
     thin_pct: the piece is too thin for satin if this percentile of its widths is below the run limit. 50 judges it by its
     middle width; 70 keeps a wedge that is wide at its foot and runs out to a point as one tapered satin.
+    least: that limit (mm), if somebody has asked for satin: then a thinner line is one too.
     ground, ext: where an end of the piece runs into ground (stitching that is sewn over it later, a crop like q) the column
     does not follow the cut into its corner: it goes straight on under the ground, at the width it has, to ext px beyond the
     farthest corner of the cut (J21). obj['feet'] counts those ends.
@@ -785,7 +817,7 @@ def band_column(q, thin_pct=50, ground=None, ext=0.0, raw=None):
     col = geom.column(pts, f0 and not foot[0], f1 and not foot[1], q2, dt, mm(0.2), tuple(foot))
     if col is None: return None
     c, nrm, wl, wr = col; width = float(np.median(wl + wr)) / PPM
-    if len(c) < 3 or float(np.percentile(wl + wr, thin_pct)) / PPM < R('run_max_width_mm'): return None
+    if len(c) < 3 or float(np.percentile(wl + wr, thin_pct)) / PPM < (least or R('run_max_width_mm')): return None
     g = geom.resample(c, 2.0); turn = 0.0
     for i in range(3, len(g) - 3):
         hw = max(float(dt[int(round(g[i][1])) % H, int(round(g[i][0])) % W]), 2.0); k = int(min(max(3, round(hw / 2 * 1.2)), i, len(g) - 1 - i))
@@ -842,10 +874,10 @@ def score(out_dir, art, stops_rgb, plan):
                 lens.append(math.hypot(p[0] - last[0], p[1] - last[1]) / PPM); segs.append((last, p))
                 cv2.line(cov, (int(round(last[0])), int(round(last[1]))), (int(round(p[0])), int(round(p[1]))), 1, 4)
                 base = np.array(stops_rgb[min(ci, len(stops_rgb) - 1)], float); ang = math.atan2(-(p[1] - last[1]), p[0] - last[0])
-                col = base * (0.80 + 0.38 * abs(math.cos(ang - light))) + (14 if base.mean() < 70 else 0); m_ = float(col.max())
+                col = base * (0.93 + 0.25 * abs(math.cos(ang - light))) + (14 if base.mean() < 70 else 0); m_ = float(col.max())
                 if m_ > 255: col = 255 - (255 - col * 255 / m_) * 255 / m_      # brighter than a screen goes: paler, not another hue (cream rows that catch the light came out yellow)
                 ia, ib = (int(round(last[0] * S)), int(round(last[1] * S))), (int(round(p[0] * S)), int(round(p[1] * S)))
-                cv2.line(img, ia, ib, tuple(int(v) for v in col * 0.55), tw + 2, cv2.LINE_AA); cv2.line(img, ia, ib, tuple(int(v) for v in col), tw, cv2.LINE_AA)
+                cv2.line(img, ia, ib, tuple(int(v) for v in col * 0.68), tw + 2, cv2.LINE_AA); cv2.line(img, ia, ib, tuple(int(v) for v in col), tw, cv2.LINE_AA)
             else: segs.append(None)
             n += 1; last = p
     cv2.imwrite(os.path.join(out_dir, 'render.jpg'), cv2.cvtColor(cv2.resize(img, None, fx=min(1.0, 1400 / max(img.shape[:2])), fy=min(1.0, 1400 / max(img.shape[:2])), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])

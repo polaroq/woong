@@ -9,7 +9,7 @@ lines_of(P)       the lines a group of shapes could stand on (level, slanted, ro
 strip(...)        a group rolled out along such a line; back from there with uv()
 cells(...)        a line and its text -> which shape is which character
 A line g: dict(type='line', th) | dict(type='arc', cx, cy, rm, f0, up); up: the tops of the letters point away from the middle"""
-import math, functools, numpy as np, cv2
+import math, numpy as np, cv2
 from scipy.optimize import minimize
 
 def uv(p, g):

@@ -173,7 +173,12 @@
  "min_stitch_mm": {
   "value": 0.4,
   "source": "page",
-  "note": "short-stitch filter 0.4-0.5 mm"
+  "note": "short-stitch filter 0.4-0.5 mm (satins, run lines; a tatami has its own: fill_min_stitch_mm)"
+ },
+ "fill_min_stitch_mm": {
+  "value": 0.3,
+  "source": "measured",
+  "note": "punch.py Doc.fill: the same filter inside a tatami. It has to be shorter than fill_row_spacing_mm: where the rows meet the edge squarely the stitch that leads from the end of one row to the start of the next is just as long as the rows are apart (0.4 mm); with the filter at 0.4 mm it was thrown away, and every second row began only up to 3.5 mm inside the edge: slanted threads and gaps along bare edges. In 290 files with tatami at hand the rows turn with that stitch in 92 % of the turns (median), square to the edge it is 0.30-0.50 mm long"
  },
  "seconds_per_trim": {
   "value": 8,
@@ -473,7 +478,7 @@
  "split_satin_max_width_mm": {
   "value": 10.0,
   "source": "guess",
-  "note": "a satin column wider than this is not sewn as satin at all, split or not: the object is a fill. Rulebook S6 says 10 mm, S7 says 7-12 mm; 10 is the value chosen here"
+  "note": "a satin column wider than this is not sewn as satin at all, split or not: the object is a fill. Rulebook S6 says 10 mm, S7 says 7-12 mm; 10 is the value chosen here. A band under line work goes this far only if the judge calls it a band (satin_band, split_satin); the program by itself makes it a fill beyond satin_max_width_mm (layers.model)"
  },
  "fill_off_horizontal_deg": {
   "value": 15,
@@ -518,7 +523,7 @@
  "blob_hub_ratio": {
   "value": 1.6,
   "source": "guess",
-  "note": "strokes.py: a hub whose circle is this many times wider than the widest stroke meeting in it is a dot of its own (four equal strokes crossing give 1.41)"
+  "note": "strokes.py: a hub whose circle is this many times wider than the widest stroke meeting in it is a dot of its own (four equal strokes crossing give 1.41). Not where the contour of the thing in front, or a line that comes from one junction and goes straight on to the next, runs through it and the place is less than line_swell_ratio times as wide as that line: a line swells where others meet it"
  },
  "pair_width_weight": {
   "value": 1.44,
@@ -643,7 +648,7 @@
  "detail_on_top_max_mm": {
   "value": 5.0,
   "source": "page",
-  "note": "a detail smaller than this lies ON its base, it is not a hole in it: 'When designing, it is best to embroider on top of the tatami rather than cut a little hole for another object' (Embroidery Legacy fill guide); 'One layer of satin on top of one layer of fill ... is not something to cut out; in cutting out or removing it you will absolutely cause a gap' (Campbell); no hole under a top object smaller than 5 x 5 mm (retailer write-up). research_notes/코멘트 근거 확인/small_pieces_and_complex_shapes.md S3 (strong for 'on top', some for the number). Small in every direction: narrower than this and not longer than blob_max_aspect of its width; a long gap (the cloth between a disc and a ring around it, between two stripes) is no detail. punch.masses reads a dark blob with such holes closed: an eye on a head makes the head no ring of satin columns"
+  "note": "a detail smaller than this lies ON its base, it is not a hole in it: 'When designing, it is best to embroider on top of the tatami rather than cut a little hole for another object' (Embroidery Legacy fill guide); 'One layer of satin on top of one layer of fill ... is not something to cut out; in cutting out or removing it you will absolutely cause a gap' (Campbell); no hole under a top object smaller than 5 x 5 mm (retailer write-up). research_notes/코멘트 근거 확인/small_pieces_and_complex_shapes.md S3 (strong for 'on top', some for the number). Small in every direction: narrower than this and not longer than blob_max_aspect of its width; a long gap (the cloth between a disc and a ring around it, between two stripes) is no detail. In a band that the judge wants in satin the limit is split_satin_max_width_mm (a badge on a belt does not cut the belt), and what a ring as thin as a line (patch_edge_mm) goes round does not lie on it (layers.with_small). punch.masses reads a dark blob with such holes closed: an eye on a head makes the head no ring of satin columns"
  },
  "one_width_ratio": {
   "value": 1.5,
@@ -840,10 +845,20 @@
   "source": "excerpt",
   "note": "patchedge.lay: the least ground between the border and a letter or motif, also where the drawing has to be made smaller for it. A-B Emblem, design tips: 'keep your embroidered detail at least 1/16 of an inch away from the edges' (search excerpt). What reaches nearer to the edge than this and shows its inside there (more than one colour, or a long front) is cut off by the edge: it runs on under the border"
  },
+ "canvas_margin_mm": {
+  "value": 4.0,
+  "source": "definition",
+  "note": "cloth shown round the finished work in the canvas the engine works on (layers.model). The asked size is the size of the finished work - the longer side of all that is sewn, the border of a patch included -, not that of the picture with its margin"
+ },
  "letter_hidden_max_mm2": {
   "value": 0.3,
   "source": "guess",
   "note": "layers.model, last check: mm2 of a letter that may lie under something sewn later in another colour before it is reported (letters_hidden)"
+ },
+ "piece_hidden_max_share": {
+  "value": 0.5,
+  "source": "guess",
+  "note": "layers.model, last check: a connected part of a drawn thing (blob_min_mm2 and more) of which more than this share lies under something sewn later in another colour is reported (pieces_hidden): what is drawn must be seen. Added after a run in which the yellow of three portholes had gone under their frames and no check said so"
  },
  "letter_pull_mm": {
   "value": 0.2,
@@ -914,5 +929,20 @@
   "value": 0.4,
   "source": "measured + own",
   "note": "where strokes stop under each other in a circle one end of the circle has to lie on top: it ends this far over the near edge of the stroke it stops at. J19: a stopping stroke ends 0.3 mm inside the other, J20: 0.6 mm where they meet obliquely; between the two. In trade files 11 of 109 ends come after the running line (outline_dividing.md, section 4); how deep those lie was not measured"
+ },
+ "outline_inside_min_share": {
+  "value": 0.5,
+  "source": "own number, between two groups of the test pictures",
+  "note": "A drawing in one colour on paper: when is what its lines close in the surface of a thing (sewn, one tatami in the colour of the paper under the lines) and when a hole (left open)? Closed-in area against the area of the drawing itself, asked only of a drawing that is all lines (outline_line_max_share). Lettering of the test set 0-0.17, the moth drawn in white lines 0.85. (User, comment 6: \"black tatami overall and satin on top\".) Only what the program does by itself: the judge says it with picture.inside."
+ },
+ "outline_line_max_share": {
+  "value": 0.06,
+  "source": "own number, between two groups of the test pictures",
+  "note": "... a drawing in one colour is all lines if its widest place is at most this share of its longer side. Of the test pictures that close in at least half as much as they cover the moth has 0.046, the next (a tiger head, a stencil drawing with bodies) 0.079, the rest 0.10-0.19."
+ },
+ "edge_step_min": {
+  "value": 0.6,
+  "source": "measured",
+  "note": "vectorize.no_edge: a border between two colours of the colour map is an edge of the picture if the tone steps across it, within three pixels of the source, by at least this share of the difference of the two colours. Every border of a patch is asked that takes at least 20 percent of its rim (own number), not only its longest one: a light place in a cream letter that touches the ground at one end has a real edge there and none towards the letter. Measured (a) on 19 pictures in several colours at 100 mm: in 16 of them every border steps by 0.7 or more; below that are the grain of a rough yellow and of a rough dark green (0.28-0.61), two light places in cream letters that had been read as white (0.25, 0.40), and specks of less than 0.3 mm2 on the sheet; (b) on 53 pictures, every border of at least 20 percent of the rim: only one badge (0.30, 0.44: the same light places in its letters) and four specks of 0.1-0.2 mm2 on the sheet step by less than 0.8."
  }
 }

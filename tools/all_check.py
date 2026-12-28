@@ -17,7 +17,6 @@ With a baseline: lists every picture that got worse and exits 1."""
 import sys, os, json, glob, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, cv2, result_check as rc
-from scipy import ndimage as ndi
 R = sys.argv[1]; out = []
 for d in sorted(glob.glob(R + '/*/')):
     n = os.path.basename(d[:-1])

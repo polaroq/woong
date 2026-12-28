@@ -21,6 +21,18 @@ def _worth(text, p):
     """What a reading is worth against another one of the same shapes: every character counts, a doubtful one little"""
     return len(read.same(text)) * max(0.0, (p - 0.75) / 0.25)
 
+def _doubtful(b):
+    """A reading that a person would have to confirm: the reader is not sure, or it is Hangul with other signs in between"""
+    return b['p'] < 0.95 if b.get('fit') is None else not all('가' <= c <= '힣' for c in b['text'])
+
+def _chosen(got):
+    """Of readings that share shapes those that read best. What is read without a doubt is not given up for a longer line that can only be guessed at: two words on the ring of a badge taken for one line, half of it
+    upside down; a word and two sleeves beside it"""
+    got = [b for b in got if not (_doubtful(b) and any(k.get('clear') and k['colour'] == b['colour'] and k['shapes'] < b['shapes'] for k in got))]; keep = []
+    for b in sorted(got, key=lambda b: -b['worth']):
+        if not any(b['colour'] == k['colour'] and b['shapes'] & k['shapes'] for k in keep): keep.append(b)
+    return keep
+
 def _best(mask, disc, reader, close=0.04):
     """The line a group reads best along: of those that read about equally well the one it stands on most closely -> dict | None"""
     ys, xs = np.nonzero(mask); P = np.stack([xs, ys], 1); body = find.unhollow(mask); v = []
@@ -67,9 +79,20 @@ def _left_over(b):
     if not len(y): return False
     a, c = find.uv(np.stack([x, y], 1), b['line']); near = (a > u.min() - 0.1 * h) & (a < u.max() + 0.1 * h) & (c > v.min() - 0.7 * h) & (c < v.max() + 0.7 * h); return float(near.sum()) > 0.04 * len(ys)
 
+def _with_marks(b, ids, ppm):
+    """A line of letters chosen out of the shapes `ids`, and what else of them stands in the same line (a colon, a dot, an accent the reader does not need)"""
+    ys, xs = np.nonzero(b['mask']); u, v = find.uv(np.stack([xs, ys], 1), b['line']); h = max(float(np.ptp(v)), 1.0); add = set()
+    for i in ids - b['shapes']:
+        y, x = np.nonzero(b['lb'] == i); a, c = find.uv(np.stack([x, y], 1), b['line'])
+        if c.min() >= v.min() - 0.12 * h and c.max() <= v.max() + 0.12 * h and a.max() >= u.min() - 0.35 * h and a.min() <= u.max() + 0.35 * h: add.add(i)
+    if not add: return b
+    g = b['shapes'] | add; m = b['mask'] | np.isin(b['lb'], list(add)); st, back = find.strip(m, b['line']); return dict(b, shapes=g, mask=m, strip=st, back=back, high=back['s'])
+
 def handed_over(it, M, rgb, ppm, disc):
     """Lettering the judge has named: dict(text, box: [x0, y0, x1, y1] as shares of the picture | None, colour: '#rrggbb' | None). Nobody has to read it any more, only to find which
-    shapes are which of its characters, and along which line they stand -> dict like words() makes | None"""
+    shapes are which of its characters, and along which line they stand -> dict like words() makes | None
+    A box is not the lettering: that of an arc holds what lies under the arc too (the toes of a bat, a star), and it may be of the same colour. The letters are the shapes in it that stand on
+    one line; of all sets of shapes that read as the text about equally well it is the one that fills the lowest strip."""
     text = ''.join(unicodedata.normalize('NFKC', str(it.get('text', ''))).split()); H, W = next(iter(M.values())).shape; box = it.get('box'); best = None
     if not text: return None
     cols = list(M)
@@ -81,10 +104,13 @@ def handed_over(it, M, rgb, ppm, disc):
             for o in S:
                 q = lb[o['y0']:o['y1'], o['x0']:o['x1']] == o['i']; ys, xs = np.nonzero(q)
                 if ((xs + o['x0'] >= x0) & (xs + o['x0'] <= x1) & (ys + o['y0'] >= y0) & (ys + o['y0'] <= y1)).mean() > 0.6: g.add(o['i'])
-            groups = [frozenset(g)] if g else []
+            groups = [frozenset(g)] if g else []; all_ = frozenset(g)
+            if len(g) > len(text) * 0.6: groups += sorted({q & all_ for q in find.candidates(M[c], ppm, disc)[0]} - {all_, frozenset()}, key=lambda q: (-len(q), sorted(q)))[:12]
         else: groups = find.candidates(M[c], ppm, disc, alone=len(M) == 1)[0][:60]
-        for g in groups:
-            mask = np.isin(lb, list(g)); ys, xs = np.nonzero(mask); P = np.stack([xs, ys], 1); body = find.unhollow(mask); v = []
+        v = []
+        for n_, g in enumerate(groups):
+            mask = np.isin(lb, list(g)); ys, xs = np.nonzero(mask); P = np.stack([xs, ys], 1); body = find.unhollow(mask)
+            if box is None: v = []
             for m in (mask,) + ((body,) if body is not None else ()):
                 for l in find.lines_of(P, disc) + (find.lines_of(P, disc, True) if len(text) > 2 else []):
                     st, back = find.strip(m, l); like = 0.0; as_drawn = text
@@ -92,14 +118,16 @@ def handed_over(it, M, rgb, ppm, disc):
                         t, sure = r.read(st)[:2]; q = difflib.SequenceMatcher(None, read.same(t), read.same(text)).ratio() * (0.5 + 0.5 * sure); like = max(like, q)
                         if len(t) == len(text) and t.upper() == text.upper(): as_drawn = t          # (the judge wrote Wolf, the picture says WOLF: a capital L is wider than a small one)
                     v.append(dict(text=as_drawn, p=like, line=l, strip=st, back=back, mask=m, high=back['s'], colour=c, shapes=g, lb=lb))
-            if not v: continue
+            if not v or (box is not None and n_ < len(groups) - 1): continue      # (in a box: all sets of its shapes are held against each other)
             top = max(q['p'] for q in v); near = sorted((q for q in v if q['p'] >= top - 0.08), key=lambda q: q['high'])
             if top < 0.75 and box is None: continue
             if top < 0.75:                                           # nobody can read it (drawn letters, Hangul): along the line on which the strokes of its characters explain the shapes best
                 near = sorted(v, key=lambda q: q['high'])[:5]
                 for q in near: q['fit'] = (explained(q['mask'], q['line'], q['strip'], q['back'], text, 3) or (0.0, 0.0))[0]
                 near.sort(key=lambda q: -q['fit'])
-            q = near[0]
+            elif near[0]['line']['type'] == 'arc':                   # which way up they stand on their ring is not for the height of the strip to say: a reader makes something of letters on their heads too (OP:NMT), only not as well
+                f = lambda q: (q['shapes'], id(q['mask']), q['line'].get('cx'), q['line'].get('cy')); near = [max((q for q in v if f(q) == f(near[0])), key=lambda q: q['p'])]
+            q = near[0] if box is None or len(near[0]['shapes']) == len(all_) else _with_marks(near[0], all_, ppm)
             if best is None or (q['p'], q.get('fit', 0.0)) > (best['p'], best.get('fit', 0.0)): best = q
     return best
 
@@ -128,15 +156,12 @@ def words(M, ppm, art, told=None, most=60, rgb=None):
             if mine[ys, xs].mean() > 0.2 or any((((xs >= x0 * W) & (xs <= x1 * W) & (ys >= y0 * H) & (ys <= y1 * H)).mean() > 0.5) for x0, y0, x1, y1 in none): continue
             b = _best(mask, disc, reader)
             f = explained(b['mask'], b['line'], b['strip'], b['back'], b['text'], 4) if b is not None and b['p'] > 0.985 and len(b['text']) >= 3 else None
-            if f is not None and f[0] >= 0.82 and f[1] >= 0.70: clear.append(g)          # (read, and its strokes are there too: not a line of letters with something else of that colour in the group)
+            if f is not None and f[0] >= 0.82 and f[1] >= 0.70: clear.append(g); b['clear'] = True          # (read, and its strokes are there too: not a line of letters with something else of that colour in the group)
             elif b is not None and 0.3 <= b['p'] and len(g) <= 40:
                 q = _hangul(b, mask, disc)
-                if q is not None: b = dict(q, worth=len(q['text']) * q['fit']); clear += [g] if q['twice'] and q['low'] >= 0.84 else []
+                if q is not None: b = dict(q, worth=len(q['text']) * q['fit'], clear=q['twice'] and q['low'] >= 0.84); clear += [g] if b['clear'] else []
             if b is not None and b['worth'] > 0: got.append(dict(b, colour=c, shapes=g, lb=lb))
-    got.sort(key=lambda b: -b['worth']); keep = []
-    for b in got:                                                    # of groups that share shapes those that read best
-        if not any(b['colour'] == k['colour'] and b['shapes'] & k['shapes'] for k in keep): keep.append(b)
-    for b in keep:
+    for b in _chosen(got):
         sc = read.script(b['text']); n = len(read.same(b['text']))
         if sc == 'hangul':
             whole = all('가' <= c <= '힣' for c in b['text']) and not _left_over(b); out.append(_finish(b, sc, [], 'sure' if whole and b['twice'] and b['low'] >= 0.82 else 'likely' if whole and n >= 3 and b['low'] >= 0.86 and b['p'] >= 0.7 else 'ask')); continue

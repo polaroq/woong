@@ -17,7 +17,7 @@ How a letter is read
     are followed side by side, so that every point of the one knows its place on the other (corner to corner, notch to notch)
   3 of the letters that lie on it about equally well the way of building most of them share is taken, and of those the one
     that lies on it best."""
-import os, re, math, json, pickle, hashlib
+import os, math, json, pickle, hashlib
 import numpy as np, cv2
 from scipy.spatial import cKDTree
 

@@ -24,7 +24,7 @@ is judged as one, never cut by its width.
   4. bands      where a part that was taken out of the line work touches the cloth, and a contour arrives there, the contour runs on along that edge: the silhouette is one line. Beside
                 another thing the same, if a contour arrives at both ends; where dark only meets a colour and no line is drawn, none is made
 Lengths are px of the raster (10 per mm)."""
-import os, numpy as np, cv2
+import numpy as np, cv2
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 from skimage.morphology import skeletonize
@@ -169,6 +169,7 @@ def ribbons(r, ink, W0, front, G_of=None, grounds_on=None):
                 if (va in own_of) != (vb in own_of): sd, by = (-1 if va in own_of else 1), 'what lies beside the ground'
             elif by != 'the cloth' and (sd is None or t[sd] > t[-sd] + 2.5):      # nothing says which of the two lies in front - or the edge of that one is so broken up that no line runs along it: the contour is the edge that goes on as it came
                 by = 'the smoother edge'; sd = 1 if t[1] <= t[-1] else -1
+            if sd is None: by = 'the smoother edge'; sd = 1 if t[1] <= t[-1] else -1      # (both things, or neither, belong to that ground)
             j, s = P[sd]
             if len(j) < 3: put(m['C'][i], own[i] / 2, m['a'][i], m['b'][i], k); continue
             Q = E.P[j] - E.O[j] * (own[s] / 2)[:, None]; h = own[s] / 2; lo, hi = m['C'][i[0]], m['C'][i[-1]]
@@ -347,7 +348,7 @@ def judge(L, k, ink, Z, PA, PB, near, W0, asked, alike, gnd, alone, strokes_of, 
         `foot_own_ratio` times as wide as that is (a stripe on a tail: 'pattern stripes that reach the silhouette are pointed satins; the outline runs over their base', outline_cases_seen.md)
       like parts of like things are sewn alike: the way of the greater part of them - those at least `fill_min_width_mm` wide, below that a satin is right whatever is beside it
     -> [dict(id, bx, read, on, as, why ...)]"""
-    H, W = ink.shape; out = []; plain, split_, narrow, least, wide = R('satin_max_width_mm'), R('split_satin_max_width_mm'), R('fill_narrow_part_mm'), R('fill_min_width_mm'), R('wide_dark_mm'); w0 = (W0 or 0.0) / PPM; said = spoken_of(L, asked)
+    H, W = ink.shape; out = []; plain, narrow, least, wide = R('satin_max_width_mm'), R('fill_narrow_part_mm'), R('fill_min_width_mm'), R('wide_dark_mm'); w0 = (W0 or 0.0) / PPM; said = spoken_of(L, asked)
     for j, sl in enumerate(ndi.find_objects(L, k), 1):
         if sl is None: continue
         bx = _box(sl, 3, H, W); q = L[bx] == j; ring = (cv2.dilate(q.astype(np.uint8), _K3) > 0) & ~q; z = Z[bx] & ring; o = ring & ~ink[bx]; v = near[bx][o]; w = v[v != CLOTH]; a, b = PA[bx][z], PB[bx][z]; g = (a > 0) & (b > 0); u = np.concatenate([a[g], b[g]]); u = u[u != CLOTH]
@@ -441,6 +442,22 @@ def bands(num, owner, always, ink, near, comp, W0, calm):
                 for c, h in zip(Q, w / 2): cv2.circle(B, (int(round(c[0] * 16)), int(round(c[1] * 16))), int(round(h * 16)), 1, -1, cv2.LINE_8, 4)
     return (B > 0) & ink, rows
 
+def reach(G, ink, W0, asked):
+    """A dark ground that the judge named goes as far as its colour does. The judge names it by what lies on it, and by points; where the dark goes on from there in the same breadth - wider than a contour swells (1.7 line
+    widths), nothing of another colour and no line between - nobody can see an end of it (the back of a black cat beside its whiskers: with a ground that ended there, half of the back was another tatami and a satin band ran
+    through the black between the two). Not into a place that the judge named as something else. G (number of the ground, per pixel) is changed in place. -> rows"""
+    H, W = ink.shape; core = _opened(ink, 1.7 * W0 / PPM); lab, k = ndi.label(core, _K3); rows = []; own = {}
+    for i, q in enumerate(asked):
+        y, x = min(max(int(q['y']), 0), H - 1), min(max(int(q['x']), 0), W - 1)
+        if lab[y, x]: own.setdefault(int(lab[y, x]), set()).add(q['ground'])
+    for j, sl in enumerate(ndi.find_objects(lab), 1):
+        bx = _box(sl, int(1.7 * W0 / 2) + 3, H, W); c = lab[bx] == j; g = G[bx]; n = np.bincount(g[c]); i = int(n[1:].argmax()) + 1 if len(n) > 1 else 0
+        if not i or n[i] < (1.7 * W0) ** 2 or own.get(j, {i}) != {i}: continue      # (it has to be broad on both sides: a contour of the ground that touches another broad place is no way into it)
+        more = (c | ink[bx] & (ndi.distance_transform_edt(~c) <= 1.7 * W0 / 2 + 1.5)) & (g == 0); lb, m = ndi.label(more & c, _K3)
+        if not m or np.bincount(lb.ravel())[1:].max() < (1.7 * W0) ** 2: continue
+        g[more] = i; ys, xs = np.nonzero(more); rows.append(dict(what='the ground goes on', ground=i, at_mm=[round((bx[1].start + float(xs.mean())) / PPM, 1), round((bx[0].start + float(ys.mean())) / PPM, 1)], area_mm2=round(float(more.sum()) / PPM ** 2, 1)))
+    return rows
+
 def split(ink, near, comp, grounds=(), front=None, asked=(), alike=None, whole=None, strokes_of=None, one_column=None, thing=None, debug=None):
     """The line colour (ink) into line work, marks that are satins by themselves, and areas.
     near: label of the nearest thing for every pixel (1: the cloth), comp: the colour pieces. grounds: [dict(mask, on [labels], pieces [ids])] that the judge named. front: strokes.Front. asked, alike: see judge()
@@ -453,12 +470,13 @@ def split(ink, near, comp, grounds=(), front=None, asked=(), alike=None, whole=N
         for i, g in enumerate(grounds, 1): gp[g['pieces']] = i
         gnd = gp[comp]
     ix = ndi.distance_transform_edt(comp == 0, return_distances=False, return_indices=True); near_piece = comp[ix[0], ix[1]] if (comp > 0).any() else comp
-    on_of = {i: set(g['on']) for i, g in enumerate(grounds, 1)}; r = lines(ink, near, front) if ink.any() else None; W0 = None; Z = np.zeros((H, W), bool); PA = PB = np.zeros((H, W), np.int32); calm = (np.zeros((0, 2)), np.zeros(0)); drawn, shown, up = ink, None, []
+    on_of = {i: set(g['on']) for i, g in enumerate(grounds, 1)}; r = lines(ink, near, front) if ink.any() else None; W0 = None; Z = np.zeros((H, W), bool); PA = PB = np.zeros((H, W), np.int32); calm = (np.zeros((0, 2)), np.zeros(0)); drawn, up = ink, []
     if r is not None: sides(r, near, None if whole is None else np.where(whole[near_piece] > 0, near_piece, 0)); W0 = usual_width(r, thing)
     if W0 is not None: up = on_dark(ink, comp, W0, [i for g in grounds for i in g['pieces']])
     if up:                                                          # what lies on a dark surface is lifted off, and the dark is read whole
         q = np.isin(comp, up); ink = ink | q; v = np.where(q, 0, comp); ix = ndi.distance_transform_edt(np.where(ink, 0, near) == 0, return_distances=False, return_indices=True); near = near[ix[0], ix[1]]
         ix = ndi.distance_transform_edt(v == 0, return_distances=False, return_indices=True); near_piece = v[ix[0], ix[1]]; r = lines(ink, near, front); sides(r, near, None if whole is None else np.where(whole[near_piece] > 0, near_piece, 0)); W0 = usual_width(r, thing) or W0
+    if W0 is not None and len(grounds): rows += [dict(x, name=grounds[x.pop('ground') - 1].get('name')) for x in reach(G, ink, W0, asked)]
     if W0 is not None: Z, PA, PB, calm, sw = ribbons(r, ink, W0, front, G, on_of); rows += [dict(x, what='a contour that swells') for x in sw]
     L, k = parts(ink & (G == 0), Z); on_it = {}
     on_a_ground = np.zeros((H, W), np.int32) if whole is None else whole[comp]

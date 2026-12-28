@@ -17,16 +17,21 @@ PPM = 10                    # px per mm
 TUCK_MM, SPECK_MM2, MERGE_DE = 0.3, 0.6, 12.0
 MIN_AREA_MM2 = 1.0          # a colour covering less than this cannot be sewn as its own layer
 ACCENT_DE, MIX_PENALTY = 22.0, 4.0
+READ_PX = 2000              # the colours of a picture are read from it as it came, reduced only if its longer side has more pixels than this
 RULES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules.json')))
 def R(k): return RULES[k]['value']
 
-def load(path, mm):
+def load(path, mm=None):
     """-> picture at 10 px/mm, art mask, how many source pixels one millimetre had, and (pictures without transparency only)
-    the art mask with enclosed background-coloured areas taken out"""
+    the art mask with enclosed background-coloured areas taken out. mm None: the picture as it came (at most READ_PX px long)"""
     im = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if im.ndim == 2: im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
-    s = mm * PPM / max(im.shape[:2])
-    im = cv2.resize(im, None, fx=s, fy=s, interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
+    s = mm * PPM / max(im.shape[:2]) if mm else min(1.0, READ_PX / max(im.shape[:2]))
+    if s != 1:
+        big = cv2.resize(im, None, fx=s, fy=s, interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
+        if s > 1:                                                  # enlarging swings over at every edge and makes tones that are nowhere in the picture (a black darker than its black): no pixel leaves what its surroundings in the picture hold
+            n3 = np.ones((3, 3), np.uint8); at = dict(dsize=(big.shape[1], big.shape[0]), interpolation=cv2.INTER_NEAREST); big = np.clip(big, cv2.resize(cv2.erode(im, n3), **at), cv2.resize(cv2.dilate(im, n3), **at))
+        im = big
     bgr = im[:, :, :3]
     if im.shape[2] == 4 and (im[:, :, 3] < 128).mean() > 0.02: return bgr, im[:, :, 3] >= 128, PPM / s, None
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
@@ -47,13 +52,16 @@ def nearest(px, cen):
     f = lambda q: np.argmin(((q[:, None, :] - cen[None]) ** 2).sum(2), 1)
     return f(px) if len(px) < 4e5 else np.concatenate([f(ch) for ch in np.array_split(px, 40)])
 
-def quantize(bgr, fg, k, src_ppm=PPM):
-    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); flat, w = flat_mask(lab, fg, src_ppm)
-    if flat.sum() < 0.15 * fg.sum(): flat = fg.copy()              # textured picture: no flat areas to trust
+def palette(bgr, fg, k, ppm):
+    """The colours of a picture, read from the picture as it came (load(path)), so that they are the same whatever size it is
+    sewn at; ppm: how many of its pixels one millimetre of the finished work has (only for what is too small to be sewn)
+    -> the colours (Lab)"""
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); flat, _ = flat_mask(lab, fg, PPM)
+    if flat.sum() < 0.15 * fg.sum(): flat = fg.copy()              # textured picture, or nothing but thin lines: no flat areas to trust
     px = lab[flat]; rng = np.random.default_rng(0); sample = px[rng.choice(len(px), min(len(px), 60000), replace=False)]
-    _, _, cen = cv2.kmeans(sample, min(k, len(sample)), None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 40, 0.5), 3, cv2.KMEANS_PP_CENTERS)
+    cv2.setRNGSeed(0); _, _, cen = cv2.kmeans(sample, min(k, len(sample)), None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 40, 0.5), 3, cv2.KMEANS_PP_CENTERS)
     while True:                                                    # merge look-alike colours, drop ones too small to sew
-        a = nearest(px, cen); area = np.bincount(a, minlength=len(cen)) / PPM ** 2
+        a = nearest(px, cen); area = np.bincount(a, minlength=len(cen)) / ppm ** 2
         d = np.linalg.norm(cen[:, None] - cen[None], axis=2) + np.eye(len(cen)) * 1e9
         i, j = np.unravel_index(np.argmin(d), d.shape)
         if d[i, j] < MERGE_DE and len(cen) > 1:
@@ -65,8 +73,15 @@ def quantize(bgr, fg, k, src_ppm=PPM):
         cc, n = ndi.label(far)
         if not n: break
         size = ndi.sum(far, cc, range(1, n + 1)); big = int(np.argmax(size)) + 1
-        if size[big - 1] < MIN_AREA_MM2 * PPM ** 2: break
+        if size[big - 1] < MIN_AREA_MM2 * ppm ** 2: break
         cen = np.vstack([cen, lab[cc == big].mean(0)])
+    return cen
+
+def quantize(bgr, fg, cen, src_ppm=PPM):
+    """Every pixel of the art gets one of the colours -> lbl (-1: nothing is sewn)"""
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); flat, w = flat_mask(lab, fg, src_ppm)
+    if flat.sum() < 0.15 * fg.sum(): flat = fg.copy()
+    px = lab[flat]
     # A pixel on an edge or on a hairline is a blend of two colours. Solve it as "colour q that lies next to it, mixed with palette
     # colour C" and give it whichever of the two it is more of. Plain nearest-colour would paint such pixels a third colour.
     lbl = np.full(fg.shape, -1, np.int32); core = np.full(fg.shape, -1, np.int32); core[flat] = nearest(px, cen); K = len(cen)
@@ -84,7 +99,7 @@ def quantize(bgr, fg, k, src_ppm=PPM):
         lone = ~n.any(1); pick[lone] = nearest(x[lone], cen) if lone.any() else pick[lone]
         out[i:i + 60000] = pick
     lbl[flat] = core[flat]; lbl[todo] = out
-    return lbl, cen
+    return lbl
 
 def tidy(lbl, n):
     H, W = lbl.shape
@@ -120,6 +135,26 @@ def one_shade(lbl, cen):
         if not hit: return lbl, cen, joined
         i, j = hit; ai, aj = int((lbl == i).sum()), int((lbl == j).sum()); joined.append((hexlab(cen[j]), hexlab(cen[i])))
         cen[i] = (cen[i] * ai + cen[j] * aj) / (ai + aj); lbl = np.where(lbl == j, i, lbl)
+
+def no_edge(bgr, lbl, cen, src_ppm):
+    """Where two colours of the map meet, the picture has an edge: across it the tone steps by the difference of the two colours, within a pixel or two of the source. A patch of one colour that meets a bigger
+    one of another without such a step - all round it, or along a part of its rim: the end of a letter - is no thing of its own: the tone of one area drifts there and has come a little nearer to the other colour
+    (the lighter end of a cream letter, read as white: white thread on the letter). It belongs to the area it goes over into.
+    -> lbl, [(the colour it had, the colour it got, mm2, (x, y) in px)]"""
+    if len(cen) < 2: return lbl, []
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); one = max(PPM / src_ppm, 1.0); r = int(np.ceil(3 * one)) + 2; out = lbl.copy(); gone = []; k3 = np.ones((3, 3), np.uint8); comp = np.zeros(lbl.shape, np.int32); col = [-1]
+    for c in range(len(cen)): cc, k = ndi.label(lbl == c, k3); comp = np.where(cc > 0, cc + len(col) - 1, comp); col += [c] * k
+    size = np.bincount(comp.ravel(), minlength=len(col))
+    for i, sl in enumerate(ndi.find_objects(comp), 1):
+        b = tuple(slice(max(v.start - r, 0), v.stop + r) for v in sl); w = comp[b]; q = w == i; rim = (cv2.dilate(q.astype(np.uint8), k3) > 0) & ~q; at = w[rim]; far = ndi.distance_transform_edt(~q); least = None
+        for j, m in zip(*np.unique(at[at > 0], return_counts=True)):
+            if m < 0.2 * len(at) or size[j] < size[i]: continue
+            d = cen[col[i]] - cen[col[j]]; t = ((lab[b] - cen[col[j]]) @ d) / float(d @ d); to = ndi.distance_transform_edt(~(rim & (w == j)))
+            mine = t[q & (to <= 3 * one + 1)]; its = t[(w == j) & (far > one) & (far <= 3 * one) & (to <= 3 * one + 1)]
+            if len(mine) >= 4 and len(its) >= 4: least = min(least or (9.0, j), (float(np.percentile(mine, 90) - np.percentile(its, 25)), j))
+        if least is None or least[0] >= R('edge_step_min'): continue
+        y = col[least[1]]; out[b][q] = y; ys, xs = np.nonzero(q); gone.append((hexlab(cen[col[i]]), hexlab(cen[y]), round(float(q.sum()) / PPM ** 2, 1), (int(xs.mean()) + b[1].start, int(ys.mean()) + b[0].start)))
+    return out, gone
 
 def paper_rim(lbl, cen, bg, src_ppm):
     """Pixels of the paper's own colour that are joined to the cloth around the drawing are the soft edge between the drawing
@@ -165,32 +200,44 @@ def trace(mask):
         d.append('Z'); one = np.zeros((H, W), np.uint8); cv2.fillPoly(one, [np.round(np.vstack(pts)).astype(np.int32)], 1); ras ^= one
     return ' '.join(d), nodes, ras.astype(bool)
 
-def analyse(path, mm=100, colors=10):
-    """Picture -> flat colour map. Returns dict(lbl, rgb, order, src_ppm, paper_color, enclosed); lbl is -1 where nothing is sewn."""
-    bgr, fg, src_ppm, paper = load(path, mm); enclosed = None; bg_hex = None
+def outline_drawing(ink, closed):
+    """Is a drawing in one colour a thing drawn by its outline? Then all of it is lines (its widest place is narrow next to the
+    drawing), and the lines go round a surface that is worth the name next to them. Lettering closes in little, a stencil
+    drawing (white shapes on black) has bodies. Shares, not millimetres: what a drawing is does not depend on its size."""
+    if not ink.any(): return False
+    ys, xs = np.nonzero(ink); long_ = max(np.ptp(ys), np.ptp(xs)) + 1
+    return float(cv2.distanceTransform(np.pad(ink, 1).astype(np.uint8), cv2.DIST_L2, 5).max()) * 2 <= R('outline_line_max_share') * long_ and closed.sum() >= R('outline_inside_min_share') * ink.sum()
+
+def analyse(path, mm=100, colors=10, inside=None):
+    """Picture -> flat colour map. Returns dict(lbl, rgb, order, src_ppm, paper_color, enclosed, inside_col); lbl is -1 where nothing is sewn.
+    The colours are read from the picture as it came: what is a colour of it does not depend on the size it is sewn at.
+    inside: 'sewn' | 'open' - what is to happen to places that have the colour of the paper and are closed in by the drawing
+    (the judge's word). None: in a drawing in several colours they are sewn in their colour; in a drawing in one colour they are
+    holes, unless it is an outline drawing: then they are the surface of the thing drawn, one ground under its lines (inside_col)."""
+    bgr, fg, src_ppm, paper = load(path, mm); b0, f0, _, p0 = load(path); ppm0 = max(b0.shape[:2]) / mm; enclosed = None; bg_hex = None; inside_col = None
     if paper is not None:
-        strict, bg = paper; bg_hex = '#%02x%02x%02x' % tuple(int(v) for v in cv2.cvtColor(bg[None, None].astype(np.uint8), cv2.COLOR_LAB2RGB)[0, 0])
-        lbl, cen = quantize(bgr, strict, colors, src_ppm)
+        strict, _ = paper; strict0, bg = p0; bg_hex = '#%02x%02x%02x' % tuple(int(v) for v in cv2.cvtColor(bg[None, None].astype(np.uint8), cv2.COLOR_LAB2RGB)[0, 0]); closed = fg & ~strict
+        cen = palette(b0, strict0, colors, ppm0)
         ink = cen[np.argmax(np.linalg.norm(cen - bg, axis=1))]; d = ink - bg; tt = np.clip((cen - bg) @ d / (d @ d), 0, 1)
-        lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); flat, _ = flat_mask(lab, strict, src_ppm)
+        l0 = cv2.cvtColor(b0, cv2.COLOR_BGR2LAB).astype(np.float32); flat, _ = flat_mask(l0, strict0, PPM)
         def solid(c):                                              # does this colour own a real flat area, or is it only edge blend?
-            m = flat & (np.linalg.norm(lab - cen[c], axis=2) < MERGE_DE); cc, n = ndi.label(m)
-            return n > 0 and ndi.sum(m, cc, range(1, n + 1)).max() >= 2.0 * PPM ** 2
+            m = flat & (np.linalg.norm(l0 - cen[c], axis=2) < MERGE_DE); cc, n = ndi.label(m)
+            return n > 0 and ndi.sum(m, cc, range(1, n + 1)).max() >= 2.0 * ppm0 ** 2
         blends = [c for c in range(len(cen)) if not np.allclose(cen[c], ink) and not solid(c)]
         if len(blends) == len(cen) - 1 and np.linalg.norm(cen - bg - tt[:, None] * d, axis=1).max() < 8:
-            # every colour found is the paper colour mixed with one ink: a one-colour drawing. Cut it at the half-way mix;
-            # paper-coloured areas closed in by the drawing are holes, not a second colour.
-            t = (lab - bg) @ d / (d @ d)
-            if (fg & ~strict).any(): enclosed = ('left open', fg & ~strict)
-            cen = ink[None]; lbl = np.where(t >= 0.5, 0, -1).astype(np.int32)
-        elif (fg & ~strict).any():                                 # a multi-colour drawing: closed-in paper colour is sewn as a colour
-            enclosed = ('sewn as a colour', fg & ~strict); lbl, cen = quantize(bgr, fg, colors, src_ppm)
-    else: lbl, cen = quantize(bgr, fg, colors, src_ppm)
-    lbl = tidy(lbl, len(cen)); lbl, cen, shades = one_shade(lbl, cen); rim = 0.0
+            # every colour found is the paper colour mixed with one ink: a one-colour drawing. Cut it at the half-way mix.
+            t = (cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32) - bg) @ d / (d @ d); cen = ink[None]; lbl = np.where(t >= 0.5, 0, -1).astype(np.int32)
+            if closed.any():
+                if inside == 'sewn' or (inside is None and outline_drawing(lbl == 0, closed)): enclosed = ('the surface of what is drawn: sewn', closed); inside_col = 1; lbl[(lbl < 0) & fg] = 1; cen = np.stack([ink, bg])
+                else: enclosed = ('left open', closed)
+        elif closed.any() and inside != 'open': enclosed = ('sewn as a colour', closed); cen = palette(b0, f0, colors, ppm0); lbl = quantize(bgr, fg, cen, src_ppm)
+        else: lbl = quantize(bgr, strict, cen, src_ppm); enclosed = ('left open', closed) if closed.any() else None
+    else: cen = palette(b0, f0, colors, ppm0); lbl = quantize(bgr, fg, cen, src_ppm)
+    lbl = tidy(lbl, len(cen)); lbl, cen, shades = one_shade(lbl, cen); rim = 0.0; lbl, drifts = no_edge(bgr, lbl, cen, src_ppm) if inside_col is None else (lbl, [])
     if paper is not None and len(cen) > 1: lbl, rim = paper_rim(lbl, cen, bg, src_ppm)
     order = stack_order(lbl, len(cen))
     rgb = cv2.cvtColor(cen[None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0]
-    return dict(lbl=lbl, rgb=rgb, order=order, src_ppm=src_ppm, paper_color=bg_hex, enclosed=enclosed, shades_joined=shades, paper_rim_mm2=round(rim, 1))
+    return dict(lbl=lbl, rgb=rgb, order=order, src_ppm=src_ppm, paper_color=bg_hex, enclosed=enclosed, inside_col=inside_col, shades_joined=shades, drifts=drifts, paper_rim_mm2=round(rim, 1))
 
 def run(path, out_dir, mm=100, colors=10):
     t0 = time.time(); os.makedirs(out_dir, exist_ok=True)

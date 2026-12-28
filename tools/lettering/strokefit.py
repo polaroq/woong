@@ -4,7 +4,6 @@ The drawn character is ink of a certain thickness; every point of its outline is
 beside the middle of it, or its end. So the strokes of the known character are moved, bent and given a width until every point
 of the outline is explained that way (soft assignment first, a sharp one at the end), as little bent as that allows."""
 import math, numpy as np
-from scipy.spatial import cKDTree
 
 def _u(v): return v / np.maximum(np.hypot(v[..., 0], v[..., 1]), 1e-9)[..., None]
 def _cum(p): return np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])

@@ -14,7 +14,7 @@ wide (Embrilliance; 3 mm, 5 mm in others), at the very least 1.6 mm (A-B Emblem)
     ground is made wider;
   - what the edge cuts off (a sleeve, a map that runs out of the picture) runs on under the border to its middle;
   - a border that is drawn (a ring of one width all round) is this border: it is sewn where it is drawn;
-  - the asked size is the size of the finished patch, border included: if the border does not fit in, the drawing is made smaller.
+  - the asked size is the size of the finished patch, border included: the drawing is scaled for that.
 
   find(...)   is this picture such a shape, and which colour is its ground?
   lay(...)    where the border lies, and the colour map under it
@@ -22,7 +22,6 @@ wide (Embrilliance; 3 mm, 5 mm in others), at the very least 1.6 mm (A-B Emblem)
 The judge decides (plan: "picture": {"edge": "patch" | "none", "edge_colour": "#rrggbb"}); without a judge the program takes a
 picture for a patch only if its silhouette is one plain shape without bays, of one colour nearly all round, and other things
 lie on that colour."""
-import math
 import numpy as np, cv2
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
@@ -89,24 +88,23 @@ def find(M, colors, ink, art, asked, rgb):
     if hexc: q = tuple(int(str(hexc).lstrip('#')[k:k + 2], 16) for k in (0, 2, 4)); col = min(colors, key=lambda c_: sum((a - b) ** 2 for a, b in zip(rgb[c_], q)))
     return dict(shape=big, ground=ground, ring=ring, col=col, why=why)
 
-def lay(lbl, e, final=False):
-    """The border of the patch e (find) and the colour map under it. The canvas of lbl is the size the finished patch may have. final: the drawing has been fitted in already.
-    -> e with  fit: (scale, x, y) by which the drawing has to be made smaller and moved (px) so that the border has room around it; if that is (1, 0, 0) also
-               lbl: the colour map under the border (it ends below its middle), cut: the outer half of the border, zone: all it covers, obj: the closed satin,
-               clear: mm of ground between the border and the nearest letter or motif, outside: mm by which the finished patch is wider than the drawn shape on every side"""
+def lay(lbl, e, mm=None):
+    """The border of the patch e (find) and the colour map under it.  mm: the size (longer side) that the finished patch is to have; then only what the drawing has to be scaled by for that is found.
+    -> e with  scale, box: the drawn shape (px: left, top, right, bottom), outside: mm by which the finished patch is wider than the drawn shape on every side, clear: mm of ground between the border and the
+               nearest letter or motif (both as they are after scaling); without mm, the drawing having its size, also
+               lbl: the colour map under the border (it ends below its middle), cut: the outer half of the border, zone: all it covers, obj: the closed satin"""
     H, W = lbl.shape; ring, ground = e['ring'], e['ground']; b = max(R('patch_edge_mm'), ring); shape = e['shape']; ys, xs = np.nonzero(shape); box = np.array([xs.min(), ys.min(), xs.max() + 1, ys.max() + 1]) / PPM
     base = shape & (_depth(shape) > ring * PPM) if ring else shape; dep = _depth(base); lab, n = ndi.label(base & (lbl != ground), np.ones((3, 3))); area = np.bincount(lab.ravel(), minlength=n + 1) / PPM ** 2
     near = np.concatenate([[np.inf], np.atleast_1d(ndi.minimum(dep, lab, np.arange(1, n + 1))) / PPM]) if n else np.array([np.inf]); cut = np.zeros(n + 1, bool); most = R('patch_clear_min_mm')
     for j in np.nonzero((area >= R('blob_min_mm2')) & (near <= most))[0]:      # what the edge cuts off shows its inside there: more than one colour meets the edge, or it is wide. A letter that stands near it does neither
         q = lbl[(lab == j) & (dep <= (near[j] + 0.3) * PPM)]; long = len(q) / PPM ** 2 / 0.3; cut[j] = near[j] <= FRAY + 0.1 or long >= 8 or (long >= 3 and (np.unique(q, return_counts=True)[1] >= 0.1 * len(q)).sum() >= 2)
     C, r = _reach(base, cut[lab], (most + 0.5) * PPM); r = np.where(_rim(r), r, np.inf); has = np.isfinite(r) & (r > (FRAY + 0.1) * PPM); gap = float(np.median(r[has])) / PPM if has.any() else 0.0      # ground that is drawn between what the edge cuts off and the edge
-    free = float(near[(area >= R('blob_min_mm2')) & ~cut].min(initial=np.inf)); s = 1.0; size = np.array([W, H]) / PPM; D = box[2:] - box[:2]
-    for _ in range(12):                                              # how far the inner side of the border lies outside the edge that is drawn (mm): what floats keeps its distance
-        want = most if ring else max(min(R('patch_clear_mm'), R('patch_clear_mm') / 75 * float((D * s).min())), most); i = max(0.0 if ring else -gap * s if cut.any() else -b, want - free * s); out = i + b - ring * s; was, s = s, min(1.0, float(((size - 2 * out) / D).min()))
-        if abs(s - was) < 1e-4: break
-    pos = box * s + np.tile((size - size * s) / 2, 2); move = np.array([min(max(0.0, out - pos[k]), size[k] - out - pos[k + 2]) if pos[k] < out or pos[k + 2] > size[k] - out else 0.0 for k in (0, 1)]) + (size - size * s) / 2
-    e = dict(e, fit=(round(s, 4), *(int(round(v * PPM)) for v in move)), outside=round(out, 2), clear=round(free * s + i, 2) if np.isfinite(free) else None)
-    if e['fit'] != (1.0, 0, 0) and not final: return e
+    free = float(near[(area >= R('blob_min_mm2')) & ~cut].min(initial=np.inf)); s = 1.0; D = box[2:] - box[:2]
+    for _ in range(20):                                              # how far the inner side of the border lies outside the edge that is drawn (mm): what floats keeps its distance
+        want = most if ring else max(min(R('patch_clear_mm'), R('patch_clear_mm') / 75 * float((D * s).min())), most); i = max(0.0 if ring else -gap * s if cut.any() else -b, want - free * s); out = i + b - ring * s; was, s = s, float((mm - 2 * out) / D.max()) if mm else 1.0
+        if abs(s - was) < 1e-5: break
+    e = dict(e, scale=s, box=[float(v) * PPM for v in box], outside=round(out, 2), clear=round(free * s + i, 2) if np.isfinite(free) else None)
+    if mm: return e
     return dict(e, **_under(lbl, e, base, dep, lab, cut, near, C, r, i, b))
 
 def _under(lbl, e, base, dep, lab, cut, near, C, r, i, b):
@@ -118,7 +116,7 @@ def _under(lbl, e, base, dep, lab, cut, near, C, r, i, b):
     ix = ndi.distance_transform_edt(~src, return_distances=False, return_indices=True); new = lbl[ix[0], ix[1]]; new[float_] = lbl[float_]; new[~mask(mid)] = -1; o = mask(outer)
     return dict(lbl=new, cut=o & ~mask(mid), zone=o & ~mask(inner), obj=border(outer, inner, b))
 
-def fitted(a, fit, H, W):
-    """The reading a of the drawing made smaller (vectorize.analyse at the new size), laid into the canvas of the finished patch"""
-    lbl = np.full((H, W), -1, a['lbl'].dtype); _, x, y = fit; q = a['lbl']; h, w = q.shape; y0, x0, y1, x1 = max(y, 0), max(x, 0), min(y + h, H), min(x + w, W); lbl[y0:y1, x0:x1] = q[y0 - y:y1 - y, x0 - x:x1 - x]
+def fitted(a, x, y, H, W):
+    """The reading a of a picture (vectorize.analyse), laid into a canvas of H x W px with its corner at (x, y): what of the picture lies outside is cut off, what of the canvas lies outside the picture is cloth"""
+    lbl = np.full((H, W), -1, a['lbl'].dtype); q = a['lbl']; h, w = q.shape; y0, x0, y1, x1 = max(y, 0), max(x, 0), min(y + h, H), min(x + w, W); lbl[y0:y1, x0:x1] = q[y0 - y:y1 - y, x0 - x:x1 - x]
     return dict(a, lbl=lbl)

@@ -1,6 +1,5 @@
 """Geometry helpers shared by the stitch engines: skeleton centre lines and satin column widths.
 Raster is 10 px/mm. Call init(h, w) before use."""
-import math
 import numpy as np, cv2
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
@@ -23,6 +22,18 @@ def cover(im, poly, v=1):
     a, b = p[:n], p[n:][::-1]
     for i in range(n - 1): cv2.fillPoly(im, [np.array([a[i], a[i + 1], b[i + 1], b[i]])], v)
     return im
+
+def mid_width(q):
+    """How wide the shape q is where most of it lies (mm): the largest disc that still goes over half of it. (Not the middle width of its centre line: the lines that run into the corners of a
+    wide shape are narrow, and by that measure the dome of a flying saucer is a band as wide as a belt.)"""
+    edt = ndi.distance_transform_edt; d = edt(np.pad(q, 1)); a = float(d.astype(bool).sum())
+    if not a: return 0.0
+    lo, hi = 0.5, float(d.max())
+    for _ in range(8):
+        m = (lo + hi) / 2
+        if float((edt(d < m) <= m - 0.5).sum()) >= 0.5 * a: lo = m      # (the shape opened by a disc of radius m)
+        else: hi = m
+    return 2 * lo / PPM
 
 def resample(pts, step):
     pts = np.asarray(pts, float)
