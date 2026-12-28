@@ -23,7 +23,7 @@ from scipy.spatial import cKDTree
 from skimage.graph import MCP_Geometric
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from skimage.morphology import skeletonize
-import vectorize as V, geom, thread as TH
+import vectorize as V, geom, sweep, thread as TH
 from geom import mm
 from lettering import sew as SW
 sys.setrecursionlimit(20000)
@@ -591,10 +591,13 @@ def connect(seq, lastidx, deny=(), tcol=None):
     longest = R('seconds_per_trim') * R('machine_spm') / 60 * R('run_stitch_mm') * PPM       # beyond this a trim is quicker than the travel
     stats = dict(touch=0, travel=0, hop=0, trim=0, travel_mm=0.0); conns = []; ids = []; tc = None if tcol is None else np.asarray(tcol)
     rows = np.array([float(o['angle']) if o['kind'] == 'fill' else np.nan for o in seq])
+    def ends_of(o, i):                                               # where the thread may leave: a tatami at an end of its rows, so that it is laid in one sweep and no two halves of it meet in the open
+        if o['kind'] != 'fill': return o['bpts']
+        s_ = sweep.seam(o, lastidx[o['sl']] <= i); return o['bpts'][s_ <= s_.min() + R('fill_halves_meet_mm')]
     for i in range(len(seq) - 1):
         A, B = seq[i], seq[i + 1]
         if A['stop'] != B['stop']: continue
-        ac, bc = A['bpts'], B['bpts']
+        ac, bc = ends_of(A, i), B['bpts']
         d, j = cKDTree(ac).query(bc); jb = int(np.argmin(d)); pb, pa, g = bc[jb], ac[j[jb]], float(d[jb]); how, path = 'trim', None
         if g <= R('touch_gap_mm') * PPM:
             how = 'touch'; t = np.flatnonzero(d <= R('touch_gap_mm') * PPM)
@@ -645,6 +648,8 @@ def connect(seq, lastidx, deny=(), tcol=None):
         if how == 'travel':
             path = cv2.approxPolyDP(path.astype(np.float32)[:, None, :], 1.2, False)[:, 0, :].astype(float); path[0], path[-1] = A['exit'], B['entry']
             A['travel'] = path; conns.append(path); ids.append(i); stats['travel_mm'] += arc(path) / PPM
+    for i, o in enumerate(seq):
+        if o['kind'] == 'fill' and o.get('exit') is None: q = ends_of(o, i); o['exit'] = q[0 if o.get('entry') is None else int(np.argmax(np.hypot(*(q - o['entry']).T)))].copy()      # the last of its thread: Ink/Stitch would end it where it began
     stats['travel_mm'] = round(stats['travel_mm'], 1); stats['connector_ids'] = ids; stats['connector_threads'] = [] if tcol is None else [int(tcol[i]) for i in ids]
     return stats, conns
 

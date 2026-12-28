@@ -1484,5 +1484,10 @@
   "value": 3.0,
   "source": "trial",
   "note": "a piece too thin for a satin and at least this long is sewn as a line (a single barb at the edge of a feather); a shorter one stays with its neighbour"
+ },
+ "fill_halves_meet_mm": {
+  "value": 3.0,
+  "source": "rule from pages, number own",
+  "note": "sweep.seam, punch.connect: a tatami is left at an end of its rows, so that it is laid in one sweep. Left in its middle, two halves meet there: 'it's either a line or a gap if you don't edit your start and your stop positions' (Ricoma, automatic beside manual digitizing, https://www.youtube.com/watch?v=3E4_dl6cZV0); 'start and finish points on opposite sides of the shape' (Embroideres r150); 'opposite each other on the boundary', the rows across the line between them (Wilcom help, free-form shapes). The number: how much more of such a row may lie open than at the best place, less than one stitch of a tatami (3.5 mm)"
  }
 }
