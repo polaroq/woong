@@ -28,9 +28,11 @@ def owners(E, B, k_near=32):
     P, h, b, i = np.vstack(P), np.concatenate(h), np.concatenate(b), np.concatenate(i); T = cKDTree(P); k = min(k_near, len(P)); best = np.full(len(E.P), np.inf); at = np.zeros(len(E.P), int)
     q = E.P - E.O * 0.5; ask = np.arange(len(q)); hmax = float(h.max())
     while len(ask):                                                  # the nearest points of the skeleton, and more of them where a wide circle farther off could still reach as far
-        d, j = T.query(q[ask], k=k); d, j = (d[:, None], j[:, None]) if k == 1 else (d, j); v = d - h[j]; m = v.argmin(1); r = np.arange(len(ask)); best[ask], at[ask] = v[r, m], j[r, m]
-        if k >= len(P): break
-        ask = ask[d[:, -1] - hmax < best[ask]]; k = min(4 * k, len(P))
+        more = []
+        for a in np.array_split(ask, len(ask) * k // 4000000 + 1):   # a big picture has more points than the memory can hold at once
+            d, j = T.query(q[a], k=k); d, j = (d[:, None], j[:, None]) if k == 1 else (d, j); v = d - h[j]; m = v.argmin(1); r = np.arange(len(a)); best[a], at[a] = v[r, m], j[r, m]
+            if k < len(P): more.append(a[d[:, -1] - hmax < best[a]])
+        ask = np.concatenate(more) if more else ask[:0]; k = min(4 * k, len(P))
     return np.where(best <= 0.8 * h[at] + 4, b[at], -1), i[at]
 
 def in_notch(E, cid, cut, lab, C_of, n, least=25.0):

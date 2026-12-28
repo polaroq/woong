@@ -12,6 +12,7 @@ Writes <out_dir>/layers.svg, labels.png, report.json."""
 import argparse, json, os, time
 import numpy as np, cv2, potrace
 from scipy import ndimage as ndi
+import finelines as FL
 
 PPM = 10                    # px per mm
 TUCK_MM, SPECK_MM2, MERGE_DE = 0.3, 0.6, 12.0
@@ -52,7 +53,7 @@ def nearest(px, cen):
     f = lambda q: np.argmin(((q[:, None, :] - cen[None]) ** 2).sum(2), 1)
     return f(px) if len(px) < 4e5 else np.concatenate([f(ch) for ch in np.array_split(px, 40)])
 
-def palette(bgr, fg, k, ppm):
+def palette(bgr, fg, k, ppm, paper=None):
     """The colours of a picture, read from the picture as it came (load(path)), so that they are the same whatever size it is
     sewn at; ppm: how many of its pixels one millimetre of the finished work has (only for what is too small to be sewn)
     -> the colours (Lab)"""
@@ -75,6 +76,25 @@ def palette(bgr, fg, k, ppm):
         size = ndi.sum(far, cc, range(1, n + 1)); big = int(np.argmax(size)) + 1
         if size[big - 1] < MIN_AREA_MM2 * ppm ** 2: break
         cen = np.vstack([cen, lab[cc == big].mean(0)])
+    return unmixed(bgr, fg, cen, ppm, paper)
+
+def unmixed(bgr, fg, cen, ppm, paper=None, most=4):
+    """Colours that are there but have no flat place (the golden knobs of a flower, each of them shaded): the pixels that no blend of two colours of the picture explains. Where such pixels make up things wide enough
+    to be sewn, theirs is a colour of the picture. (paper: its colour takes part in the blends; the soft edge towards transparent places does not count. Blends are calculated in the numbers the picture is mixed in, see
+    finelines.mixed, what is left over is judged by the eye) -> cen with them added"""
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); inner = cv2.erode(fg.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=2, borderValue=0) > 0; r = max(1, int(round(R('accent_width_mm') * ppm / 2))); disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)); far = R('accent_unmixed_de')
+    for _ in range(most):
+        P_ = np.vstack([cen, paper[None]]) if paper is not None else cen; C = FL.solid_bgr(P_); at = np.flatnonzero(inner); L = lab.reshape(-1, 3)[at]
+        for c in P_: k = np.linalg.norm(L - c, axis=1) > far; at, L = at[k], L[k]
+        x = np.concatenate([bgr.reshape(-1, 3)[at], np.full((len(at), 1), 255)], 1).astype(np.float32)
+        for i in range(len(C)):
+            for j in range(i):
+                if len(at) and np.abs(C[i] - C[j]).max() >= 1: k = np.linalg.norm(L - FL.eye(FL.blend(x, C[i], C[j]), (255.0,))[:, 0], axis=1) > far; at, L, x = at[k], L[k], x[k]
+        odd = np.zeros(fg.shape, np.uint8); odd.ravel()[at] = 1; odd = cv2.morphologyEx(odd, cv2.MORPH_OPEN, disc) > 0; cc, n = ndi.label(odd)
+        if not n: break
+        size = ndi.sum(odd, cc, range(1, n + 1)); x = np.median(lab[cc == int(np.argmax(size)) + 1], 0); like = odd & (np.linalg.norm(lab - x, axis=2) < 2 * MERGE_DE)
+        if like.sum() < R('accent_area_mm2') * ppm ** 2 or like.sum() < R('accent_share') * fg.sum(): break
+        cen = np.vstack([cen, np.median(lab[like], 0)[None]])
     return cen
 
 def quantize(bgr, fg, cen, src_ppm=PPM):
@@ -237,7 +257,7 @@ def analyse(path, mm=100, colors=10, inside=None):
     bgr, fg, src_ppm, paper = load(path, mm); b0, f0, _, p0 = load(path); ppm0 = max(b0.shape[:2]) / mm; enclosed = None; bg_hex = None; inside_col = None
     if paper is not None:
         strict, _ = paper; strict0, bg = p0; bg_hex = '#%02x%02x%02x' % tuple(int(v) for v in cv2.cvtColor(bg[None, None].astype(np.uint8), cv2.COLOR_LAB2RGB)[0, 0]); closed = fg & ~strict
-        cen = palette(b0, strict0, colors, ppm0)
+        cen = palette(b0, strict0, colors, ppm0, bg)
         ink = cen[np.argmax(np.linalg.norm(cen - bg, axis=1))]; d = ink - bg; tt = np.clip((cen - bg) @ d / (d @ d), 0, 1)
         l0 = cv2.cvtColor(b0, cv2.COLOR_BGR2LAB).astype(np.float32); flat, _ = flat_mask(l0, strict0, PPM)
         def solid(c):                                              # does this colour own a real flat area, or is it only edge blend?
@@ -250,15 +270,17 @@ def analyse(path, mm=100, colors=10, inside=None):
             if closed.any():
                 if inside == 'sewn' or (inside is None and outline_drawing(lbl == 0, closed)): enclosed = ('the surface of what is drawn: sewn', closed); inside_col = 1; lbl[(lbl < 0) & fg] = 1; cen = np.stack([ink, bg])
                 else: enclosed = ('left open', closed)
-        elif closed.any() and inside != 'open': enclosed = ('sewn as a colour', closed); cen = palette(b0, f0, colors, ppm0); lbl = quantize(bgr, fg, cen, src_ppm)
+        elif closed.any() and inside != 'open': enclosed = ('sewn as a colour', closed); cen = palette(b0, f0, colors, ppm0, bg); lbl = quantize(bgr, fg, cen, src_ppm)
         else: lbl = quantize(bgr, strict, cen, src_ppm); enclosed = ('left open', closed) if closed.any() else None
     else: cen = palette(b0, f0, colors, ppm0); lbl = quantize(bgr, fg, cen, src_ppm)
     lbl = tidy(lbl, len(cen)); lbl, cen, shades = one_shade(lbl, cen); rim = 0.0; lbl, drifts = no_edge(bgr, lbl, cen, src_ppm) if inside_col is None else (lbl, [])
     if inside_col is None: lbl, ways = halfway(bgr, lbl, cen, src_ppm); drifts = drifts + ways
     if paper is not None and len(cen) > 1: lbl, rim = paper_rim(lbl, cen, bg, src_ppm)
+    fine = {}
+    if not os.environ.get('NO_FINE'): al = cv2.imread(path, cv2.IMREAD_UNCHANGED) if paper is None else None; lbl, fine, cen = FL.read(b0, None if al is None else cv2.resize(al[:, :, 3], (b0.shape[1], b0.shape[0]), interpolation=cv2.INTER_AREA), lbl, cen, ppm0, None if paper is None else bg)
     order = stack_order(lbl, len(cen))
     rgb = cv2.cvtColor(cen[None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0]
-    return dict(lbl=lbl, rgb=rgb, order=order, src_ppm=src_ppm, paper_color=bg_hex, enclosed=enclosed, inside_col=inside_col, shades_joined=shades, drifts=drifts, paper_rim_mm2=round(rim, 1))
+    return dict(lbl=lbl, rgb=rgb, order=order, src_ppm=src_ppm, paper_color=bg_hex, enclosed=enclosed, inside_col=inside_col, shades_joined=shades, drifts=drifts, fine_lines={hexlab(cen[c]): v for c, v in fine.items()}, paper_rim_mm2=round(rim, 1))
 
 def run(path, out_dir, mm=100, colors=10):
     t0 = time.time(); os.makedirs(out_dir, exist_ok=True)

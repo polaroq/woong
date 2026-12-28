@@ -1,0 +1,310 @@
+"""Lines too thin for a map that gives every pixel one colour.
+
+A line one or two pixels wide has no pixel of its own colour: all of them are blends with what lies beside it, and a map of colours breaks it into dots (the veins of a leaf, the lines between the feathers of a
+crane). Seen as a line it is all there: a ridge that runs on from pixel to pixel. So these lines are followed in the picture as it came and laid into the map afterwards, whole.
+
+  solid     the areas of the map a small disc fits into: what the lines lie on
+  amount    how much of a colour a pixel holds beyond what a blend of the one or two areas beside it explains. (The soft edge between two areas is no line: it is all blend)
+  ridge     where that amount is highest across and goes on along (the second derivative, after Steger 1998, An unbiased detector of curvilinear structures); its strength is the line's width in pixels
+  follow    the ridge points as lines: a line begins where it is plain to see and is followed as far as it can be seen at all
+  colour    every line has the one colour that explains it best from end to end; what is drawn on one thing, or runs on as one net, and can be told by one colour has one colour. Lines that no colour of the map
+            explains are drawn in a colour of their own: it is added
+  grain     on every thing it is looked at how strong the lines are that can be seen on it at all, whatever their colour. Drawn lines are strong (width x contrast: 75-180 px x dE in the middle, measured on the
+            things of four illustrations), the grain of a petal is faint (28-37). On a grained thing only a line that stands out from the grain is a line: all of a drawing is read, and nothing of a grain
+  join      where a line breaks off and goes on in the same direction, and there is still a trace of it in between, it is one line; a line that ends just before an area of its colour runs into it
+  lay       into the map, `fine_line_mm` wide at least; crumbs of other colours beside it, and the dots of lines that are not followed, go to the ground they lie on"""
+import math, os, numpy as np, cv2
+from scipy import ndimage as ndi
+from skimage.morphology import skeletonize
+import strokes as ST
+PPM = 10
+def R(k): return ST.RULES[k]['value']
+_K3 = np.ones((3, 3), np.uint8)
+
+def mixed(bgr, alpha=None):
+    """The picture in the numbers its soft edges are mixed in: blue, green and red times the cover, and the cover -> (..., 4), 0..255. (A blend of two colours lies on the straight line between them there, whatever
+    the colours, and so does the soft edge towards a transparent place, which is (0, 0, 0, 0); in Lab the way from one colour to another is no straight line)"""
+    if alpha is None: a = np.ones((*bgr.shape[:-1], 1), np.float32)
+    else: full = float(np.median(alpha[alpha > 200])) if (alpha > 200).any() else 255.0; a = np.minimum(alpha.astype(np.float32) / full, 1)[..., None]
+    return np.concatenate([bgr * a, 255 * a], -1).astype(np.float32)
+
+def eye(X, papers=(255.0, 0.0)):
+    """What is seen of such colours on white and on black paper -> (..., papers, 3), Lab as OpenCV scales it for bytes"""
+    out = []
+    if not X.size: return np.zeros((*X.shape[:-1], len(papers), 3), np.float32)
+    for g in papers: q = ((X[..., :3] + g * (1 - X[..., 3:] / 255)) / 255).clip(0, 1).astype(np.float32); L = cv2.cvtColor(q.reshape(1, -1, 3), cv2.COLOR_BGR2LAB).reshape(q.shape); L[..., 0] *= 2.55; L[..., 1:] += 128; out.append(L)
+    return np.stack(out, -2)
+
+def tint(X):
+    """The colours in CIELAB (on white paper), all three in the same units"""
+    L = eye(np.asarray(X, np.float32).reshape(-1, 4), (255.0,))[:, 0]; L[:, 0] /= 2.55; return L
+
+def apart(P, Q):
+    """How different two colours look (the paper on which they differ most counts)"""
+    return np.sqrt(((P - Q) ** 2).sum(-1)).max(-1)
+
+def solid_bgr(lab):
+    """Lab (as OpenCV scales it for bytes) -> the colour as `mixed` has it"""
+    q = np.asarray(lab, np.float32).reshape(1, -1, 3) - np.array([0, 128, 128], np.float32); q[..., 0] /= 2.55; c = cv2.cvtColor(q, cv2.COLOR_LAB2BGR)[0].clip(0, 1) * 255; return np.concatenate([c, np.full((len(c), 1), 255)], 1).astype(np.float32)
+
+def solid(l0, art, K, r=2):
+    """Distance of every pixel to the solid part (a disc of r px fits into it) of every colour, and of the cloth -> (K + 1, H, W)"""
+    ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)); D = np.full((K + 1, *l0.shape), 1e6, np.float32)
+    for c in range(K + 1):
+        q = cv2.erode(((l0 == c) if c < K else ~art).astype(np.uint8), ker, borderValue=1)
+        if q.any(): D[c] = cv2.distanceTransform(1 - q, cv2.DIST_L2, 5)
+    return D
+
+def beside(D, K, near=4.5):
+    """The area a pixel lies on (a) and, near a border, the other one (b; else a again) -> a, b (K: cloth), two"""
+    o = np.argsort(D, 0)[:2]; d2 = np.take_along_axis(D, o[1:2], 0)[0]; a, b = o[0], o[1]; two = d2 <= near; swap = two & (a == K); a, b = np.where(swap, b, a), np.where(swap, a, b); return a, np.where(two, b, a), two
+
+def blend(X, A, B):
+    """The blend of A and B that comes nearest to X"""
+    e = B - A; return A + np.clip(((X - A) * e).sum(-1, keepdims=True) / ((e * e).sum(-1, keepdims=True) + 1e-6), 0, 1) * e
+
+def amount(X, L, A, B, two, C, papers):
+    """How much of the colour C pixels hold beyond what a blend of the areas beside them explains (X, A, B: (n, 4) the pixels and the colours of these areas, L: what is seen of X, C: (4,))
+    -> v (0..1), rest (what C does not explain either), left (how far they still are from a blend of the areas with C)"""
+    x, c, e = X - A, C - A, B - A; cc = (c * c).sum(1) + 1e-6; xc = (x * c).sum(1); v1 = np.clip(xc / cc, 0, 1); r1 = apart(L, eye(A + v1[:, None] * c, papers)); v, rest, left = v1.copy(), r1.copy(), r1.copy(); i = np.flatnonzero(two)
+    if len(i):
+        X, L, A, x, c, e, cc, xc, v1, r1 = (q[i] for q in (X, L, A, x, c, e, cc, xc, v1, r1)); ee = (e * e).sum(1) + 1e-6; ec = (e * c).sum(1); xe = (x * e).sum(1); det = ee * cc - ec ** 2; bad = det < 0.03 * ee * cc      # (C lies on the way from A to B: a line of it cannot be told from their blend)
+        u2, v2 = (xe * cc - xc * ec) / np.maximum(det, 1e-6), (xc * ee - xe * ec) / np.maximum(det, 1e-6); inside = (u2 >= 0) & (v2 >= 0) & (u2 + v2 <= 1); r0 = apart(L, eye(A + np.clip(xe / ee, 0, 1)[:, None] * e, papers))
+        r2 = np.full(len(i), 1e6, np.float32); r2[inside] = apart(L[inside], eye((A + u2[:, None] * e + v2[:, None] * c)[inside], papers)); f = c - e; s = np.clip(((x - e) * f).sum(1) / ((f * f).sum(1) + 1e-6), 0, 1); r3 = apart(L, eye(A + e + s[:, None] * f, papers))
+        none = (v2 < 0) | bad; v[i] = np.where(none, 0, np.where(inside, v2, np.where(r1 <= r3, v1, s))); rest[i] = np.where(none, r0, np.where(inside, r2, np.minimum(r1, r3))); left[i] = np.where(inside & ~bad, r2, np.minimum(np.minimum(r1, r3), r0))
+    return v, rest, left
+
+def ridge(e, s=1.0):
+    """The amount e as a landscape: -> strength (px: width x share of the colour), offset of the crest from the pixel's middle (x, y)"""
+    g = lambda ox, oy: ndi.gaussian_filter(e, s, order=(oy, ox)); x, y, xx, yy, xy = g(1, 0), g(0, 1), g(2, 0), g(0, 2), g(1, 1); t = np.sqrt(((xx - yy) / 2) ** 2 + xy ** 2); mid = (xx + yy) / 2; lo, hi = mid - t, mid + t
+    ang = 0.5 * np.arctan2(2 * xy, xx - yy) + np.pi / 2; nx, ny = np.cos(ang), np.sin(ang); m = np.maximum(-lo, 0) * s ** 3 * math.sqrt(2 * math.pi); m[np.abs(hi) > 0.6 * np.abs(lo)] *= 0.5
+    off = np.clip(-(nx * x + ny * y) / np.minimum(lo, -1e-6), -1, 1); return m, off * nx, off * ny
+
+def follow(m, ox, oy, lo, hi, least):
+    """The crest lines of m: followed as far as m >= lo -> [dict(xy (n, 2), m (n,), a, b node ids, -1 for a ring, plain: what hangs together with it is plain to see somewhere)], nodes. least: px, shorter ones are nothing"""
+    q = m >= lo; lab, n = ndi.label(q, _K3)
+    if not n: return [], []
+    size = np.bincount(lab.ravel(), minlength=n + 1); size[0] = 0; good = np.concatenate([[False], ndi.sum(m >= hi, lab, range(1, n + 1)) >= 4]); sk = skeletonize((size >= least)[lab]); xy, nodes, br = ST.trace(sk); out = []
+    if not len(xy): return [], []
+    p = xy + np.stack([ox[xy[:, 1], xy[:, 0]], oy[xy[:, 1], xy[:, 0]]], 1); mm = m[xy[:, 1], xy[:, 0]]
+    for b in br: i = b['pix']; out.append(dict(xy=p[i].astype(float), px=xy[i], m=mm[i].astype(float), a=b['a'], b=b['b'], plain=bool(good[lab[xy[i][0][1], xy[i][0][0]]])))
+    return out, nodes
+
+def smooth(p, s=1.5, ring=False):
+    """A chain of pixels as a smooth line; its ends stay"""
+    if len(p) < 5: return p
+    if ring: return ndi.gaussian_filter1d(p, s, axis=0, mode='wrap')
+    q = np.concatenate([2 * p[0] - p[1:9][::-1], p, 2 * p[-1] - p[-9:-1][::-1]]); k = min(8, len(p) - 1); return ndi.gaussian_filter1d(q, s, axis=0)[k:k + len(p)]
+
+def _seen(q, tab):
+    """How well a colour explains the pixels of a line: what it leaves over of what the areas beside the line do not explain (0: nothing, 1: all of it)"""
+    need, left = tab[:2]; y, x = q['px'][:, 1], q['px'][:, 0]; n = float(np.median(need[y, x])); return min(float(np.median(left[y, x])) / n, 1.0) if n > 6 else 1.0
+
+def coloured(found, tabs):
+    """The same line is found once for every colour that has a share in it. It keeps the colour that explains it best; where two do so equally well, the one the plain lines of the picture are drawn in"""
+    long_ = {c: 0.0 for c in tabs}; keep = []
+    for q in found: q['by'] = {c: _seen(q, t) for c, t in tabs.items()}; o = sorted(q['by'].values()); q['best'] = min(q['by'], key=q['by'].get); q['sure'] = len(o) < 2 or o[1] - o[0] > R('fine_line_sure_rest')
+    for q in found:
+        if q['sure'] and q['c'] == q['best']: long_[q['c']] += float(q['m'].sum())
+    for q in found:
+        near = [c for c, v in q['by'].items() if v <= min(q['by'].values()) + R('fine_line_sure_rest')]
+        if q['c'] == (q['best'] if q['sure'] else max(near, key=long_.get)): keep.append(q)
+    return keep
+
+def on_what(br, reg):
+    """The thing every line lies on (reg: a number per thing) -> q['on']"""
+    for q in br: v = reg[q['px'][:, 1], q['px'][:, 0]]; v = v[v > 0]; q['on'] = int(np.bincount(v).argmax()) if len(v) else 0
+    return br
+
+def once(br, shape, most=0.7):
+    """The soft edge of a line can look like a second line beside it: what runs along a stronger line, a pixel or two from it, for most of its way is no line of its own"""
+    out = []; taken = np.zeros(shape, np.uint8)
+    for q in sorted(br, key=lambda q: -q['s'] * _len(q['xy'])):
+        if taken[q['px'][:, 1], q['px'][:, 0]].mean() > most: continue
+        out.append(q); cv2.polylines(taken, [np.round(q['xy']).astype(int).reshape(-1, 1, 2)], q['a'] == -1, 1, 3)
+    return out
+
+def tinted(br, a, b, two, cen):
+    """A line on the border of two areas that is neither darker nor lighter than both is no line to the eye, it is the tint of their edge (a picture whose colours were once reduced to a few has such edges all
+    over) -> the lines without these. What is wider than a pixel is seen all the same; and beside the cloth, whose colour nobody knows, everything counts"""
+    L, K, more = tint(cen)[:, 0], len(cen) - 1, R('fine_line_edge_l'); out = []
+    for q in br:
+        y, x = q['px'][:, 1], q['px'][:, 0]; A, B = L[a[y, x]], L[b[y, x]]; c = L[q['c']]; edge = two[y, x] & (a[y, x] != b[y, x]) & (b[y, x] != K) & (c > np.minimum(A, B) - more) & (c < np.maximum(A, B) + more)
+        if edge.mean() < R('fine_line_edge_share') or np.median(q['m']) > R('fine_line_edge_px'): out.append(q)
+    return out
+
+def alike(keep):
+    """A drawing is made with few pens: the colour that explains most of the way of the lines as good as fully takes these lines, the next one takes what it explains of the rest. Then what is drawn on one thing,
+    and what runs on from one thing to the next, gets one colour wherever that explains it nearly as well as its own"""
+    lim = R('fine_line_ink_rest'); rest = list(keep)
+    while rest:
+        gain = {c: sum(len(q['m']) * max(lim - q['by'][c], 0) for q in rest) for c in rest[0]['by']}; c = max(gain, key=gain.get)
+        if gain[c] <= 0: break
+        for q in rest:
+            if q['by'][c] < lim: q['c'] = c
+        rest = [q for q in rest if q['by'][c] >= lim]
+    for key in ([q['on'] for q in keep], nets(keep, any_colour=True)):
+        by = {}; [by.setdefault(k, []).append(q) for k, q in zip(key, keep)]
+        for qs in by.values(): _one_pen(qs, R('fine_line_alike_rest'))
+    return keep
+
+def _one_pen(qs, most):
+    """Of any two colours the one that explains the lines better which one of them can explain at all; it gets the lines of the other that it explains nearly as well"""
+    long_ = {}; [long_.update({q['c']: long_.get(q['c'], 0) + len(q['m'])}) for q in qs]; use = sorted(long_, key=long_.get, reverse=True)
+    for _ in range(3):
+        moved = False
+        for i, c in enumerate(use):
+            for d in use[i + 1:]:
+                both = [q for q in qs if min(q['by'][c], q['by'][d]) <= R('fine_line_rest')]; more, less = (c, d) if sum(len(q['m']) * (q['by'][c] - q['by'][d]) for q in both) <= 0 else (d, c)
+                for q in qs:
+                    if q['c'] == less and q['by'][more] <= q['by'][less] + most: q['c'] = more; moved = True
+        if not moved: break
+
+def own_ink(br, X, L, a, b, cen, ecen, ppm):
+    """A colour that is drawn in thin lines only owns no area, so the map does not know it: lines that are plain to see and that no colour of the map explains show it. -> the colours (as in `cen`), the longest first"""
+    rows = []; out = []; least = max(R('fine_line_ink_mm'), R('fine_line_ink_share') * sum(_len(q['xy']) for q in br) / ppm)
+    for q in br:
+        if q['by'][q['c']] > R('fine_line_ink_rest'): y, x = q['px'][:, 1], q['px'][:, 0]; d = np.minimum(apart(L[y, x], ecen[a[y, x]]), apart(L[y, x], ecen[b[y, x]])); c = np.median(X[y, x][d >= np.quantile(d, 0.8)], 0); c = c * 255 / max(c[3], 64); rows.append((_len(q['xy']) / ppm, c, tint(c)[0]))
+    while rows:                                                                               # (where the line covers most of the pixel: its own colour, or near it)
+        w = np.array([r[0] for r in rows]); E = np.array([r[2] for r in rows]); near = np.linalg.norm(E[:, None] - E[None], axis=2) < R('fine_line_ink_de') / 2; g = near[int((near @ w).argmax())]; mid = np.average(np.array([r[1] for r in rows])[g], 0, w[g]); mid[3] = 255; rows = [r for r, k in zip(rows, g) if not k]
+        if w[g].sum() >= least and np.linalg.norm(tint(np.vstack([cen, *out])) - tint(mid), axis=1).min() >= R('fine_line_ink_de'): out.append(mid.clip(0, 255).astype(np.float32))
+    return out
+
+def grained(s, a, two, K, reg, ppm):
+    """How strong a line has to be on every thing to be one: `fine_line_plain`, and on a thing with a grain as much more as it takes to stand out from it -> {thing: strength (px x dE)}, what was found"""
+    s = np.where(two | (a == K), 0, s).astype(np.float32); m, ox, oy = ridge(s); br, _ = follow(m, ox, oy, 12.0, 1e9, 2 * R('fine_line_spur_mm') * ppm); by = {}; out = {}; seen = {}
+    for q in br: v = reg[q['px'][:, 1], q['px'][:, 0]]; v = v[v > 0]; by.setdefault(int(np.bincount(v).argmax()) if len(v) else 0, []).append((float(np.median(q['m'])), len(q['m'])))
+    for on, rows in by.items():
+        w = np.repeat([r[0] for r in rows], [r[1] for r in rows]); mid = float(np.median(w)); plain = R('fine_line_plain'); out[on] = max(plain, R('fine_line_out_of_grain') * mid) if mid < plain else plain; seen[on] = (round(len(w) / ppm), round(mid))
+    return out, seen
+
+def thinned(br, ppm, shape):
+    """Thread is 0.4 mm wide whatever the line in the picture is: where lines of one colour lie so close that the ground between them would close, some of them are left out, the plainest stay. What counts is how
+    broad the ground beside a line is (twice the way to the middle of the cell it closes in), not how near the next line comes: lines that meet at a sharp angle, and small scales, are no crowd"""
+    at = R('fine_line_apart_mm') * ppm; out = []; r = int(math.ceil(at)); H, W = shape; t = np.arange(1, r + 1, dtype=float)
+    for C in sorted({q['c'] for q in br}):
+        own = [q for q in br if q['c'] == C]; cnt = np.zeros(shape, np.int16); px = []
+        for q in own: x, y = np.round(q['xy']).astype(int).T; i = np.unique(y.clip(0, H - 1) * W + x.clip(0, W - 1)); px.append(i); cnt.ravel()[i] += 1
+        for q, i in sorted(zip(own, px), key=lambda v: float(v[0]['m'].sum())):
+            p = q['xy']; n = len(p); e = min(n // 4, r)
+            if n < 5: out.append(q); continue
+            d = ndi.gaussian_filter1d(np.gradient(p, axis=0), 2, axis=0); d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]; x0, y0 = np.maximum(p.min(0).astype(int) - 2 * r - 2, 0); x1, y1 = p.max(0).astype(int) + 2 * r + 3; w = cnt[y0:y1, x0:x1]
+            T = cv2.distanceTransform((w == 0).astype(np.uint8), cv2.DIST_L2, 5); room = []
+            for sg in (1, -1): u = p[e:n - e, None] + sg * np.stack([-d[e:n - e, 1], d[e:n - e, 0]], 1)[:, None] * t[None, :, None]; room.append(2 * T[np.round(u[..., 1] - y0).astype(int).clip(0, w.shape[0] - 1), np.round(u[..., 0] - x0).astype(int).clip(0, w.shape[1] - 1)].max(1))
+            if (np.minimum(*room) < at).mean() > R('fine_line_close_share'): cnt.ravel()[i] -= 1
+            else: out.append(q)
+    return out
+
+def _len(p): return float(np.hypot(*np.diff(p, axis=0).T).sum()) if len(p) > 1 else 0.0
+
+def pruned(br, least):
+    """Without the hairs of the skeleton: a short branch that hangs on a line by one end"""
+    while True:
+        deg = {}
+        for q in br:
+            for n in (q['a'], q['b']): deg[(q['c'], n)] = deg.get((q['c'], n), 0) + 1
+        out = [q for q in br if q['a'] < 0 or _len(q['xy']) >= least or not ((deg[(q['c'], q['a'])] == 1) ^ (deg[(q['c'], q['b'])] == 1))]
+        if len(out) == len(br): return br
+        br = out
+
+def joined(br, l0, M, ppm):
+    """Lines that break off and go on: a free end looks ahead for another end, for a line or for an area of its colour -> [dict(c, xy, m)] the bridges"""
+    gap, turn = R('fine_line_gap_mm') * ppm, math.cos(math.radians(R('fine_line_gap_turn_deg'))); more = []; H, W = l0.shape
+    for C in sorted({q['c'] for q in br}):
+        own = [q for q in br if q['c'] == C]; deg = {}
+        for q in own:
+            for n in (q['a'], q['b']): deg[n] = deg.get(n, 0) + 1
+        P = np.vstack([q['xy'] for q in own]); of = np.concatenate([np.full(len(q['xy']), k) for k, q in enumerate(own)]); area = l0 == C; ends = []
+        for k, q in enumerate(own):
+            if q['a'] < 0: continue
+            for e, n in ((0, q['a']), (-1, q['b'])):
+                if deg[n] == 1 and _len(q['xy']) >= R('fine_line_spur_mm') * ppm: p = q['xy'] if e == 0 else q['xy'][::-1]; d = p[0] - p[min(7, len(p) - 1)]; ends.append(dict(k=k, p=p[0], d=d / max(np.hypot(*d), 1e-6), m=float(q['m'].mean()), done=False))
+        E = np.array([e['p'] for e in ends]).reshape(-1, 2); cand = []
+        for i, e in enumerate(ends):
+            v = E - e['p']; r = np.hypot(*v.T); ok = (r > 0) & (r <= gap)
+            for j in np.flatnonzero(ok):                                                       # another end that looks this way
+                u = v[j] / r[j]
+                if u @ e['d'] > turn and -u @ ends[j]['d'] > turn and i < j: cand.append((r[j], i, j, E[j]))
+            v = P - e['p']; r = np.hypot(*v.T); ok = (r > 1.5) & (r <= gap) & (of != e['k']); ok[ok] = (v[ok] @ e['d']) / r[ok] > turn
+            if ok.any(): j = int(np.flatnonzero(ok)[np.argmin(r[ok])]); cand.append((r[j] + 1.0, i, None, P[j]))
+            t = np.arange(1, gap + 1)[:, None] * e['d'] + e['p']; x, y = np.round(t).astype(int).T; x, y = x.clip(0, W - 1), y.clip(0, H - 1); g = np.flatnonzero(area[y, x] & (np.arange(len(x)) >= 1))
+            if len(g): cand.append((float(g[0] + 1), i, None, t[g[0]]))
+        for r, i, j, to in sorted(cand, key=lambda c: c[0]):
+            e = ends[i]
+            if e['done'] or (j is not None and ends[j]['done']): continue
+            n = max(int(r), 2); w = np.linspace(0, 1, n + 1)[:, None]; p = e['p'] * (1 - w) + to * w; x, y = np.round(p).astype(int).T; trace = float(np.median(M[C][y.clip(0, H - 1), x.clip(0, W - 1)][2:-1])) if n > 5 else 0.0      # (what is to be seen between the two ends, not at them)
+            if r > R('fine_line_blind_mm') * ppm and trace < R('fine_line_trace') * R('fine_line_seen_px'): continue
+            e['done'] = True; more.append(dict(c=C, xy=p, m=np.full(len(p), e['m']), a=-2, b=-2, bridge=True))
+            if j is not None: ends[j]['done'] = True
+    return more
+
+def nets(br, near=1.6, any_colour=False):
+    """Which lines hang together (they touch, in one colour) -> a number per line"""
+    from scipy.spatial import cKDTree
+    n = len(br); up = list(range(n))
+    def top(i):
+        while up[i] != i: up[i] = up[up[i]]; i = up[i]
+        return i
+    for C in ([None] if any_colour and br else {q['c'] for q in br}):
+        own = [i for i, q in enumerate(br) if C is None or q['c'] == C]; P = np.vstack([br[i]['xy'] for i in own]); of = np.concatenate([np.full(len(br[i]['xy']), i) for i in own])
+        for a, b in cKDTree(P).query_pairs(near):
+            if of[a] != of[b]: up[top(int(of[a]))] = top(int(of[b]))
+    return [top(i) for i in range(n)]
+
+def lines(X, cen, l0, ppm, more=True):
+    """All thin lines of the picture. X: as it came (`mixed`), ppm: its pixels per mm of the finished work; cen: its colours in the same numbers, the paper's last; l0: its map of colours, -1: nothing is sewn
+    -> [dict(c, xy (px of X), m (width x share of the colour, px))], D (distance to the solid areas), rough (where a thing has a grain), the colours (with those that only its lines have)"""
+    K = len(cen) - 1; live = [c for c in range(K) if (l0 == c).any() or not more]; papers = (255.0, 0.0) if X[..., 3].min() < 254 else (255.0,); L = eye(X, papers); ecen = eye(cen, papers); D = solid(l0, l0 >= 0, K); a, b, two = beside(D, K); lo, hi = R('fine_line_seen_px'), R('fine_line_sure_px'); found = []; tabs = {}; M = {}; base = 0
+    need = apart(L, eye(blend(X, cen[a], cen[b]), papers)).astype(np.float32); at = np.nonzero(need > 3); sub = [q[at] for q in (X, L, cen[a], cen[b], two)]      # (all but these pixels are plain blends of the areas beside them)
+    for C in live:
+        con = apart(ecen[a], ecen[C]).astype(np.float32); v, rest, left = amount(*sub, cen[C], papers); ok = (a[at] != C) & (b[at] != C) & (con[at] > R('fine_line_contrast_de')) & (rest <= np.maximum(8, R('fine_line_rest') * v * con[at])); e = np.zeros(need.shape, np.float32); e[at] = v * ok; left_ = need.copy(); left_[at] = left
+        m, ox, oy = ridge(e); tabs[C] = (need, left_, con); M[C] = m; br, nd = follow(m, ox, oy, lo, hi, 2 * R('fine_line_spur_mm') * ppm)
+        for q in br: q.update(c=C, a=q['a'] + base if q['a'] >= 0 else -1, b=q['b'] + base if q['b'] >= 0 else -1); found.append(q)
+        base += len(nd)
+    N = np.argmin(D, 0); reg = np.zeros(N.shape, np.int32); up = 0
+    for c in range(K): cc, n = ndi.label(N == c, _K3); reg[cc > 0] = cc[cc > 0] + up; up += n      # the things: the areas with the lines on them given to them
+    least, seen = grained(apart(L, ecen[a]), a, two, K, reg, ppm); rough = np.isin(reg, [k for k, v in least.items() if v > R('fine_line_plain') and k]); br = on_what(pruned(tinted(coloured(found, tabs), a, b, two, cen), R('fine_line_spur_mm') * ppm), reg)
+    for q in br: q['s'] = float(np.median(tabs[q['c']][2][q['px'][:, 1], q['px'][:, 0]]) * np.median(q['m']))
+    br = alike(once([q for q in br if q['plain'] and q['s'] >= least.get(q['on'], R('fine_line_plain'))], N.shape)); ink = own_ink(br, X, L, a, b, cen, ecen, ppm) if more else []
+    if ink: del tabs, M, D, sub; return lines(X, np.vstack([cen[:-1], *[i[None] for i in ink], cen[-1:]]), l0, ppm, False)
+    br = thinned(br, ppm, N.shape); br = br + (joined(br, l0, M, ppm) if br else [])
+    if os.environ.get('FINE_DEBUG'): print('things: (mm of lines to be seen, their strength) needed:', {k: (*v, round(least[k])) for k, v in sorted(seen.items(), key=lambda t: -t[1][0])[:12]})
+    if not br: return [], D, rough, cen
+    net = nets(br); long_ = {}; to = {}; full = {}
+    for q, n in zip(br, net): long_[n] = long_.get(n, 0.0) + _len(q['xy']); full[n] = full.get(n, 0.0) + float(q['m'].sum()); x, y = np.round(q['xy']).astype(int).T; to[n] = to.get(n, False) or bool((D[q['c']][y.clip(0, D.shape[1] - 1), x.clip(0, D.shape[2] - 1)] <= 3.5).any())
+    out = []
+    for q, n in zip(br, net):
+        if long_[n] < R('fine_line_length_mm') * ppm or full[n] < R('fine_line_ink_mm2') * ppm ** 2 * (0.5 if to[n] else 1): continue
+        q['net'] = n; q['xy'] = smooth(q['xy'], 1.5, q['a'] == -1); out.append(q)
+    return out, D, rough, cen
+
+def lay(lbl, found, D, rough, ppm):
+    """The lines drawn into the map (10 px per mm) -> map, mm of lines per colour"""
+    K = len(D) - 1; out = lbl.astype(np.int32); k = PPM / ppm; zone = np.zeros(lbl.shape, np.uint8); ink = np.zeros(lbl.shape, np.uint8); mm = {}; least = R('fine_line_mm')
+    for q in sorted(found, key=lambda q: float(q['m'].mean())):
+        p = (q['xy'] + 0.5) * k - 0.5; w = np.clip(ndi.uniform_filter1d(q['m'], 5) / ppm, least, 2 * least) * PPM; pts = np.round(p * 16).astype(int); mm[q['c']] = mm.get(q['c'], 0.0) + _len(q['xy']) / ppm
+        t = np.round((w[1:] + w[:-1]) / 2).astype(int); cut = np.concatenate([[0], np.flatnonzero(np.diff(t)) + 1, [len(t)]])
+        for i, j in zip(cut[:-1], cut[1:]):
+            cv2.polylines(out, [pts[i:j + 1].reshape(-1, 1, 2)], False, int(q['c']), int(t[i]), cv2.LINE_8, 4); cv2.polylines(ink, [pts[i:j + 1].reshape(-1, 1, 2)], False, 1, int(t[i]), cv2.LINE_8, 4); cv2.polylines(zone, [pts[i:j + 1].reshape(-1, 1, 2)], False, 1, int(t[i] + 2 * round(1.5 * k)), cv2.LINE_8, 4)
+    near = cv2.resize(np.argmin(D, 0).astype(np.uint8), (lbl.shape[1], lbl.shape[0]), interpolation=cv2.INTER_NEAREST).astype(np.int32); near[near == K] = -1; line, ink = zone > 0, ink > 0; rough = cv2.resize(rough.astype(np.uint8), (lbl.shape[1], lbl.shape[0]), interpolation=cv2.INTER_NEAREST) > 0
+    for c in range(-1, K):                                                                # crumbs beside a line
+        m = out == c; cc, n = ndi.label(m, _K3)
+        if not n: continue
+        size = np.bincount(cc.ravel(), minlength=n + 1); part = np.bincount(cc.ravel(), weights=(line & m).ravel(), minlength=n + 1); bad = (part >= 0.8 * size) & (np.bincount(cc.ravel(), weights=(ink & m).ravel(), minlength=n + 1) == 0); bad[0] = False; q = bad[cc] & (near != c); out[q] = near[q]
+    for c in range(K):                                                                    # dots and dashes of lines that are not followed
+        m = out == c; cc, n = ndi.label(m, _K3)
+        if not n: continue
+        size = np.bincount(cc.ravel(), minlength=n + 1); hold = np.bincount(cc.ravel(), weights=(ink & m).ravel(), minlength=n + 1) > 0; wide = np.zeros(n + 1); wide[1:] = 2 * ndi.maximum(cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5), cc, range(1, n + 1))
+        thin = max(R('fine_line_dash_mm') * PPM, 2.2 * k); on = np.bincount(cc.ravel(), weights=(rough & m).ravel(), minlength=n + 1) > 0.5 * size      # (on a thing with a grain: its hairs, up to twice as wide)
+        bad = ~hold & (wide <= np.where(on, 2 * thin, thin)) & (size >= 3 * np.maximum(wide, 1) ** 2); bad[0] = False; q = bad[cc] & (near != c); out[q] = near[q]
+    return out, {c: round(v, 1) for c, v in mm.items()}
+
+def read(bgr, alpha, lbl, cen, ppm0, paper=None):
+    """The map of colours with its thin lines whole. bgr, alpha (None: no transparent places): the picture as it came, ppm0 pixels per mm of the finished work; lbl: its map (10 px per mm, -1: nothing is sewn), cen: its colours (Lab), paper: that of the paper
+    -> map, {colour: mm of thin lines}, the colours (Lab; those that only the thin lines have at the end)"""
+    z = min(1.0, R('fine_line_read_ppm') / ppm0); X = mixed(bgr, alpha if paper is None else None); cloth = np.zeros((1, 4), np.float32) if paper is None else solid_bgr(paper); K = len(cen)
+    if z < 1: X = cv2.resize(X, None, fx=z, fy=z, interpolation=cv2.INTER_AREA)
+    l0 = cv2.resize(lbl.astype(np.float32), (X.shape[1], X.shape[0]), interpolation=cv2.INTER_NEAREST).astype(np.int32); found, D, rough, c4 = lines(X, np.vstack([solid_bgr(cen), cloth]), l0, ppm0 * z)
+    m, mm = lay(lbl, found, D, rough, ppm0 * z); own = [c for c in range(K, len(c4) - 1) if c in mm]      # (a colour that was added and is used by no line is none)
+    if not own: return m, mm, cen
+    to = np.arange(len(c4) + 1); to[own] = K + np.arange(len(own)); to[-1] = -1; return to[m], {int(to[c]): v for c, v in mm.items()}, np.vstack([cen, eye(c4[own], (255.0,))[:, 0]]).astype(np.float32)

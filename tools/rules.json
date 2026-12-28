@@ -1034,5 +1034,160 @@
   "value": 0.6,
   "source": "own limit",
   "note": "plate.carried: ... or where the sides of the gap part by more than this many mm per mm (about 33 degrees between them): the mouth. The folds of the test badges widen by 0.2-0.25 mm per mm, the notches between tufts of fur and between fingers by 0.7-1.2"
+ },
+ "fine_line_seen_px": {
+  "value": 0.25,
+  "source": "own limit",
+  "note": "a line in the picture is followed as long as its width x share of its colour is at least this many pixels (finelines.py)"
+ },
+ "fine_line_sure_px": {
+  "value": 0.5,
+  "source": "own limit",
+  "note": "... and it begins only where it is this strong"
+ },
+ "fine_line_rest": {
+  "value": 0.35,
+  "source": "own limit",
+  "note": "a pixel counts for a colour only if what the colour leaves unexplained is at most this share of what it explains"
+ },
+ "fine_line_sure_rest": {
+  "value": 0.12,
+  "source": "own limit",
+  "note": "two colours explain a line equally well if what they leave over differs by less than this: then it gets the colour the plain lines of the picture have"
+ },
+ "fine_line_contrast_de": {
+  "value": 30.0,
+  "source": "own limit",
+  "note": "a line is a line only if its colour is this far from its ground (Lab units of OpenCV); less is texture"
+ },
+ "fine_line_gap_mm": {
+  "value": 2.0,
+  "source": "own limit",
+  "note": "a line that breaks off is looked for this far ahead"
+ },
+ "fine_line_gap_turn_deg": {
+  "value": 30.0,
+  "source": "own limit",
+  "note": "... within this turn"
+ },
+ "fine_line_blind_mm": {
+  "value": 0.5,
+  "source": "own limit",
+  "note": "... a gap shorter than this is bridged even if nothing is to be seen in it"
+ },
+ "fine_line_trace": {
+  "value": 0.3,
+  "source": "own limit",
+  "note": "... a longer one if there is this share of a visible line left in it"
+ },
+ "fine_line_spur_mm": {
+  "value": 1.0,
+  "source": "own limit",
+  "note": "a shorter branch hanging on a thin line is a hair of the skeleton"
+ },
+ "fine_line_length_mm": {
+  "value": 1.5,
+  "source": "own limit",
+  "note": "a net of thin lines shorter than this is not sewn"
+ },
+ "fine_line_mm": {
+  "value": 0.3,
+  "source": "the thread itself is 0.35-0.4 mm wide",
+  "note": "a thin line is at least this wide in the map"
+ },
+ "fine_line_alike_rest": {
+  "value": 0.3,
+  "source": "own limit",
+  "note": "lines on one thing get one colour if it explains each of them nearly as well as its own: what it leaves over may be this much more"
+ },
+ "fine_line_ink_rest": {
+  "value": 0.15,
+  "source": "own measurement on four illustrations: lines whose colour is in the map leave 0.02-0.14 over, lines in a brown that occurs only as a line 0.16-0.22",
+  "note": "thin lines that keep more than this share of their colour unexplained by the best colour of the map may be drawn in a colour of their own"
+ },
+ "fine_line_ink_de": {
+  "value": 20.0,
+  "source": "own measurement: lines in a colour of the map look up to 30 off because they are only partly covered (0.7 px wide), and are explained well all the same; the brown lines are 39-50 off",
+  "note": "CIELAB units (all three axes alike): so far a colour that only thin lines have must be from every colour of the map to become a thread of its own. Brown contours of the camellias 34 from black, maroon contours of the peony 28 from dark grey; a line that merely looks a little blacker than the black areas 13 (no thread of its own). Own number between them"
+ },
+ "fine_line_ink_mm": {
+  "value": 20.0,
+  "source": "own choice: about a hand's breadth of line is worth a thread of its own",
+  "note": "... and there are at least this many mm of them"
+ },
+ "fine_line_ink_share": {
+  "value": 0.03,
+  "source": "own limit",
+  "note": "... and they are at least this share of the length of all thin lines of the picture: a thread of its own only for a real part of the drawing (camellias: brown lines 6 %; koi: a few navy lines on gold that look almost black, 1 %)"
+ },
+ "fine_line_ink_mm2": {
+  "value": 0.4,
+  "source": "own limit",
+  "note": "... nor one with less colour in it than this (half of it if it hangs on an area of its colour)"
+ },
+ "fine_line_dash_mm": {
+  "value": 0.35,
+  "source": "own limit",
+  "note": "a thin piece of the map up to this width that lies on no line that was followed is a dash of a line too faint to be read"
+ },
+ "fine_line_apart_mm": {
+  "value": 1.2,
+  "source": "openings under 0.8-1 mm close when they are sewn (lettering_details.md, LD 31) + a thread of 0.4 mm",
+  "note": "the ground beside a thin line is at least this broad, middle of thread to middle of thread: where it is less, lines are left out, the plainest stay"
+ },
+ "fine_line_close_share": {
+  "value": 0.6,
+  "source": "own limit",
+  "note": "... if more than this share of a line is that close to one that stays"
+ },
+ "fine_line_plain": {
+  "value": 45.0,
+  "source": "measured on the things of four illustrations: drawn lines 75-180 in the middle, the grain of petals 28-37 (finelines.py grained)",
+  "note": "a thin line is drawn if its width x contrast (px of the picture x Lab units) is at least this"
+ },
+ "fine_line_out_of_grain": {
+  "value": 3.0,
+  "source": "own limit",
+  "note": "on a thing with a grain (its lines are fainter than that in the middle) a line has to be this many times as strong as the grain"
+ },
+ "accent_unmixed_de": {
+  "value": 18.0,
+  "source": "own limit",
+  "note": "a pixel that is this far from every blend of two colours of the picture has a colour of its own (vectorize.py unmixed)"
+ },
+ "accent_width_mm": {
+  "value": 0.6,
+  "source": "the narrowest satin that is drawn (satin_min_draw_mm)",
+  "note": "... if such pixels make up things at least this wide"
+ },
+ "accent_area_mm2": {
+  "value": 3.0,
+  "source": "own limit",
+  "note": "... and cover this much together"
+ },
+ "accent_share": {
+  "value": 0.001,
+  "source": "own limit",
+  "note": "... and this share of the drawing"
+ },
+ "fine_line_read_ppm": {
+  "value": 8.0,
+  "source": "own limit",
+  "note": "thin lines are followed in the picture as it came, reduced to this many pixels per mm if it has more: what is thinner than a pixel then (0.12 mm) is not sewn"
+ },
+ "fine_line_edge_l": {
+  "value": 5.0,
+  "source": "own limit",
+  "note": "a thin line on the border of two areas is seen as a line only if it is darker than both or lighter than both by this much (CIELAB lightness); else it is the tint of their edge. In a mascot picture whose colours had been reduced to five, 21 of 40 thin lines of the trousers were such edges (cream | maroon | black)"
+ },
+ "fine_line_edge_share": {
+  "value": 0.4,
+  "source": "own limit",
+  "note": "... along this share of its way"
+ },
+ "fine_line_edge_px": {
+  "value": 1.2,
+  "source": "own limit: the soft edge of a picture is one pixel wide",
+  "note": "... and not if it is wider than this (pixels of the picture)"
  }
 }
