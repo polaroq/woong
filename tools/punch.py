@@ -386,8 +386,10 @@ def rings_of(c, off):
 # ------------------------------------------------------------------ run drawings
 def net_tour(net, root, last):
     """One-stroke drawing from node `root` to node `last`: side branches are walked out with a plain run and back with the bean
-    stitch; the way from root to last is sewn once with the bean stitch, so the needle ends where the next object begins."""
-    adj = {}
+    stitch; the way from root to last is sewn once with the bean stitch, so the needle ends where the next object begins.
+    A line of it that is drawn as wide as a satin (run_max_width_mm; it is a run line because the drawing it belongs to is one)
+    gets five or six threads instead of three or four."""
+    adj = {}; W = net.get('wide') or [0.0] * len(net['edges']); heavy = lambda k: W[k] >= R('run_max_width_mm')
     for k, (a, b, pts) in enumerate(net['edges']): adj.setdefault(a, []).append((k, b, pts)); adj.setdefault(b, []).append((k, a, pts[::-1]))
     prev = {root: None}; queue = [root]                             # shortest way root -> last
     while queue:
@@ -403,16 +405,16 @@ def net_tour(net, root, last):
             nxt = [(k, o, p) for k, o, p in adj[n] if k not in used]
             if not nxt: break
             k, o, p = nxt[0]; used.add(k); seq.append((p, True)); n = o
-        return seq
+        return seq + ([(p, False) for p, _ in seq] * 2 if sum(heavy(k) for k in used) * 2 > len(used) else [])
     seq, seen_e, seen_n = [], set(), {root}
     def visit(n):
         for k, other, pts in adj.get(n, []):
             if k in seen_e or k in on_way: continue
-            seen_e.add(k); seq.append((pts, False))
+            seen_e.add(k); seq.append((pts, heavy(k)))
             if other not in seen_n: seen_n.add(other); visit(other)
             seq.append((pts[::-1], True))
     n = root
-    for _, k, pts, other in way: visit(n); seq.append((pts, True)); seen_n.add(other); n = other
+    for _, k, pts, other in way: visit(n); seq += [(pts, True)] + ([(pts[::-1], False), (pts, False)] if heavy(k) else []); seen_n.add(other); n = other
     visit(n); return seq
 
 # ------------------------------------------------------------------ 4. order and route
@@ -539,16 +541,33 @@ def quiet_hop(ac, bc, i, lastidx, tc, most):
     n = 25; q = (a[:, None] + (b - a)[:, None] * np.linspace(0, 1, n)[None, :, None]).round().astype(int); u = lastidx[q[..., 1].clip(0, H - 1), q[..., 0].clip(0, W - 1)]; ln = np.hypot(*(b - a).T)
     vis = ((u < i) & (u >= 0) & (np.where(u >= 0, tc[u], -1) != tc[i])).mean(1) * ln / PPM; cloth = (u < 0).mean(1) * ln / PPM; o = int(np.argmin(20 * (vis + cloth) + ln / PPM)); return a[o], b[o], float(vis[o]), float(cloth[o]), float(ln[o])
 
+def along_rows(ac, bc, i, lastidx, tc, rows, most):
+    """A straight run from object i to the next that shows nowhere although it is not covered later: it lies on a tatami of its own thread and goes the way its rows go, so it looks like one more row. That is what the
+    machine files do: of 719 open ways on the own thread in 171 designs 703 lie on a fill, and 88 % of these follow its rows (within 15 degrees); on satin, where a thread across the sheen is seen at once, lie 16.
+    rows: direction of the rows of each object (nan: no tatami). -> (point on ac, point on bc, mm that lie open) or None"""
+    H, W = lastidx.shape; lim = R('travel_own_turn_deg'); a, b = ac[::max(1, len(ac) // 120)], bc[::max(1, len(bc) // 120)]; v = b[None] - a[:, None]; ln = np.hypot(v[..., 0], v[..., 1]); k, l = np.nonzero((ln <= most) & (ln > 1))
+    if not len(k): return None
+    def look(p, q, n):
+        t = (p[:, None] + (q - p)[:, None] * np.linspace(0, 1, n)[None, :, None]).round().astype(int); u = lastidx[t[..., 1].clip(0, H - 1), t[..., 0].clip(0, W - 1)]; w = np.degrees(np.arctan2(p[:, 1] - q[:, 1], q[:, 0] - p[:, 0]))[:, None]
+        with np.errstate(invalid='ignore'): on = (u >= 0) & (u <= i) & (tc[u] == tc[i]) & (np.abs((w - rows[u] + 90) % 180 - 90) <= lim)
+        return on, ~on & (u <= i)
+    on, bad = look(a[k], b[l], 50); m = ln[k, l]; wrong, mine = bad.mean(1) * m, on.mean(1) * m; o = np.lexsort((m, (wrong * 10).round()))[:40]
+    for j in o:
+        on, bad = look(a[k[j]][None], b[l[j]][None], int(m[j]) + 2)
+        if bad.sum() <= R('travel_open_max_mm') * PPM: return a[k[j]], b[l[j]], float(on.sum()) / PPM
+    return None
+
 def connect(seq, lastidx, deny=(), tcol=None):
     """For each pair of consecutive objects in one stop: where the first ends, where the next starts, and how the thread gets there.
-    touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it; no more than travel_open_max_mm of it may lie open on the cloth or on another colour), or one that lies open on stitching of
-    its own thread, where nobody sees it (the plate of a patch; travel_own_max_mm at most).  hop: a straight move no longer
+    touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it; no more than travel_open_max_mm of it may lie open on the cloth or on another colour), or one along the rows of a tatami of
+    its own thread, where nobody sees it (along_rows; travel_own_max_mm at most).  hop: a straight move no longer
     than the no-trim distance of which no more than visible_hop_max_mm crosses stitching of another thread that nothing sewn
     later covers, and no more than cloth_hop_max_mm lies open on bare cloth.  trim: everything else; a short move that would
     show is trimmed too."""
     H, W = lastidx.shape; m0, m1 = R('travel_min_margin_mm') * PPM, R('travel_margin_mm') * PPM; hop = R('no_trim_gap_mm') * PPM
     longest = R('seconds_per_trim') * R('machine_spm') / 60 * R('run_stitch_mm') * PPM       # beyond this a trim is quicker than the travel
     stats = dict(touch=0, travel=0, hop=0, trim=0, travel_mm=0.0); conns = []; ids = []; tc = None if tcol is None else np.asarray(tcol)
+    rows = np.array([float(o['angle']) if o['kind'] == 'fill' else np.nan for o in seq])
     for i in range(len(seq) - 1):
         A, B = seq[i], seq[i + 1]
         if A['stop'] != B['stop']: continue
@@ -557,8 +576,7 @@ def connect(seq, lastidx, deny=(), tcol=None):
         if g <= R('touch_gap_mm') * PPM: how = 'touch'
         elif g <= longest and i not in deny:
             pad = int(min(g, 400) + 60); x0, y0 = int(max(min(pa[0], pb[0]) - pad, 0)), int(max(min(pa[1], pb[1]) - pad, 0)); x1, y1 = int(min(max(pa[0], pb[0]) + pad, W)), int(min(max(pa[1], pb[1]) + pad, H))
-            li = lastidx[y0:y1, x0:x1]; depth = cv2.distanceTransform((li > i).astype(np.uint8), cv2.DIST_L2, 3); cost = np.where(depth >= m0, 1 + 3 * np.clip(1 - depth / m1, 0, 1), 200.0); own = np.zeros(li.shape, bool)
-            if tcol is not None: own = (li >= 0) & (li <= i) & (tc[li] == tc[i]); d_ = cv2.distanceTransform((own | (li > i)).astype(np.uint8), cv2.DIST_L2, 3); own &= (d_ >= m0) & (depth < m0); cost = np.where(own, 4 + 3 * np.clip(1 - d_ / m1, 0, 1), cost)      # ... or open, on stitching of its own thread
+            li = lastidx[y0:y1, x0:x1]; depth = cv2.distanceTransform((li > i).astype(np.uint8), cv2.DIST_L2, 3); cost = np.where(depth >= m0, 1 + 3 * np.clip(1 - depth / m1, 0, 1), 200.0)
             def cells(pts, ref):
                 q = pts[np.hypot(*(pts - ref).T) <= g + pad].round().astype(int); q = q[(q[:, 0] >= x0) & (q[:, 0] < x1) & (q[:, 1] >= y0) & (q[:, 1] < y1)]
                 return [(int(y - y0), int(x - x0)) for x, y in q]
@@ -568,12 +586,15 @@ def connect(seq, lastidx, deny=(), tcol=None):
                 e = min(en, key=lambda t: cum[t])
                 if np.isfinite(cum[e]):
                     tb = np.array(mcp.traceback(e)); path = tb[:, ::-1].astype(float) + np.array([x0, y0]); L = arc(path)
-                    step = np.hypot(*np.diff(path, axis=0).T) if len(path) > 1 else np.zeros(0); on_own = own[tb[:, 0], tb[:, 1]]; open_ = (depth[tb[:, 0], tb[:, 1]] < m0) & ~on_own; mine = float(step[on_own[1:]].sum())
+                    step = np.hypot(*np.diff(path, axis=0).T) if len(path) > 1 else np.zeros(0); open_ = depth[tb[:, 0], tb[:, 1]] < m0
                     bare = float(step[open_[1:] & open_[:-1]].sum()) + float(step[open_[1:] ^ open_[:-1]].sum()) / 2      # length not under later stitching
                     if tcol is not None and len(path) > 1:           # and what of that lies on the cloth or on another colour: a run that is meant to be hidden must not come into the open
                         j = lastidx[y0:y1, x0:x1][tb[:, 0], tb[:, 1]]; open_ = (j < 0) | ((j < i) & (np.array([tcol[v] if v >= 0 else -1 for v in j]) != tcol[i])); shows = float((step * (open_[1:].astype(float) + open_[:-1]) / 2).sum())
                     else: shows = 0.0
-                    if bare <= hop and L <= longest and mine <= R('travel_own_max_mm') * PPM and (L <= hop or shows <= R('travel_open_max_mm') * PPM): how = 'hop' if L <= hop else 'travel'; pa, pb = path[0], path[-1]; stats['travel_on_own_mm'] = round(stats.get('travel_on_own_mm', 0.0) + mine / PPM, 1)
+                    if bare <= hop and L <= longest and (L <= hop or shows <= R('travel_open_max_mm') * PPM): how = 'hop' if L <= hop else 'travel'; pa, pb = path[0], path[-1]
+            if how == 'trim' and tcol is not None:
+                q = along_rows(ac, bc, i, lastidx, tc, rows, min(R('travel_own_max_mm') * PPM, longest))
+                if q is not None: how, pa, pb, path = 'travel', q[0], q[1], np.array([q[0], q[1]], float); stats['travel_on_own_mm'] = round(stats.get('travel_on_own_mm', 0.0) + q[2], 1)
         if how in ('hop', 'trim') and tcol is not None and g <= hop:  # Ink/Stitch sews a move this short as one stitch: does it show?
             q = quiet_hop(ac, bc, i, lastidx, np.asarray(tcol), hop)
             if q is not None: pa, pb = q[0], q[1]                    # ... and where does it show least
@@ -651,6 +672,7 @@ class Doc:
         elif w < R('underlay_contour_from_mm'): ul = 'inkstitch:zigzag_underlay="true"'
         else: ul = f'inkstitch:contour_underlay="true" inkstitch:contour_underlay_inset_mm="{R("underlay_contour_inset_mm")}" inkstitch:zigzag_underlay="true" inkstitch:zigzag_underlay_max_stitch_length_mm="{R("satin_max_stitch_mm")}"'
         pc = sw['pull'] if 'pull' in sw else R('satin_pull_comp_thin_mm') if w < R('thin_satin_below_mm') else R('satin_pull_comp_wide_mm') if w >= R('wide_satin_from_mm') else R('satin_pull_comp_mm')
+        if 'pull' not in sw: pc = round(max(pc, (R('satin_least_sewn_mm') - w) / 2), 3)      # a thin line is sewn as wide as a satin has to be to come out
         d = 'M ' + ' L '.join(P(x, y) for x, y in o['L']) + ' M ' + ' L '.join(P(x, y) for x, y in o['R'])
         d += ''.join(f' M {P(*a)} L {P(*b)}' for a, b in o.get('rungs') or ())
         self.out.append(f'<path id="{i}" d="{d}" style="fill:none;stroke:{color};stroke-width:0.1" inkstitch:satin_column="true" '
@@ -663,7 +685,7 @@ class Doc:
                         f'inkstitch:stroke_method="running_stitch" inkstitch:running_stitch_length_mm="{length}" inkstitch:running_stitch_tolerance_mm="{R("run_tolerance_mm")}" inkstitch:bean_stitch_repeats="{bean}"/>')
     def net(self, o, color):
         last = o['last'] if o['last'] is not None else o['root'] if o['root'] is not None else 0; root = o['root'] if o['root'] is not None else last
-        ln = R('run_stitch_small_mm') if o['thin'] else R('run_stitch_mm')
+        ln = R('run_line_stitch_mm')
         for pts, bean in net_tour(o, root, last): self.run(pts, color, ln, R('run_bean_repeats') if bean else 0)
 
 # ------------------------------------------------------------------ 3. the judge's plan

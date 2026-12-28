@@ -48,15 +48,15 @@ def _short(v, lim, closed):
     return v
 
 def sides(r, near, drawn=None):
-    """drawn: per pixel the number of the nearest piece where a line between two pieces of one thing is a drawn line (0: elsewhere).
+    """drawn: per pixel the number of the nearest piece where a line between two pieces of one thing is a drawn line (0: elsewhere; below 0: the ground of a patch, what is drawn against it is an outline).
     For every stroke: a, b - what lies at each of its samples on the side of (-T[1], T[0]) and on the other; con - is it a contour there (two different things). Where it was measured
     that is read off; on its way through a junction it is one if it is one before and behind it; `tail` are its samples past the last measured one, on the way to what it stops at"""
     H, W = near.shape; w_ = [m['w'] for m in r['mids'].values()]; lim = 3 * float(np.median(np.concatenate(w_))) / ST.STEP + 2 if w_ else 0
     def at(p, m=near): q = np.asarray(p).round().astype(int); return m[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)]
     for k, m in r['mids'].items():
-        T = r['LN'].mid[k]['T']; N = np.stack([-T[:, 1], T[:, 0]], 1); h = 0.4 * m['w'][:, None]; m['T'], m['N'] = T, N; m['a'], m['b'] = at(m['C'] + N * h), at(m['C'] - N * h); ok = m['f'] != ZONE; n = len(ok); m['tail'] = np.zeros(n, bool)
+        T = r['LN'].mid[k]['T']; N = np.stack([-T[:, 1], T[:, 0]], 1); h = 0.4 * m['w'][:, None]; m['T'], m['N'] = T, N; m['a'], m['b'] = at(m['C'] + N * h), at(m['C'] - N * h); ok = m['f'] != ZONE; n = len(ok); m['tail'] = np.zeros(n, bool); m['rim'] = np.zeros(n, bool)
         m['ok'] = ok = ok if ok.any() else np.ones(n, bool); v = m['a'] != m['b']; g = np.flatnonzero(ok)
-        if drawn is not None: x, y = at(m['C'] + N * h, drawn), at(m['C'] - N * h, drawn); v = v | ((x > 0) & (y > 0) & (x != y))
+        if drawn is not None: x, y = at(m['C'] + N * h, drawn), at(m['C'] - N * h, drawn); v = v | ((x != 0) & (y != 0) & (x != y)); m['rim'] = (x != 0) & (y != 0) & ((x < 0) != (y < 0))
         before = np.maximum.accumulate(np.where(ok, np.arange(n), -1)); behind = np.minimum.accumulate(np.where(ok, np.arange(n), n)[::-1])[::-1]
         if m['closed']: before, behind = np.where(before < 0, g[-1], before), np.where(behind >= n, g[0], behind)
         else: m['tail'] = (before < 0) | (behind >= n); before, behind = np.where(before < 0, behind, before), np.where(behind >= n, before, behind)
@@ -65,7 +65,7 @@ def sides(r, near, drawn=None):
 def usual_width(r, thing=None):
     """The width most contours of the picture are drawn in: from the narrowest quarter up to where a contour swells, the middle. thing: per label what it is part of. The outline of a whole thing counts
     `contour_weight` times, a line between two pieces of one thing once (the folds of a map are drawn thinner than its outline, and longer altogether)"""
-    v = [(m['w'][g], np.ones(int(g.sum())) if thing is None else np.where(thing[m['a'][g]] != thing[m['b'][g]], R('contour_weight'), 1.0)) for m in r['mids'].values() for g in [m['con'] & m['ok']]]; w = np.concatenate([x[0] for x in v]) if v else np.zeros(0)
+    v = [(m['w'][g], np.ones(int(g.sum())) if thing is None else np.where((thing[m['a'][g]] != thing[m['b'][g]]) | m['rim'][g], R('contour_weight'), 1.0)) for m in r['mids'].values() for g in [m['con'] & m['ok']]]; w = np.concatenate([x[0] for x in v]) if v else np.zeros(0)
     if len(w) < 20: return None
     c = np.concatenate([x[1] for x in v]); o = np.argsort(w); w, c = w[o], c[o]; at = lambda w, c, q: float(w[min(np.searchsorted(np.cumsum(c), q * c.sum()), len(w) - 1)]); m = w <= 1.7 * at(w, c, 0.25); return at(w[m], c[m], 0.5)
 
@@ -458,10 +458,11 @@ def reach(G, ink, W0, asked):
         g[more] = i; ys, xs = np.nonzero(more); rows.append(dict(what='the ground goes on', ground=i, at_mm=[round((bx[1].start + float(xs.mean())) / PPM, 1), round((bx[0].start + float(ys.mean())) / PPM, 1)], area_mm2=round(float(more.sum()) / PPM ** 2, 1)))
     return rows
 
-def split(ink, near, comp, grounds=(), front=None, asked=(), alike=None, whole=None, strokes_of=None, one_column=None, thing=None, debug=None):
+def split(ink, near, comp, grounds=(), front=None, asked=(), alike=None, whole=None, strokes_of=None, one_column=None, thing=None, debug=None, field=None):
     """The line colour (ink) into line work, marks that are satins by themselves, and areas.
     near: label of the nearest thing for every pixel (1: the cloth), comp: the colour pieces. grounds: [dict(mask, on [labels], pieces [ids])] that the judge named. front: strokes.Front. asked, alike: see judge()
     whole: per piece the thing it is part of, if that lies on a ground as a whole (0: it does not).  thing: per label what it is part of (pieces that nobody named have a label each)
+    field: per piece a number if the lines between it and other pieces of the same thing are contours all the same (0: they are marks on it; below 0: the ground of a patch)
     -> num (int32: 0 line work; else the number of the part that was taken out of it), info {number: dict(as 'satin' | 'area', on, kind, name, ground, asked)}, rows for the report"""
     H, W = ink.shape; G = np.zeros((H, W), np.int32); num = np.zeros((H, W), np.int32); info, rows = {}, []; gnd = np.zeros((H, W), np.int32); alike = alike or {}
     for i, g in enumerate(grounds, 1): G[g['mask'] & ink & (G == 0)] = i
@@ -471,11 +472,11 @@ def split(ink, near, comp, grounds=(), front=None, asked=(), alike=None, whole=N
         gnd = gp[comp]
     ix = ndi.distance_transform_edt(comp == 0, return_distances=False, return_indices=True); near_piece = comp[ix[0], ix[1]] if (comp > 0).any() else comp
     on_of = {i: set(g['on']) for i, g in enumerate(grounds, 1)}; r = lines(ink, near, front) if ink.any() else None; W0 = None; Z = np.zeros((H, W), bool); PA = PB = np.zeros((H, W), np.int32); calm = (np.zeros((0, 2)), np.zeros(0)); drawn, up = ink, []
-    if r is not None: sides(r, near, None if whole is None else np.where(whole[near_piece] > 0, near_piece, 0)); W0 = usual_width(r, thing)
+    if r is not None: sides(r, near, None if field is None else field[near_piece]); W0 = usual_width(r, thing)
     if W0 is not None: up = on_dark(ink, comp, W0, [i for g in grounds for i in g['pieces']])
     if up:                                                          # what lies on a dark surface is lifted off, and the dark is read whole
         q = np.isin(comp, up); ink = ink | q; v = np.where(q, 0, comp); ix = ndi.distance_transform_edt(np.where(ink, 0, near) == 0, return_distances=False, return_indices=True); near = near[ix[0], ix[1]]
-        ix = ndi.distance_transform_edt(v == 0, return_distances=False, return_indices=True); near_piece = v[ix[0], ix[1]]; r = lines(ink, near, front); sides(r, near, None if whole is None else np.where(whole[near_piece] > 0, near_piece, 0)); W0 = usual_width(r, thing) or W0
+        ix = ndi.distance_transform_edt(v == 0, return_distances=False, return_indices=True); near_piece = v[ix[0], ix[1]]; r = lines(ink, near, front); sides(r, near, None if field is None else field[near_piece]); W0 = usual_width(r, thing) or W0
     if W0 is not None and len(grounds): rows += [dict(x, name=grounds[x.pop('ground') - 1].get('name')) for x in reach(G, ink, W0, asked)]
     if W0 is not None: Z, PA, PB, calm, sw = ribbons(r, ink, W0, front, G, on_of); rows += [dict(x, what='a contour that swells') for x in sw]
     L, k = parts(ink & (G == 0), Z); on_it = {}

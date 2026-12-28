@@ -1,9 +1,9 @@
 {
  "_about": "Every threshold punch.py uses. source: measured = measured from real hand-digitized files; page = read on a vendor/expert page; excerpt = search excerpt, second-hand write-up or open-source code; guess = my own inference, no source. Rule numbers (S4, J19 ...) refer to reports/자수 펀칭 판단 규칙집.md.",
  "run_max_width_mm": {
-  "value": 1.0,
-  "source": "page",
-  "note": "below this a stroke is a run (bean) stitch; three authors give 1 mm as minimum reliable satin"
+  "value": 0.85,
+  "source": "page + measured: Matsubun sews a line of 0.8 mm and less as running stitch, from 0.9 mm on as satin; Campbell names 0.8 mm as the lower end of satin; three authors 1 mm as least width of the SEWN satin (satin_least_sewn_mm)",
+  "note": "below this a drawn stroke is a run (bean) stitch, above it a satin sewn at least satin_least_sewn_mm wide. Was 1.0: a line drawn 0.95 mm came out as one thread, its neighbour of 1.05 mm as a satin more than twice as wide"
  },
  "satin_max_width_mm": {
   "value": 7.0,
@@ -250,11 +250,6 @@
   "source": "excerpt",
   "note": "M21: a closed ring laps its start by 3-5 stitches"
  },
- "run_stitch_small_mm": {
-  "value": 1.8,
-  "source": "page",
-  "note": "S12, T7: 1.8 mm or less on tight curves and small lettering"
- },
  "word_gap_mm": {
   "value": 1.5,
   "source": "guess",
@@ -302,8 +297,8 @@
  },
  "run_tolerance_mm": {
   "value": 0.1,
-  "source": "guess",
-  "note": "how far a run stitch may cut a curve; Ink/Stitch default is 0.2"
+  "source": "own limit",
+  "note": "how far a run stitch may cut a curve (the \"chord gap\" of Wilcom, whose help gives no default); Ink/Stitch default is 0.2"
  },
  "blob_solidity": {
   "value": 0.88,
@@ -361,7 +356,7 @@
   "note": "in a figure that is tatami, an object by itself is an area (one fill) if at least this share of it is as wide as figure_line_below_mm; below that it is a line: thin satin or run (layers.py 3d0)"
  },
  "figure_line_below_mm": {
-  "value": 1.0,
+  "value": 0.85,
   "source": "guess",
   "note": "in a figure in one colour that is tatami, only what is thinner than this is line work (a run line); everything else is part of the fill of its object. Set at the width below which a line is a run line anyway (run_max_width_mm): there a line of thread and a fill one stitch wide look alike, so the change of technique does not show; at 2 mm (fill_narrow_part_mm: the expert rule for switching a narrow part to satin) satin and tatami lie side by side and the change shows - the owner: a small symbol in one colour is nearly always tatami only, and no patchwork of satin and tatami in one object. Cost: lines 1-2 mm wide are sewn as fill, which experts name as a fault of automatic punching (thin lines rendered as fills); all_check.py counts it as narrow_fill_mm2"
  },
@@ -987,8 +982,8 @@
  },
  "travel_own_max_mm": {
   "value": 25.0,
-  "source": "measured in 447 machine files: 1,117 ways of 4 mm and more lie open on their own thread, in 133 files; half are 12 mm long at most, three quarters 25 mm; in the eight catalogue-like designs 12 of 15 open ways lie on their own thread, none on cloth",
-  "note": "punch.connect: a running stitch from one part to the next may lie open on stitching of its own thread (the plate of a patch) for this long; beyond, the thread is cut"
+  "source": "measured in 391 machine files with such ways (own2.py): in the 171 designs of three stops and more that cover a quarter of their box 719 ways of 4 mm and more lie open on their own thread, 703 of them on a fill (half are 12 mm long at most, three quarters 27 mm) and 16 on satin",
+  "note": "punch.along_rows: a running stitch from one part to the next may lie open on a TATAMI of its own thread for this long, along its rows; on satin never; else the thread is cut"
  },
  "pull_in_max_mm": {
   "value": 0.2,
@@ -1004,5 +999,40 @@
   "value": 0.32,
   "source": "own number; Ink/Stitch draws a thread 0.4 mm wide (render_stitch_plan, line_width); with the two shaded sides it is 0.42 mm here",
   "note": "thread.draw: rows of a tatami 0.4 mm apart close, as they do in the work (40 wt thread is sewn at 0.40 mm because it covers there)"
+ },
+ "travel_own_turn_deg": {
+  "value": 15.0,
+  "source": "measured, see travel_own_max_mm: the open ways on a fill go along its rows: 83 % within 5 deg, 88 % within 15 deg, and no more of them within 25 deg",
+  "note": "punch.along_rows: how far such a run may be turned from the rows of the tatami it lies on"
+ },
+ "satin_least_sewn_mm": {
+  "value": 1.0,
+  "source": "page + measured: 1 mm is the least reliable satin (Campbell, Embroidery Legacy, retailer: 1.0 mm hard stop). 3,754 long narrow satins in 450 machine files: 9 % of their length is narrower than 1.0 mm; the narrowest satin a design uses regularly is 1.1 mm at the 25 % mark, 0.9 mm at the 10 % mark",
+  "note": "punch.Doc.satin: a column drawn thinner than this is widened evenly by the pull compensation until it is sewn this wide (not for words, which have a compensation of their own)"
+ },
+ "run_line_stitch_mm": {
+  "value": 1.8,
+  "source": "measured: visible run lines in 450 machine files have a stitch of 1.8 mm in the median (half of the designs 1.65-2.0 mm, whether the thread goes along once, twice or three times); Wilcom help: shorten to 1.8 mm on sharp curves",
+  "note": "stitch length of run lines that are seen (whiskers, creases, small rings); connectors keep run_stitch_mm"
+ },
+ "thread_beside_share": {
+  "value": 0.4,
+  "source": "own assumption: threads through the same needle holes lie partly on, partly beside each other",
+  "note": "thread.laid: how far (in widths of the thread) a second and third thread along the same line are drawn beside the first; a triple run then looks 0.6 mm wide, a single one 0.32 mm"
+ },
+ "pen_min_share": {
+  "value": 0.15,
+  "source": "own limit",
+  "note": "strokes.pens: the lines of one drawing that differ in width are two pens (creases and the outline they hang on) only if each of them has three lines or more, or this share of the length of the drawing; measured on 12 pictures: a net of scales runs from 0.45 to 1.2 mm without a gap (one line of 29 at 1.22), the creases of an octopus from 0.37 to 0.78 mm and its outline from 0.98 mm on"
+ },
+ "plate_fold_opens_mm": {
+  "value": 2.8,
+  "source": "own limit",
+  "note": "plate.carried: a fold drawn in the colour of the ground goes on from its tip to the next knot or to the mouth of its gap, if it comes there before the gap is wider than this. Measured on the test badges: the folds of sleeves are 1.5-2.8 mm wide at their mouth"
+ },
+ "plate_fold_opens_ratio": {
+  "value": 0.6,
+  "source": "own limit",
+  "note": "plate.carried: ... or where the sides of the gap part by more than this many mm per mm (about 33 degrees between them): the mouth. The folds of the test badges widen by 0.2-0.25 mm per mm, the notches between tufts of fur and between fingers by 0.7-1.2"
  }
 }

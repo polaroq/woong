@@ -9,15 +9,16 @@ the light thing is sewn through and the line goes on top of it, in the colour of
 runs along it ('a colour that meets another without a line: nothing', 64 of 72 cases, outline_cases_seen.md).
 
   drawn(...)   which places of the ground's colour are drawn ON things:
-    lines      a strip between two things, or into one, is a line from end to end or it is none: it is one if a third of its length (or 3 mm of it) is narrower than `plate_line_mm`. It ends where it opens wider than
-               `plate_line_swells_mm`; the knots where several of them meet belong to them. A short notch that opens to the ground at one end only (`plate_notch_min_length_mm`) is a corner of the ground: it stays open
+    lines      a strip between two things, or into one, is a line from end to end or it is none: it is one if a third of its length (or 3 mm of it) is narrower than `plate_line_mm`; the knots where several of them
+               meet belong to them. A fold runs from its tip to its mouth, where the thing it lies on ends (`plate_fold_opens_mm`); a gap that opens into the ground (between two feathers) is a line only as
+               far as it would close when it is sewn, from there on the ground shows (carried). A short notch that opens to the ground at one end only (`plate_notch_min_length_mm`) is a corner of the ground: it stays open
     marks      closed in by one thing (a nostril, the inside of an ear, an eye with its white), up to `detail_on_top_max_mm` wide: larger ones show the plate. And whatever dark place the judge named, as far as the
                thing it lies on reaches round it (a fold that opens to the ground)
 Letters and a frame that runs round everything draw no lines: beside them, and inside a letter, the plate shows."""
 import numpy as np, cv2
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
-import punch as P
+import punch as P, strokes as ST
 PPM, R = P.PPM, P.R
 _K3 = np.ones((3, 3), np.uint8)
 
@@ -48,6 +49,33 @@ def strips(far, thin):
     lc, m = ndi.label(far, _K3); best = np.zeros(m + 1, bool); best[np.unique(lc[ok[br]])] = True; best[0] = False                  # a short bit between two knots goes with the strips it joins
     d, (iy, ix) = ndi.distance_transform_edt(br == 0, return_indices=True); own = br[iy, ix]; long_no = ~ok & ~short; return far & best[lc] & ~long_no[own]
 
+def carried(line, I, keep_off):
+    """A line does not stop where it gets a little wider than the others: a fold is drawn in one go from its tip to the place where it opens into the ground. line: the strips that are lines; keep_off: letters, frames, cloth.
+    Every strip that begins at a tip goes on along the middle of its gap to the next knot, or to the mouth, where its sides part (`plate_fold_opens_ratio`) - if it comes there before it is wider than `plate_fold_opens_mm`. One that comes
+    from a knot goes on to the next knot only, and only if what is added is no longer than the line itself: else the gap is a wide one with one narrow place. Where it opens into the ground instead (the gap between two feathers), the two
+    things part: from where the gap is wide enough to stay open (`plate_line_mm`) it shows the plate, and the line ends there, no thicker than it was. -> the mask with these parts"""
+    if not line.any(): return line
+    B, hubs, tips = ST.build_graph(I, ndi.distance_transform_edt(I)); off = ndi.distance_transform_edt(~keep_off) if keep_off.any() else np.full(I.shape, 1e9); at = np.full(I.shape, -1, np.int32); add = []; off_ = []; n = 0
+    for b in B:
+        q = b['xy'].round().astype(int); m = len(q); at[q[:, 1], q[:, 0]] = np.arange(n, n + m); on = line[q[:, 1], q[:, 0]]; ok = np.zeros(m, bool); cut = np.zeros(m, bool); add.append(ok); off_.append(cut); n += m
+        if not on.any() or on.all(): continue
+        w, s, free = 2 * b['h'] / PPM, b['s'] / PPM, off[q[:, 1], q[:, 0]] > b['h'] + 1.5; k_ = np.flatnonzero(on); i0, i1 = int(k_[0]), int(k_[-1]); own = float(s[i1] - s[i0])
+        for d, i, end in ((-1, i0, 0), (1, i1, m - 1)):
+            k, hub, mouth = i, b['ends'][0 if d < 0 else 1][0] == 'hub', False
+            while k != end and w[k + d] <= R('plate_fold_opens_mm') and free[k + d]:
+                f = min(max(k + 8 * d, 0), m - 1)                   # its two sides part: the mouth of the gap. Up to a knot close by it goes all the same: there it meets the others
+                if w[f] - w[k] > R('plate_fold_opens_ratio') * abs(s[f] - s[k]) and not (hub and abs(s[end] - s[k]) <= 1.5 * w[k] and w[min(k, end):max(k, end) + 1].max() <= R('plate_fold_opens_mm')): mouth = True; break
+                k += d
+            tip = b['ends'][1 if d < 0 else 0][0] == 'tip' and ((i1 >= m - 1 - 5) if d < 0 else i0 <= 5)
+            if k != i and (k == end or mouth and tip) and (tip or abs(s[k] - s[i]) <= max(own, R('plate_line_min_length_mm'))): ok[min(i, k):max(i, k) + 1] = True
+            elif not tip and i != end:                              # it opens into the ground: back to where the gap would close
+                k = i
+                while abs(s[k] - s[i]) < own / 2 and w[k] > R('plate_line_mm'): k -= d
+                if k != i and w[k] <= R('plate_line_mm'): cut[min(i, k + d):max(i, k + d) + 1] = True; cut[i:] |= d > 0; cut[:i + 1] |= d < 0
+    add, off_ = np.concatenate(add), np.concatenate(off_)
+    if not add.any() and not off_.any(): return line
+    d, (iy, ix) = ndi.distance_transform_edt(at < 0, return_indices=True); a_ = at[iy, ix]; return (line & ~off_[a_]) | (I & add[a_] & (d <= R('plate_fold_opens_mm') * PPM))
+
 def drawn(I, lab, n, skip, one, said, art):
     """I: the pixels of the ground's colour.  lab: the pieces of every other colour (1..n), 0 elsewhere.  skip: per piece, is it a letter, the shadow of one?  one: per piece the thing it is part of, as far as somebody said.
     said: [dict(x, y (px), hosts: [pieces] or None, name)] - the places of this colour that the judge named as things of their own.  -> mask of the lines and marks, rows for the report"""
@@ -67,6 +95,7 @@ def drawn(I, lab, n, skip, one, said, art):
             b = _crop(sl, 2, H, W); q = lc[b] == j; _, mouths = ndi.label((cv2.dilate(q.astype(np.uint8), _K3) > 0) & I[b] & ~q, _K3); n_ = skeletonize(np.pad(q, 1)).sum() / PPM
             keep[j] = n_ >= (R('plate_notch_min_length_mm') if mouths == 1 else R('plate_line_min_length_mm')) if mouths else q.sum() >= R('blob_min_mm2') * PPM ** 2
         line = keep[lc]
+        line = carried(line, I, (skip[lab] & (lab > 0)) | ~art)
     # ---- marks: closed in by one thing (what lies inside the mark itself, the white of an eye, is on it)
     mark = np.zeros((H, W), bool)
     for j, sl in enumerate(ndi.find_objects(un), 1):

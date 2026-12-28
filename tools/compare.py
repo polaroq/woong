@@ -17,9 +17,8 @@ hexof = lambda c: '#%02x%02x%02x' % tuple(int(v) for v in c)
 def on_top(out_dir, plan, H, W, pen=4):
     """-> (the colour stop whose thread lies on top at every place, 0 = none; its direction there, 0..179 degrees). The threads as they lie after the pull (thread.py): a satin is punched wider than it is meant to be seen"""
     top = np.zeros((H, W), np.uint8); way = np.zeros((H, W), np.uint8)
-    for ci, _, q in TH.threads(os.path.join(out_dir, 'design.dst'), plan['origin_px']):
-        q = np.round(q).astype(int)
-        for a, b in zip(map(tuple, q[:-1].tolist()), map(tuple, q[1:].tolist())):
+    for ci, A, B in TH.laid(TH.threads(os.path.join(out_dir, 'design.dst'), plan['origin_px'])):
+        for a, b in zip(map(tuple, np.round(A).astype(int).tolist()), map(tuple, np.round(B).astype(int).tolist())):
             if a != b: cv2.line(top, a, b, ci + 1, pen); cv2.line(way, a, b, int(np.degrees(np.arctan2(a[1] - b[1], b[0] - a[0])) % 180), pen)
     return top, way
 

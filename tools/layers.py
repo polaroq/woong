@@ -367,11 +367,14 @@ def take_apart(PI, S, op, grounds, colors, ink, dotp, H, W, joined=(), lines=Fal
     for g in gs:
         if g['own']: g['pieces'] = [int(i) for i in np.flatnonzero(np.isin(lab, g['on']))]      # (a ground that is a thing by itself: everything that is part of that thing lies on it)
     whole[~np.isin(lab, [l for g in gs if g['own'] for l in g['on']])] = 0
+    field = np.where(whole > 0, np.arange(n + 1), 0)                # the pieces of one thing that have drawn lines between them, by number: those of a thing on a ground ...
+    for _, q in joined:                                             # ... and a figure in the colour of the ground of the patch, which is sewn as one with it (a cream cat on a cream plate): the lines between its fields and the plate are its contours all the same
+        for l in {int(lab[i]) for i in q if lab[i]}: ids = lab == l; field[ids] = np.flatnonzero(ids); field[[i for i in q if lab[i] == l]] = -min(i for i in q if lab[i] == l)      # (the ground itself: a number below 0)
     own = np.where(comp > 0, lab[comp], np.where(inkm, 0, 1)); ix = ndi.distance_transform_edt(own == 0, return_distances=False, return_indices=True); near = own[ix[0], ix[1]]
     front = ST.Front({i: d for i, d in depth.items() if up[i] == i and d is not None}, {(b, a) for o in objs for a in at(called[id(o)]) for b in at(o.get('out_of')) if a != b}, [(j['at'][0] * W, j['at'][1] * H, a) for j in junctions for a in ([1] if j.get('edge_of') == 'cloth' else at(j.get('edge_of')))]); first = {}; alike = {i: first.setdefault(k_, i) for i, k_ in kin.items() if up[i] == i}
     wish = lambda t: 'fill' if t == 'fill' else 'satin' if t in ('satin_band', 'split_satin', 'blob', 'strokes') else None
     asked = [dict(x=x, y=y, wish=wish(o.get('type')), name=called[id(o)], on=at(o.get('on')), ground=isg.get(id(o), 0), obj=o, lies=bool(of(o))) for o in objs for x, y in o.get('dark_at') or []]
-    dbg = {}; num_, info, rows = (np.zeros((H, W), np.int32), [None], []) if lines else IP.split(inkm, near, comp, gs, front, asked, alike, whole, strokes_of, one_column, np.array([thing.get(i, i) for i in range(nx)]), dbg); area = np.zeros((H, W), np.int32); part = np.zeros((H, W), np.int32); areas, marks = [], []
+    dbg = {}; num_, info, rows = (np.zeros((H, W), np.int32), [None], []) if lines else IP.split(inkm, near, comp, gs, front, asked, alike, whole, strokes_of, one_column, np.array([thing.get(i, i) for i in range(nx)]), dbg, field); area = np.zeros((H, W), np.int32); part = np.zeros((H, W), np.int32); areas, marks = [], []
     who = lambda ls: [next((k_ for k_, v in by.items() if root(v) == l), None) for l in ls]
     for r in rows:
         for f in ('on', 'edge_of'):
@@ -723,8 +726,8 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
     ic = a.get('inside_col') if a.get('inside_col') in colors else None
     if ic is not None: PI = dict(PI, line=M[ink] & (LL == 0) & (SL == 0), solid=np.zeros((H, W), bool), alone=np.zeros((H, W), bool))      # (an outline drawing in one colour is all lines)
     S = structure(PI, H, W); grounds = []; comp0 = PI['comp']; n0 = int(comp0.max()); joined = []
-    if edge:                                                        # the ground of a patch is one thing, however many pieces the drawing on it leaves of it: all of its colour that reaches the edge
-        at_ = np.unique(comp0[cv2.dilate(edge['cut'].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0]); joined = [(edge['col'], [int(i) for i in at_ if i and PI['piece_col'][i] == edge['col']])]
+    if edge:                                                        # the ground of a patch is one thing, however many pieces the drawing on it leaves of it: all of its colour that reaches the edge (the border may have another colour: a navy ring round a cream plate)
+        gc_ = edge['col'] if edge['ground'] is None else edge['ground']; at_ = np.unique(comp0[cv2.dilate(edge['cut'].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0]); joined = [(gc_, [int(i) for i in at_ if i and PI['piece_col'][i] == gc_])]
     if plate is not None: lt_ = np.bincount(comp0[lets], minlength=n0 + 1) > 0; whole_plate = [int(i) for i in range(1, n0 + 1) if PI['piece_col'][i] == plate and not lt_[i]]; joined = [v for v in joined if v[0] != plate] + [(plate, whole_plate)]      # (all of a plate is one ground, also what shows of it between two legs)
     if ic is not None: joined.append((ic, [int(i) for i in range(1, n0 + 1) if PI['piece_col'][i] == ic]))      # what an outline drawing in one colour goes round is the surface of one thing, however many fields its lines make of it: one ground, the lines on it
     dotp = np.zeros(n0 + 1, bool)
