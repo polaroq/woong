@@ -23,7 +23,7 @@ from scipy.spatial import cKDTree
 from skimage.graph import MCP_Geometric
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from skimage.morphology import skeletonize
-import vectorize as V, geom
+import vectorize as V, geom, thread as TH
 from geom import mm
 from lettering import sew as SW
 sys.setrecursionlimit(20000)
@@ -541,13 +541,14 @@ def quiet_hop(ac, bc, i, lastidx, tc, most):
 
 def connect(seq, lastidx, deny=(), tcol=None):
     """For each pair of consecutive objects in one stop: where the first ends, where the next starts, and how the thread gets there.
-    touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it; no more than travel_open_max_mm of it may lie open on the cloth or on another colour).  hop: a straight move no longer
+    touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it; no more than travel_open_max_mm of it may lie open on the cloth or on another colour), or one that lies open on stitching of
+    its own thread, where nobody sees it (the plate of a patch; travel_own_max_mm at most).  hop: a straight move no longer
     than the no-trim distance of which no more than visible_hop_max_mm crosses stitching of another thread that nothing sewn
     later covers, and no more than cloth_hop_max_mm lies open on bare cloth.  trim: everything else; a short move that would
     show is trimmed too."""
     H, W = lastidx.shape; m0, m1 = R('travel_min_margin_mm') * PPM, R('travel_margin_mm') * PPM; hop = R('no_trim_gap_mm') * PPM
     longest = R('seconds_per_trim') * R('machine_spm') / 60 * R('run_stitch_mm') * PPM       # beyond this a trim is quicker than the travel
-    stats = dict(touch=0, travel=0, hop=0, trim=0, travel_mm=0.0); conns = []; ids = []
+    stats = dict(touch=0, travel=0, hop=0, trim=0, travel_mm=0.0); conns = []; ids = []; tc = None if tcol is None else np.asarray(tcol)
     for i in range(len(seq) - 1):
         A, B = seq[i], seq[i + 1]
         if A['stop'] != B['stop']: continue
@@ -556,8 +557,8 @@ def connect(seq, lastidx, deny=(), tcol=None):
         if g <= R('touch_gap_mm') * PPM: how = 'touch'
         elif g <= longest and i not in deny:
             pad = int(min(g, 400) + 60); x0, y0 = int(max(min(pa[0], pb[0]) - pad, 0)), int(max(min(pa[1], pb[1]) - pad, 0)); x1, y1 = int(min(max(pa[0], pb[0]) + pad, W)), int(min(max(pa[1], pb[1]) + pad, H))
-            depth = cv2.distanceTransform((lastidx[y0:y1, x0:x1] > i).astype(np.uint8), cv2.DIST_L2, 3)
-            cost = np.where(depth >= m0, 1 + 3 * np.clip(1 - depth / m1, 0, 1), 200.0)
+            li = lastidx[y0:y1, x0:x1]; depth = cv2.distanceTransform((li > i).astype(np.uint8), cv2.DIST_L2, 3); cost = np.where(depth >= m0, 1 + 3 * np.clip(1 - depth / m1, 0, 1), 200.0); own = np.zeros(li.shape, bool)
+            if tcol is not None: own = (li >= 0) & (li <= i) & (tc[li] == tc[i]); d_ = cv2.distanceTransform((own | (li > i)).astype(np.uint8), cv2.DIST_L2, 3); own &= (d_ >= m0) & (depth < m0); cost = np.where(own, 4 + 3 * np.clip(1 - d_ / m1, 0, 1), cost)      # ... or open, on stitching of its own thread
             def cells(pts, ref):
                 q = pts[np.hypot(*(pts - ref).T) <= g + pad].round().astype(int); q = q[(q[:, 0] >= x0) & (q[:, 0] < x1) & (q[:, 1] >= y0) & (q[:, 1] < y1)]
                 return [(int(y - y0), int(x - x0)) for x, y in q]
@@ -567,12 +568,12 @@ def connect(seq, lastidx, deny=(), tcol=None):
                 e = min(en, key=lambda t: cum[t])
                 if np.isfinite(cum[e]):
                     tb = np.array(mcp.traceback(e)); path = tb[:, ::-1].astype(float) + np.array([x0, y0]); L = arc(path)
-                    step = np.hypot(*np.diff(path, axis=0).T) if len(path) > 1 else np.zeros(0); open_ = depth[tb[:, 0], tb[:, 1]] < m0
+                    step = np.hypot(*np.diff(path, axis=0).T) if len(path) > 1 else np.zeros(0); on_own = own[tb[:, 0], tb[:, 1]]; open_ = (depth[tb[:, 0], tb[:, 1]] < m0) & ~on_own; mine = float(step[on_own[1:]].sum())
                     bare = float(step[open_[1:] & open_[:-1]].sum()) + float(step[open_[1:] ^ open_[:-1]].sum()) / 2      # length not under later stitching
                     if tcol is not None and len(path) > 1:           # and what of that lies on the cloth or on another colour: a run that is meant to be hidden must not come into the open
                         j = lastidx[y0:y1, x0:x1][tb[:, 0], tb[:, 1]]; open_ = (j < 0) | ((j < i) & (np.array([tcol[v] if v >= 0 else -1 for v in j]) != tcol[i])); shows = float((step * (open_[1:].astype(float) + open_[:-1]) / 2).sum())
                     else: shows = 0.0
-                    if bare <= hop and L <= longest and (L <= hop or shows <= R('travel_open_max_mm') * PPM): how = 'hop' if L <= hop else 'travel'; pa, pb = path[0], path[-1]
+                    if bare <= hop and L <= longest and mine <= R('travel_own_max_mm') * PPM and (L <= hop or shows <= R('travel_open_max_mm') * PPM): how = 'hop' if L <= hop else 'travel'; pa, pb = path[0], path[-1]; stats['travel_on_own_mm'] = round(stats.get('travel_on_own_mm', 0.0) + mine / PPM, 1)
         if how in ('hop', 'trim') and tcol is not None and g <= hop:  # Ink/Stitch sews a move this short as one stitch: does it show?
             q = quiet_hop(ac, bc, i, lastidx, np.asarray(tcol), hop)
             if q is not None: pa, pb = q[0], q[1]                    # ... and where does it show least
@@ -591,7 +592,7 @@ def connect(seq, lastidx, deny=(), tcol=None):
         if how == 'travel':
             path = cv2.approxPolyDP(path.astype(np.float32)[:, None, :], 1.2, False)[:, 0, :].astype(float); path[0], path[-1] = A['exit'], B['entry']
             A['travel'] = path; conns.append(path); ids.append(i); stats['travel_mm'] += arc(path) / PPM
-    stats['travel_mm'] = round(stats['travel_mm'], 1); stats['connector_ids'] = ids
+    stats['travel_mm'] = round(stats['travel_mm'], 1); stats['connector_ids'] = ids; stats['connector_threads'] = [] if tcol is None else [int(tcol[i]) for i in ids]
     return stats, conns
 
 def aim(seq):
@@ -854,6 +855,22 @@ def sew(out_dir, limit=2400):
     ok = r.returncode == 0 and os.path.getsize(dst) > 600 and open(dst, 'rb').read(3) == b'LA:'      # a Tajima file begins with its label field; anything else on stdout is not a design
     return ok, [dict(step='export dst', rc=r.returncode, seconds=round(time.time() - t), ok=ok)]
 
+def cut_long_moves(dst):
+    """No move longer than no_trim_gap_mm leaves here without a trim. The plan puts them where they belong; what Ink/Stitch jumps by itself inside one element (an underlay that falls into two pieces) it does not cut, but
+    it ties the thread off before and after it. -> how many had to be added"""
+    import pyembroidery as pe
+    pat = pe.read(dst); out = []; k = 0; lim = R('no_trim_gap_mm') * PPM + 2; st = pat.stitches; last = None; run = None; cut = False
+    for i, (x, y, c) in enumerate(st):
+        t = c & 0xFF
+        if t in (pe.TRIM, pe.COLOR_CHANGE, pe.STOP): cut = True
+        elif t == pe.JUMP: run = len(out) if run is None else run
+        elif t == pe.STITCH:
+            if last is not None and run is not None and not cut and math.hypot(x - last[0], y - last[1]) > lim: out.insert(run, [last[0], last[1], pe.TRIM]); k += 1
+            last = (x, y); run = None; cut = False
+        out.append([x, y, c])
+    if k: pat.stitches = out; pe.write_dst(pat, dst)
+    return k
+
 # ------------------------------------------------------------------ 6. score and render
 def score(out_dir, art, stops_rgb, plan):
     import pyembroidery as pe
@@ -865,7 +882,6 @@ def score(out_dir, art, stops_rgb, plan):
     if paper_hex: fabric = tuple(int(paper_hex[i:i + 2], 16) for i in (1, 3, 5))
     img = np.full((int(H * S), int(W * S), 3), fabric, np.float32); yy, xx = np.mgrid[0:img.shape[0], 0:img.shape[1]]
     img = np.clip(img + (4 * np.sin((xx + yy) * 2 * np.pi / 9) + 2 * np.sin((xx - yy) * 2 * np.pi / 23))[..., None], 0, 255).astype(np.uint8)
-    tw = max(2, int(round(0.26 * PPM * S))); light = np.deg2rad(55)
     cov = np.zeros((H, W), np.uint8); lens = []; ci = trims = n = 0; last = None; pending = jumped = False; jump_t = R('no_trim_gap_mm') * PPM; segs = []; loose = []
     for x, y, c in pat.stitches:
         c &= 0xFF; p = (x + shift[0], y + shift[1])
@@ -879,13 +895,9 @@ def score(out_dir, art, stops_rgb, plan):
             if last is not None:
                 lens.append(math.hypot(p[0] - last[0], p[1] - last[1]) / PPM); segs.append((last, p))
                 cv2.line(cov, (int(round(last[0])), int(round(last[1]))), (int(round(p[0])), int(round(p[1]))), 1, 4)
-                base = np.array(stops_rgb[min(ci, len(stops_rgb) - 1)], float); ang = math.atan2(-(p[1] - last[1]), p[0] - last[0])
-                col = base * (0.92 + 0.16 * abs(math.cos(ang - light))) + (14 if base.mean() < 70 else 0); m_ = float(col.max())
-                if m_ > 255: col = 255 - (255 - col * 255 / m_) * 255 / m_      # brighter than a screen goes: paler, not another hue (cream rows that catch the light came out yellow)
-                ia, ib = (int(round(last[0] * S)), int(round(last[1] * S))), (int(round(p[0] * S)), int(round(p[1] * S)))
-                cv2.line(img, ia, ib, tuple(int(v) for v in col * 0.68), tw + 2, cv2.LINE_AA); cv2.line(img, ia, ib, tuple(int(v) for v in col), tw, cv2.LINE_AA)
             else: segs.append(None)
             n += 1; last = p
+    TH.draw(TH.threads(pat, shift), stops_rgb, img, S)
     cv2.imwrite(os.path.join(out_dir, 'render.jpg'), cv2.cvtColor(cv2.resize(img, None, fx=min(1.0, 1400 / max(img.shape[:2])), fy=min(1.0, 1400 / max(img.shape[:2])), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
     # connectors: find each one in the file (they come in order), then see whether the stitches sewn after it cover it
     conns = [c for c in np.load(os.path.join(out_dir, 'connectors.npy'), allow_pickle=True) if c is not None]
@@ -897,6 +909,7 @@ def score(out_dir, art, stops_rgb, plan):
             if len(b_): hit = (int(a_), int(a_ + b_[0])); break
         found.append(hit)
         if hit: t = hit[1]
+    top = np.load(os.path.join(out_dir, 'top.npy')) if os.path.exists(os.path.join(out_dir, 'top.npy')) else None; sc = plan['route'].get('connector_threads', []); own_ = [] if top is None else [top == c_ for c_ in sc]      # (what lies open on stitching of its own thread is not bare)
     after = np.zeros((H, W), np.uint8); cur = len(segs) - 1; bare_mm = 0.0; bare_n = 0; bare_ids = []; cids = plan['route'].get('connector_ids', [])
     for k in range(len(conns) - 1, -1, -1):
         if not found[k]: continue
@@ -905,7 +918,7 @@ def score(out_dir, art, stops_rgb, plan):
             if s: cv2.line(after, (int(round(s[0][0])), int(round(s[0][1]))), (int(round(s[1][0])), int(round(s[1][1]))), 1, 5)
         q = geom.resample(conns[k], 1.0)[4:-4].round().astype(int)
         if len(q):
-            q = q[(q[:, 0] >= 0) & (q[:, 0] < W) & (q[:, 1] >= 0) & (q[:, 1] < H)]; b = int((after[q[:, 1], q[:, 0]] == 0).sum()); bare_mm += b / PPM; bare_n += b > 10
+            q = q[(q[:, 0] >= 0) & (q[:, 0] < W) & (q[:, 1] >= 0) & (q[:, 1] < H)]; b = int(((after[q[:, 1], q[:, 0]] == 0) & ~(own_[k][q[:, 1], q[:, 0]] if k < len(own_) else False)).sum()); bare_mm += b / PPM; bare_n += b > 10
             if b > 10 and k < len(cids): bare_ids.append(cids[k])
     lens = np.array(lens); art_cm2 = art.sum() / PPM ** 2 / 100; ext = pts.max(0) - pts.min(0); bbox_cm2 = ext[0] * ext[1] / PPM ** 2 / 100
     as_run = np.load(os.path.join(out_dir, 'runs.npy'))             # strokes drawn as a run line are not expected to be covered edge to edge
@@ -935,6 +948,7 @@ def punch(path, out_dir, size_mm=100, do_sew=True, plan_path=None):
         if not do_sew: break
         ok, log = sew(out_dir); result['sew'] = log; plan['sew_seconds'] = sum(x['seconds'] for x in log)
         if not ok: break
+        plan['trims_added'] = cut_long_moves(os.path.join(out_dir, 'design.dst'))
         result['score'] = score(out_dir, art, stops_rgb, plan)
         bad = set(result['score']['bare_ids']) - deny                # a connector the later stitching did not cover becomes a trim, and the design is sewn again
         if not bad or passes >= 3: break

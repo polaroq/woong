@@ -959,5 +959,50 @@
   "value": 0.25,
   "source": "own limit (the least area the checker compare.py counts)",
   "note": "How much of a thing (mm2) has to lie under the stitches of the outline for the outline to wait for it"
+ },
+ "plate_line_mm": {
+  "value": 1.0,
+  "source": "openings under 0.8-1 mm close (LD 31, lettering_details.md); an own limit in that range",
+  "note": "a gap in the colour of the ground between two things (or in one) that is narrower is sewn on top of them as a line; a wider one stays open and shows the ground (plate.py)"
+ },
+ "plate_line_swells_mm": {
+  "value": 1.5,
+  "source": "own limit: 1.5 times plate_line_mm, below the 1.7 at which a studio cuts a column (outline_cases_seen.md)",
+  "note": "such a line is followed on up to this width"
+ },
+ "plate_line_min_length_mm": {
+  "value": 1.5,
+  "source": "own limit: about four rows of satin",
+  "note": "a shorter narrow place that opens to the ground is a corner of the ground, no line"
+ },
+ "plate_mark_max_mm": {
+  "value": 7.0,
+  "source": "satin_max_width_mm",
+  "note": "a place in the colour of the ground that the judge named is drawn on a thing if the thing reaches round it up to this width (a fold)"
+ },
+ "plate_notch_min_length_mm": {
+  "value": 3.0,
+  "source": "own limit: a run of two stitches and less is not worth a trim",
+  "note": "a narrow notch that opens to the ground at one end only (between two tufts) is drawn as a line from this length on; a shorter one is left open in the thing itself (plate.py)"
+ },
+ "travel_own_max_mm": {
+  "value": 25.0,
+  "source": "measured in 447 machine files: 1,117 ways of 4 mm and more lie open on their own thread, in 133 files; half are 12 mm long at most, three quarters 25 mm; in the eight catalogue-like designs 12 of 15 open ways lie on their own thread, none on cloth",
+  "note": "punch.connect: a running stitch from one part to the next may lie open on stitching of its own thread (the plate of a patch) for this long; beyond, the thread is cut"
+ },
+ "pull_in_max_mm": {
+  "value": 0.2,
+  "source": "satin_pull_comp_mm: what a satin is widened by on each side because it is pulled in by about as much",
+  "note": "thread.pulled: the simulated picture and the checker (compare.py) show the work after the thread has pulled the cloth together: a point where the thread turns back lies this much further in, at most. An expectation: cloth, backing and tension decide"
+ },
+ "pull_in_share": {
+  "value": 0.06,
+  "source": "from the compensation in use here: 0.05 mm at a satin of about 1 mm, 0.1 mm at small letters (1.5-2 mm), 0.2 mm from about 3.5 mm on",
+  "note": "thread.pulled: ... and never more than this share of the stitch"
+ },
+ "thread_width_mm": {
+  "value": 0.32,
+  "source": "own number; Ink/Stitch draws a thread 0.4 mm wide (render_stitch_plan, line_width); with the two shaded sides it is 0.42 mm here",
+  "note": "thread.draw: rows of a tatami 0.4 mm apart close, as they do in the work (40 wt thread is sewn at 0.40 mm because it covers there)"
  }
 }

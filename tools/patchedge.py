@@ -111,7 +111,7 @@ def lay(lbl, e, mm=None):
     """The border of the patch e (find) and the colour map under it.  mm: the size (longer side) that the finished patch is to have; then only what the drawing has to be scaled by for that is found.
     -> e with  scale, box: the drawn shape (px: left, top, right, bottom), outside: mm by which the finished patch is wider than the drawn shape on every side, clear: mm of ground between the border and the
                nearest letter or motif (both as they are after scaling); without mm, the drawing having its size, also
-               lbl: the colour map under the border (it ends below its middle), cut: the outer half of the border, zone: all it covers, obj: the closed satin"""
+               lbl: the colour map under the border (it ends below its middle), cut: the outer half of the border, zone: all it covers, hides: what it covers of things it does not cut off, obj: the closed satin"""
     H, W = lbl.shape; ring, ground = e['ring'], e['ground']; b = max(R('patch_edge_mm'), ring); shape = e['shape']; ys, xs = np.nonzero(shape); box = np.array([xs.min(), ys.min(), xs.max() + 1, ys.max() + 1]) / PPM
     base = e['inside'] if ring else shape; dep = _depth(base); lab, n = ndi.label(base & (lbl != ground), np.ones((3, 3))); area = np.bincount(lab.ravel(), minlength=n + 1) / PPM ** 2
     near = np.concatenate([[np.inf], np.atleast_1d(ndi.minimum(dep, lab, np.arange(1, n + 1))) / PPM]) if n else np.array([np.inf]); cut = np.zeros(n + 1, bool); most = R('patch_clear_min_mm')
@@ -135,7 +135,7 @@ def _under(lbl, e, base, dep, lab, cut, near, C, r, i, b):
     float_ = (lab > 0) & ~cut[lab]; src = base & (dep >= FRAY * PPM) & ~float_ & np.where(lab > 0, dep >= (near[lab] + 0.2) * PPM, True)
     front = ndi.grey_closing(np.where(np.isfinite(r), r, 0), 3 * PPM, mode='wrap'); ys, xs = np.nonzero(base & (lab == 0) & (dep <= front.max() + 1)); k = dep[ys, xs] <= front[cKDTree(C).query(np.stack([xs, ys], 1))[1]] + 1 if len(ys) else np.zeros(0, bool); src[ys[k], xs[k]] = False      # (the narrow strip of ground that is drawn between such a thing and the edge, frayed as it may be, is where the border begins)
     ix = ndi.distance_transform_edt(~src, return_distances=False, return_indices=True); new = lbl[ix[0], ix[1]]; new[float_] = lbl[float_]; new[~mask(mid)] = -1; o = mask(outer)
-    return dict(lbl=new, cut=o & ~mask(mid), zone=o & ~mask(inner), obj=border(outer, inner, b))
+    zone = o & ~mask(inner); return dict(lbl=new, cut=o & ~mask(mid), zone=zone, hides=zone & float_, obj=border(outer, inner, b))
 
 def fitted(a, x, y, H, W):
     """The reading a of a picture (vectorize.analyse), laid into a canvas of H x W px with its corner at (x, y): what of the picture lies outside is cut off, what of the canvas lies outside the picture is cloth"""

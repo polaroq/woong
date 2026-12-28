@@ -7,31 +7,28 @@ there (labels.npz: the picture as it was read, with the border of a patch laid r
   edge_wobble_mm how far the sewn edge leaves the drawn one after its even widening is taken out (95 of 100 places are better)
 usage: python compare.py <punch_out_dir> [<picture>] [--view <file.png>]"""
 import json, os, sys
-import numpy as np, cv2, pyembroidery as pe
+import numpy as np, cv2
 from scipy import ndimage as ndi
-import geom
+import geom, thread as TH
 PPM = 10; RULES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules.json')))
 def R(k): return RULES[k]['value']
 hexof = lambda c: '#%02x%02x%02x' % tuple(int(v) for v in c)
 
 def on_top(out_dir, plan, H, W, pen=4):
-    """-> (the colour stop whose thread lies on top at every place, 0 = none; its direction there, 0..179 degrees)"""
-    top = np.zeros((H, W), np.uint8); way = np.zeros((H, W), np.uint8); sx, sy = plan['origin_px']; ci = 1; last = None; cut = False
-    for x, y, c in pe.read(os.path.join(out_dir, 'design.dst')).stitches:
-        c &= 0xFF; p = (int(round(x + sx)), int(round(y + sy)))
-        if c in (pe.COLOR_CHANGE, pe.STOP): ci += 1; last = None
-        elif c == pe.TRIM: last = None
-        elif c == pe.STITCH:
-            if last is not None and last != p: cv2.line(top, last, p, ci, pen); cv2.line(way, last, p, int(np.degrees(np.arctan2(last[1] - p[1], p[0] - last[0])) % 180), pen)
-            last = p
+    """-> (the colour stop whose thread lies on top at every place, 0 = none; its direction there, 0..179 degrees). The threads as they lie after the pull (thread.py): a satin is punched wider than it is meant to be seen"""
+    top = np.zeros((H, W), np.uint8); way = np.zeros((H, W), np.uint8)
+    for ci, _, q in TH.threads(os.path.join(out_dir, 'design.dst'), plan['origin_px']):
+        q = np.round(q).astype(int)
+        for a, b in zip(map(tuple, q[:-1].tolist()), map(tuple, q[1:].tolist())):
+            if a != b: cv2.line(top, a, b, ci + 1, pen); cv2.line(way, a, b, int(np.degrees(np.arctan2(a[1] - b[1], b[0] - a[0])) % 180), pen)
     return top, way
 
 def compare(out_dir, picture=None, plan=None, view=None):
-    plan = plan or json.load(open(os.path.join(out_dir, 'plan.json'))); a = np.load(os.path.join(out_dir, 'labels.npz')); lbl, rgb = a['lbl'].astype(int), a['rgb']; H, W = lbl.shape; hexes = [hexof(c) for c in rgb]
+    plan = plan or json.load(open(os.path.join(out_dir, 'plan.json'))); a = np.load(os.path.join(out_dir, 'labels.npz')); lbl, rgb = a['lbl'].astype(int), a['rgb']; H, W = lbl.shape; hexes = [hexof(c) for c in rgb]; one = np.array([hexes.index(h) for h in hexes] + [-1]); lbl = one[lbl]      # (the plate of a patch and the lines in its colour are one thread: plate.py)
     top, way = on_top(out_dir, plan, H, W); of = np.array([-1] + [hexes.index(c) if c in hexes else -2 for c in plan['stop_colors']] + [-1] * 60); seen = of[top]
     runs = np.load(os.path.join(out_dir, 'runs.npy')); name = lambda c: 'cloth' if c < 0 else hexes[c]
     # ---- another thread than is drawn
-    if 'want' in a: want = a['want'].astype(int)                     # (the border of a patch lies round the drawing, over the edge of what is drawn: it is wanted, though nobody has drawn it there)
+    if 'want' in a: want = one[a['want'].astype(int)]                     # (the border of a patch lies round the drawing, over the edge of what is drawn: it is wanted, though nobody has drawn it there)
     else: rim = (lbl < 0) & (seen >= 0) & (cv2.distanceTransform((lbl < 0).astype(np.uint8), cv2.DIST_L2, 5) < ((plan.get('patch') or {}).get('outside', -1) + 1.0) * PPM); want = np.where(rim, seen, lbl)
     border = want != lbl; lbl = want; letters = a['letters'] if 'letters' in a else np.zeros((H, W), bool)
     bad = seen != lbl; k = geom.ell(0.55); bad = cv2.morphologyEx(bad.astype(np.uint8), cv2.MORPH_OPEN, k) > 0; rows = []; closed = 0
