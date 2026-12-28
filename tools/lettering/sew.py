@@ -58,6 +58,20 @@ def widen(PL, PR, least):
     if m >= least or m < 1e-6: return PL, PR
     c = (PL + PR) / 2; k = least / m; return c + (PL - c) * k, c + (PR - c) * k
 
+def lay(E, v, make, most=0.03, less=0.08):
+    """The strokes of a character laid on the drawing, and the columns built from them (make(fit) -> columns, share left bare, share beside it). A fit may explain the drawing well and still be wrong
+    inside it - a middle line that takes a short cut through a bold S: then stitches lie along the stroke (columns.lying; in 19 of 20 hand-punched letters less than 0.04 of the stitching does). If more
+    than `most` does, the other ways the letter was laid out are built too, and the one is taken that is sewn best - nothing bare, nothing beside it, nothing along a stroke, no stroke running on inside
+    another one - among those that explain the drawing nearly as well (`less` worse at most) -> (overlap, columns, bare, spill, lying)"""
+    s, F, _ = SF.best_fit(E, v); c, b, p = make(F); best = (s, c, b, p, CO.lying(E, c))
+    if best[4] <= most: return best
+    worth = lambda t: 3 * t[2] + t[3] + 0.5 * t[4] + 0.5 * max(CO.doubled(E, t[1]) - 0.04, 0.0) + 0.5 * max(s - t[0], 0.0); low = worth(best)
+    for s2, F2 in SF.others(E, F, less):
+        c, b, p = make(F2); t = (s2, c, b, p, CO.lying(E, c)); k = worth(t)
+        if k < low - 0.005: best, low = t, k
+        if low <= 0.5 * most: break
+    return best
+
 def columns(shape, ch, turn=0.0, ppm=10.0, least=0.6, short=0.17, depth=0.3, oblique=0.6, lap=0.4, tol=0.035, good=0.8, clean=0.03, show=0.5, hole=0.3):
     """shape: bool mask of one letter (all its pieces), ch: which character it is, turn: how far it leans clockwise (degrees). Lengths in mm:
     least: a satin is never made narrower; short: a free end stops so far before the drawn end; depth, oblique: how far a stroke runs in under the one
@@ -68,7 +82,9 @@ def columns(shape, ch, turn=0.0, ppm=10.0, least=0.6, short=0.17, depth=0.3, obl
     if not v: return None, dict(info, why='no strokes are known for it')
     m, back, f = upright(shape, turn)
     if m is None: return None, dict(info, why='nothing there')
-    E = RL.Edge(m); q = f * ppm; s, F, _ = SF.best_fit(E, v); cols, _ = CO.build(E, F, lo=least / 2 * q, short=short * q, depth=depth * q, oblique=oblique * q, show=show, hole=max(hole * q * q, 6.0)); bare, spill, _ = CO.measure(E, cols, short * q); info.update(fit=round(float(s), 3), bare=round(bare, 4), spill=round(spill, 4), strokes=len(cols))
+    E = RL.Edge(m); q = f * ppm
+    def make(F): c, _ = CO.build(E, F, lo=least / 2 * q, short=short * q, depth=depth * q, oblique=oblique * q, show=show, hole=max(hole * q * q, 6.0)); return (c, *CO.measure(E, c, short * q)[:2])
+    s, cols, bare, spill, lying = lay(E, v, make); info.update(fit=round(float(s), 3), bare=round(bare, 4), spill=round(spill, 4), lying=round(lying, 3), strokes=len(cols))
     if s < good and bare + spill > clean / 3 or bare + spill > clean: return None, dict(info, why=f'its strokes do not explain the shape (fit {s:.2f}, {bare:.1%} bare, {spill:.1%} beside it)')
     out = []; E0 = RL.Edge(shape) if f < 0.85 else None
     for n, c in enumerate(cols):

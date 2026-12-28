@@ -170,8 +170,18 @@ def handed_over(it, M, rgb, ppm, disc):
             if best is None or (q['p'], q.get('fit', 0.0)) > (best['p'], best.get('fit', 0.0)): best = q
     return best
 
+def _places(st, text):
+    """Where along the strip a reader sees each character of the text it is known to say: [x | None]"""
+    r = read.first() if read.script(text) != 'hangul' else (read.korean() or [None])[0]
+    if r is None or len(text) < 2: return None
+    got = r.read(st)[2]; a, b = ''.join(c[0] for c in got).upper(), text.upper(); out = [None] * len(text)
+    if len(a) != len(got): return None
+    for i, j, n in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
+        for k in range(n): out[j + k] = got[i + k][2]
+    return out
+
 def _finish(b, script, others, state):
-    parts, turn = find.split(b['mask'], b['line'], b['strip'], b['back'], b['text'])
+    parts, turn = find.split(b['mask'], b['line'], b['strip'], b['back'], b['text'], _places(b['strip'], b['text']))
     return dict(b, script=script, others=others, state=state, cells=[dict(ch=ch, ys=q[0], xs=q[1], turn=t) for ch, q, t in zip(b['text'], parts, turn) if q is not None])
 
 def words(M, ppm, art, told=None, most=60, rgb=None):

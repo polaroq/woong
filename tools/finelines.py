@@ -91,6 +91,65 @@ def drawn_widths(path, frame, H, W, lines, colour):
         mass = share.sum(1) * step / PPM; top = share.max(1, keepdims=True); half = ((share >= top / 2) & (top > 0.25)).sum(1) * step / PPM; out.append(float(np.median(np.where(half * ppm >= 2.5, np.maximum(half, mass), mass))))
     return out
 
+def _onward(X, at, ends, C, most, least, papers=(255.0, 0.0), there=None):
+    """The end of a line followed in the picture X (mixed) as long as as much of its colour C lies across it as a line `least` mm wide has - more of it than a blend of what lies on its two sides explains (amount: along the soft edge between black and
+    white runs a grey that nobody drew). at: place on the 10-px-per-mm map -> place in X (px).
+    A point only gets thinner: what is wider than the end it goes on from is another thing. there: mask of what the map has in this colour already; the line has arrived where it comes to it.
+    ends: [(last point, the way it goes (unit vector), width as read (mm))] -> [(further points (n, 2), how much of the colour lies across the line there (mm))]"""
+    du = 0.5; ds = 0.4 * PPM; n = len(ends); none = (np.zeros((0, 2)), np.zeros(0))
+    if not n: return []
+    c = np.array([q for q, _, _ in ends], float); d = np.array([q for _, q, _ in ends], float); r = np.array([w for _, _, w in ends], float) * PPM / 2 + 0.5 * PPM; way = [[] for _ in ends]; C = np.asarray(C, np.float32); go = np.arange(n); U = np.arange(-1.0, 1.0001, du / r.max())
+    while len(go) and len(way[go[0]]) * ds < most * PPM:
+        q = c[go] + ds * d[go]; nn = np.stack([-d[go, 1], d[go, 0]], 1); u = U[None] * r[go, None]; p = at(q[:, None] + u[..., None] * nn[:, None]).astype(np.float32); g = cv2.remap(X, p[..., 0], p[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE); k = max(int(round(2.0 / (U[1] - U[0]) / r.max())), 2)
+        A, B = g[:, :k].mean(1), g[:, -k:].mean(1); own = np.minimum(((A - C) ** 2).sum(1), ((B - C) ** 2).sum(1)) < 40.0 ** 2; f = lambda v: np.repeat(v[:, None], len(U), 1).reshape(-1, 4); x = g.reshape(-1, 4); two = np.repeat(((A - B) ** 2).sum(1) > 20.0 ** 2, len(U))
+        v = amount(x, eye(x, papers), f(A), f(B), two, C, papers)[0].reshape(len(go), -1); v = np.clip((v - 0.08) / 0.92, 0, 1)      # (less than 8 % is the noise of the picture)
+        w = v * r[go, None] * (U[1] - U[0]); m = w.sum(1); o = np.where(m > 1e-6, (w * u).sum(1) / np.maximum(m, 1e-6), 0.0); m = m / PPM; q = q + np.clip(o, -0.12 * PPM, 0.12 * PPM)[:, None] * nn; t = q - c[go]; t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]
+        ok = ~own & (m >= least) & (m <= 1.3 * np.maximum(np.array([way[j][-1][1] if way[j] else ends[j][2] for j in go]), 0.15)) & ((t * d[go]).sum(1) >= 0.8)       # (what lies beside it has its own colour: it has run into an area of that colour, there is no line there)
+        if there is not None: z = q.round().astype(int); on = there[z[:, 1].clip(0, there.shape[0] - 1), z[:, 0].clip(0, there.shape[1] - 1)]
+        else: on = np.zeros(len(go), bool)
+        for i, j in enumerate(go):
+            if ok[i] and on[i] and way[j]: way[j].append((q[i], way[j][-1][1]))
+            if on[i]: ok[i] = False
+            if ok[i]: way[j].append((q[i], m[i])); e = 0.6 * d[j] + 0.4 * t[i]; d[j] = e / np.hypot(*e); c[j] = q[i]
+        go = go[ok]
+    return [(np.array([q for q, _ in v]), np.array([m for _, m in v])) if len(v) * ds >= 0.6 * PPM else none for v in way]
+
+def further(path, frame, H, W, ends, colour, most=8.0, least=0.05):
+    """Where a drawn line goes on beyond the place where its reading ends. A line that runs out in a point is at its end thinner than a pixel of the picture: it is no line any more for the reading of colours, but its colour is still there, less and
+    less of it. It is followed as long as there is as much of it across the line as a line `least` mm wide has, and it goes on the way it goes.
+    ends: [(last point (px of the canvas), the way it goes (unit vector), width as read (mm))] -> [further points (n, 2), none if it ends there]"""
+    import vectorize as V
+    b, _, _, paper = V.load(path); al = cv2.imread(path, cv2.IMREAD_UNCHANGED) if paper is None else None; h, w = b.shape[:2]; fx, fy, fw, fh = frame or (0.0, 0.0, 1.0, 1.0)
+    X = mixed(b, None if al is None or al.ndim < 3 or al.shape[2] < 4 else cv2.resize(al[:, :, 3], (w, h), interpolation=cv2.INTER_AREA)); C = np.array([*colour[::-1], 255], np.float32); to = np.array([w / (W * fw), h / (H * fh)]); o = np.array([fx * W, fy * H])
+    return [q for q, _ in _onward(X, lambda p: (p - o) * to - 0.5, ends, C, most, least)]
+
+def tips(lbl, bgr, alpha, cen, ppm0, paper=None, thin=0.8, least=0.05):
+    """A shape that runs out in a point is at its end thinner than a pixel of the picture, and a map that gives a pixel the colour it has most of ends it there, bluntly: the last millimetres of a spike, a crease, the corner of an eye.
+    Its colour is still to be seen beyond that end, less and less of it: every thin end (up to `thin` mm) of every colour is followed in the picture to where it stops, and drawn into the map as wide as it is there (a pixel of the map at least).
+    -> map, mm added per colour"""
+    X = mixed(bgr, alpha if paper is None else None); out = np.ascontiguousarray(lbl.astype(np.int32)); mm = {}; k = ppm0 / PPM; C4 = solid_bgr(cen)
+    for c in range(len(cen)):
+        m = lbl == c
+        if not m.any(): continue
+        ys, xs = np.nonzero(m); y0, y1, x0, x1 = max(ys.min() - 2, 0), ys.max() + 3, max(xs.min() - 2, 0), xs.max() + 3; q = np.pad(m[y0:y1, x0:x1], 1); d = cv2.distanceTransform(q.astype(np.uint8), cv2.DIST_L2, 5); sk = skeletonize(q); xy, nodes, br = ST.trace(sk); at = {}; ends = []
+        for i, b in enumerate(br):
+            for e in ('a', 'b'):
+                if b[e] >= 0: at.setdefault(b[e], []).append((i, e))
+        for nn, v in at.items():
+            if len(v) != 1 or nodes[nn]['kind'] != 'end': continue
+            i, e = v[0]; p = xy[br[i]['pix']].astype(float); p = p if e == 'b' else p[::-1]
+            if len(p) < 0.6 * PPM: continue
+            w = 2 * float(d[int(p[-1][1]), int(p[-1][0])]) / PPM; j = min(int(PPM), len(p) - 1); way = p[-1] - p[-1 - j]; way /= max(np.hypot(*way), 1e-9)
+            if w > thin: continue
+            z = p[-1].copy(); n = 0
+            while n < 2 * PPM and q[min(max(int(round(z[1] + way[1])), 0), q.shape[0] - 1), min(max(int(round(z[0] + way[0])), 0), q.shape[1] - 1)]: z = z + way; n += 1
+            ends.append((z + [x0 - 1, y0 - 1], way, w))
+        for (z, _, _), (p, ms) in zip(ends, _onward(X, lambda p: (p + 0.5) * k - 0.5, ends, C4[c], 8.0, least, there=m)):
+            if not len(p): continue
+            v = np.vstack([z, p]); mm[c] = mm.get(c, 0.0) + _len(v) / PPM; pts = np.round(v * 16).astype(int)
+            for i in range(len(p)): cv2.polylines(out, [pts[i:i + 2].reshape(-1, 1, 2)], False, c, max(int(round(ms[i] * PPM)), 1), cv2.LINE_8, 4)
+    return out, mm
+
 def ridge(e, s=1.0):
     """The amount e as a landscape: -> strength (px: width x share of the colour), offset of the crest from the pixel's middle (x, y)"""
     g = lambda ox, oy: ndi.gaussian_filter(e, s, order=(oy, ox)); x, y, xx, yy, xy = g(1, 0), g(0, 1), g(2, 0), g(0, 2), g(1, 1); t = np.sqrt(((xx - yy) / 2) ** 2 + xy ** 2); mid = (xx + yy) / 2; lo, hi = mid - t, mid + t

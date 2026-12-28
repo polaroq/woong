@@ -4,7 +4,7 @@ side_paths   the parts of the outline that are the stroke's own edges, joined ac
 free_end     both rails run on along the outline to the end edge; the last stitch lies along it, a little before it
 stop_end     both rails run straight on under the stroke this one stops at; the last stitch lies along that stroke's edge
 pair         the stitches between the two rails: each at the same angle to both edges, turning evenly, no rail standing still"""
-import math, numpy as np
+import math, numpy as np, cv2
 import rails as RL
 
 def _u(v): return v / np.maximum(np.hypot(v[..., 0], v[..., 1]), 1e-9)[..., None]
@@ -219,15 +219,36 @@ def under_line(A, B, c, t, depth, w, edge=False, cap=1 / 3):
     if len(q) < 2: return (q, None) if edge else q
     k = min(4, len(q) - 1); z = np.vstack([q[0] + _u(q[0] - q[k]) * 3 * w, q, q[-1] + _u(q[-1] - q[-1 - k]) * 3 * w]); return (z, P_) if edge else z
 
-def pair(A, B, w, step=2.0, closed=False, calm=0.55, slow=0.64, most=2.0):
-    """The stitches between two rails (lines of points that run the same way): every stitch at the same angle to both edges, and the turning spread so that as little of
-    the stroke as can be runs with less than `slow` of its step on one side: there every second stitch is made shorter (0.25 mm at a spacing of 0.4 mm), which a bend needs
-    and a straight stroke does not. -> PL, PR"""
+def width_at(E, w):
+    """-> f(points): how wide the shape is there (px): twice the way to its nearest edge, the most within a third of a width round it (at a square end the stroke is no narrower than before it), and never
+    less than half of w, the stroke's usual width"""
+    if not hasattr(E, 'across'): E.across = 2 * cv2.distanceTransform(np.pad(E.m.astype(np.uint8), 1), cv2.DIST_L2, 5)[1:-1, 1:-1]
+    r = max(int(0.35 * w), 1); d = np.maximum(cv2.dilate(E.across, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))), 0.5 * w)
+    return lambda q: d[np.clip(np.round(q[..., 1]).astype(int), 0, E.H - 1), np.clip(np.round(q[..., 0]).astype(int), 0, E.W - 1)]
+
+def inner(t, whole, w, closed=False):
+    """How far a place t along a stroke of this length lies inside it: 0 at its ends (serifs, flared and square ends: a stitch there is as long as the end is wide, and still goes across the stroke), 1 from
+    1.75 stroke widths on: there a stitch much longer than the stroke is wide lies along it"""
+    return np.ones(np.shape(t)) if closed else np.clip((np.minimum(t, whole - t) / max(w, 1e-6) - 1.0) / 0.75, 0, 1)
+
+def _price(off, ratio, long_):
+    """What a stitch costs that is laid like this, after how hand punchers lay them (282 letters with bends of 18 hand-punched typefaces, 47,000 places). off: degrees off the square to its two edges:
+    up to 25 nearly free - they lean stitches to spread a turn, half of theirs are 7 or more off, a tenth more than 26 -, beyond 45 dear (one in fifty), beyond 60 as good as never (3 in a thousand);
+    ratio: how far the inner edge goes on against the outer one: below a third 3 in a hundred, standing still never; long_: its length over the width of the stroke there (away from the ends of strokes
+    hardly any of theirs is longer than 1.3 widths)"""
+    return np.maximum(np.interp(off, (0, 10, 20, 30, 40, 52, 90), (0, 0.05, 0.3, 1.0, 2.2, 4.0, 6.0)), np.interp(long_, (1.05, 1.3, 1.6, 2.0, 2.5, 3.5), (0, 0.6, 2.0, 3.5, 5.0, 7.0))) + np.interp(ratio, (0, 0.15, 0.3, 0.4, 0.5, 0.64, 1.0), (6.5, 4.5, 2.2, 1.0, 0.45, 0.1, 0.0))
+
+def pair(A, B, w, step=2.0, closed=False, wide=None, most=2.0, ink=None):
+    """The stitches between two rails (lines of points that run the same way): every stitch at the same angle to both edges, across the stroke and not along it, and the turning spread over so much of the
+    stroke that all in all it is laid the way hand punchers lay it (_price): neither do the stitches stand still on the inner side of a bend, nor do they lean over far in the straight parts beside it.
+    wide(points) -> the width of the stroke at these places (px); without it a stitch may be as long as the squareness to its two ends allows (the spine of a bold S filled from its left bow to its right
+    one: square to both bows, and along the spine). ink: the mask of the shape: a stitch that leaves it (across the inner corner of a serif) is not wanted. -> PL, PR"""
     A, B = _clean(A), _clean(B); sa, sb = _cum(A), _cum(B); la, lb = sa[-1], sb[-1]
     if la < 1e-6 or lb < 1e-6: n = max(int(max(la, lb) / step), 1) + 1; return RL._resample_n(A, n), RL._resample_n(B, n)
     na, nb = max(int(math.ceil(la / 2.0)), 2) + 1, max(int(math.ceil(lb / 2.0)), 2) + 1; ua, ub = np.linspace(0, la, na), np.linspace(0, lb, nb); a, b = _at(A, sa, ua), _at(B, sb, ub); r = max(1.5, 0.15 * w)
-    ta, tb = _u(_at(A, sa, np.minimum(ua + r, la)) - _at(A, sa, np.maximum(ua - r, 0))), _u(_at(B, sb, np.minimum(ub + r, lb)) - _at(B, sb, np.maximum(ub - r, 0)))
+    way_ = lambda p, s, u, l: _u(_at(p, s, np.minimum(u + r, l)) - _at(p, s, np.maximum(u - r, 0))); ta, tb = way_(A, sa, ua, la), way_(B, sb, ub, lb)
     V = b[None] - a[:, None]; L = np.hypot(V[..., 0], V[..., 1]); q = ((ta[:, None] + tb[None]) * V).sum(2) / (2 * np.maximum(L, 2.0)); c = q ** 2 + 0.04 * (L / w) ** 2
+    if wide is not None: c = c + 0.4 * np.clip(L / wide((a[:, None] + b[None]) / 2) - 1.15, 0, 3.0) ** 2 * inner((ua[:, None] + ub[None]) / 2, (la + lb) / 2, w, closed)
     D = np.full((na, nb), np.inf); F = np.zeros((na, nb), np.int8); D[0, 0] = 0.0; ka = la / (na - 1); kb = lb / (nb - 1); pen = 0.01
     for k in range(1, na + nb - 1):
         i = np.arange(max(0, k - nb + 1), min(na, k + 1)); j = k - i; x = np.full(len(i), np.inf); f = np.zeros(len(i), np.int8); ci = c[i, j]
@@ -236,7 +257,13 @@ def pair(A, B, w, step=2.0, closed=False, calm=0.55, slow=0.64, most=2.0):
         v = np.where(j > 0, D[i, j - 1] + (ci + pen) * kb, np.inf); z = v < x; x = np.where(z, v, x); f[z] = 2; D[i, j] = x; F[i, j] = f
     i, j = na - 1, nb - 1; way = [(i, j)]
     while i or j: f = F[i, j]; i, j = (i - 1, j - 1) if f == 0 else (i - 1, j) if f == 1 else (i, j - 1); way.append((i, j))
-    way = np.array(way[::-1]); x, y = ua[way[:, 0]], ub[way[:, 1]]; t = (x + y) / 2; n = max(int(t[-1] / 1.0), 8); g = np.linspace(0, t[-1], n + 1); dl = np.interp(g, t, x - y); dx = t[-1] / n; best = None; low = None; sg = calm * w
+    way = np.array(way[::-1]); x, y = ua[way[:, 0]], ub[way[:, 1]]; t = (x + y) / 2; n = max(int(t[-1] / 1.0), 8); g = np.linspace(0, t[-1], n + 1); dl = np.interp(g, t, x - y); dx = t[-1] / n; best = None; low = None; sg = (0.55 if closed else 0.25) * w
+    def cost(x, y):
+        """What the stitches from the places x of A to y of B are worth, all in all"""
+        p, z = _at(A, sa, x), _at(B, sb, y); v = z - p; l = np.hypot(*v.T); e, f = way_(A, sa, x, la), way_(B, sb, y, lb); off = np.degrees(np.arcsin(np.clip(np.abs(((e + f) * v).sum(1)) / np.maximum(2 * l, 2.0), 0, 1))); i, j = np.diff(x), np.diff(y); k = np.maximum(i, j)
+        out = 0.0
+        if ink is not None: q = (p[None] + np.linspace(0.08, 0.92, 9)[:, None, None] * v[None]).round().astype(int); out = 6.0 * (~ink[np.clip(q[..., 1], 0, ink.shape[0] - 1), np.clip(q[..., 0], 0, ink.shape[1] - 1)]).mean(0)[1:]
+        return float(((_price(off, 1.0, 1.0 + (l / wide((p + z) / 2) - 1.0) * inner((x + y) / 2, (la + lb) / 2, w, closed) if wide is not None else np.ones(len(l)))[1:] + out) * k + _price(0.0, np.minimum(i, j) / np.maximum(k, 1e-6), 1.0) * k).sum() / max(k.sum(), 1e-6))
     if closed: tr = (la - lb) / t[-1] * g; dl = dl - tr; dl[-1] = dl[0]
     while True:                                                      # the turning spread over more and more of the stroke
         r = int(math.ceil(3 * sg / dx)); k_ = np.exp(-0.5 * (np.arange(-r, r + 1) * dx / sg) ** 2); k_ /= k_.sum()
@@ -248,11 +275,11 @@ def pair(A, B, w, step=2.0, closed=False, calm=0.55, slow=0.64, most=2.0):
         v = np.convolve(z, k_, 'valid')
         if not closed: v = v + np.linspace(dl[0] - v[0], dl[-1] - v[-1], n + 1)
         if closed: v = v + tr
-        d_ = np.diff(v) / dx; a_, b_ = 1 + d_ / 2, 1 - d_ / 2; ratio = np.minimum(a_, b_) / np.maximum(np.maximum(a_, b_), 1e-6); bad = float((ratio < slow).mean()) + 0.25 * float(np.clip(0.3 - ratio, 0, None).mean()) + 0.02 * (sg / w - calm)
-        if low is None or bad < low - 1e-9: low, best = bad, v
-        if ratio.min() >= slow or sg >= most * w or closed: break
+        if closed: best = v; break
+        x, y = np.maximum.accumulate(np.clip(g + v / 2, 0, la)), np.maximum.accumulate(np.clip(g - v / 2, 0, lb)); x[-1], y[-1] = la, lb; k = cost(x, y) + 0.02 * sg / w
+        if low is None or k < low - 1e-9: low, best = k, (x, y)
+        if sg >= most * w: break
         sg += 0.15 * w
     if closed:
         x, y = np.maximum.accumulate(g + best / 2), np.maximum.accumulate(g - best / 2); s = np.concatenate([[0], np.cumsum(np.maximum(np.diff(x), np.diff(y)))]); m = max(int(math.ceil(s[-1] / step)), 8); h = np.linspace(0, s[-1], m + 1); PL, PR = _at(A, sa, np.interp(h, s, x) % la), _at(B, sb, np.interp(h, s, y) % lb); PL[-1], PR[-1] = PL[0], PR[0]; return PL, PR
-    x, y = np.maximum.accumulate(np.clip(g + best / 2, 0, la)), np.maximum.accumulate(np.clip(g - best / 2, 0, lb)); x[-1], y[-1] = la, lb
-    s = np.concatenate([[0], np.cumsum(np.maximum(np.diff(x), np.diff(y)))]); m = max(int(math.ceil(s[-1] / step)), 2); h = np.linspace(0, s[-1], m + 1); return _at(A, sa, np.interp(h, s, x)), _at(B, sb, np.interp(h, s, y))
+    x, y = best; s = np.concatenate([[0], np.cumsum(np.maximum(np.diff(x), np.diff(y)))]); m = max(int(math.ceil(s[-1] / step)), 2); h = np.linspace(0, s[-1], m + 1); return _at(A, sa, np.interp(h, s, x)), _at(B, sb, np.interp(h, s, y))

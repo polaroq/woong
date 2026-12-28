@@ -209,14 +209,27 @@ def best_fit(E, layouts, good=0.945, starts=STARTS, keep=2):
         R = []
         for l, st in enumerate(layouts):
             M = Model(st)
-            for i, kw in enumerate(starts): r = fit(E, M, rounds=14, points=170, wide=wd, **kw); R.append((score(r, E.m), l, i, M))
+            for i, kw in enumerate(starts): r = fit(E, M, rounds=14, points=170, wide=wd, **kw); R.append((score(r, E.m), l, i, M, r))
         R.sort(key=lambda q: -q[0])
-        for s0, l, i, M in R[:keep]:
-            r = fit(E, M, wide=wd, **starts[i]); s = score(r, E.m)
+        for s0, l, i, M, r0 in R[:keep]:
+            r = fit(E, M, wide=wd, **starts[i]); s = score(r, E.m); r.update(rough=r0, ways=R, wide=wd)
             if best is None or s > best[0] + (0.01 if n else 0): best = (s, r, f'{l}{"abcdefg"[i]}{n or ""}')
             if best[0] >= good: break
         if best[0] >= good - 0.035: break
     return best
+
+def same(F, G, tol=0.3):
+    """Two fits lay the character the same way: the same template, no place of it further apart than tol of the strokes' half width"""
+    return F['M'] is G['M'] and float(np.hypot(*(F['P'] - G['P']).T).max()) <= tol * F['h0']
+def others(E, F, less=0.08, most=5, starts=STARTS):
+    """The other ways the character was laid on the drawing in best_fit, the best first, each of them once, with care -> (overlap, fit); only those that explain the drawing nearly as well as F (`less` worse at most)"""
+    s = score(F, E.m); seen = [F['rough']]; done = [F]
+    for s0, l, i, M, r0 in F['ways']:
+        if s0 < s - less - 0.06 or len(done) > most: return
+        if any(same(r0, q) for q in seen): continue
+        seen.append(r0); r = fit(E, M, wide=F['wide'], **starts[i]); s1 = score(r, E.m)
+        if s1 < s - less or any(same(r, q) for q in done): continue
+        done.append(r); yield s1, r
 
 def quick(E, layouts):
     """How well this character could explain the drawing, roughly and about eight times faster than best_fit: enough to tell one reading from another"""

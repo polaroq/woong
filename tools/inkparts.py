@@ -139,8 +139,11 @@ def ribbons(r, ink, W0, front, G_of=None, grounds_on=None):
     def put(P, h, a, b, k): discs.append(dict(P=np.asarray(P, float), h=np.asarray(h, float), a=np.asarray(a), b=np.asarray(b), k=k))
     def mine(P, h, k):
         for p, h_ in zip(P, h): cv2.circle(K, (int(round(p[0])), int(round(p[1]))), int(round(h_)), k + 1, -1)
+    D = 2 * cv2.distanceTransform(np.pad(ink.astype(np.uint8), 1), cv2.DIST_L2, 5)[1:-1, 1:-1]
     for k, m in r['mids'].items():
         if not m['con'].any(): continue
+        x = m['f'] == ZONE                                          # on its way through a place where lines meet its width is not measured but taken from before and behind; a place much broader than lines that meet (a nose) is no such place
+        if x.any(): q = m['C'].round().astype(int); d_ = D[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)]; m['w'] = np.where(x & (d_ > 2.0 * W0) & (d_ > m['w']), d_, m['w'])
         q = m['C'].round().astype(int); m['dark'] = dark = np.zeros(len(q), bool) if G_of is None else G_of[q[:, 1].clip(0, H - 1), q[:, 0].clip(0, W - 1)] > 0; own, out, base = own_width(m, W0, dark); m['own'], m['out'], m['base'] = own, out, base
         if not (dark & m['con']).any() and (m['con'] & ~out & m['ok']).sum() * ST.STEP < W0 and not (m['con'] & ~out & ~m['tail']).any(): m['con'] = np.zeros(len(own), bool); continue      # nowhere drawn as a line: dark that meets a colour, no contour
         go = m['con'] & ~m['tail']; calm = go & ~out; put(m['C'][calm], m['w'][calm] / 2, m['a'][calm], m['b'][calm], k); mine(m['C'][calm], m['w'][calm] / 2, k); c_ = calm & m['ok']; calm_p.append(m['C'][c_]); calm_w.append(m['w'][c_])
@@ -345,6 +348,30 @@ def _edge(L, lab, n, *of):
         for v, m in zip(out, of): v += np.bincount(p[e], np.roll(m, *a)[e], minlength=n + 1)
     return [v / np.maximum(tot, 1) for v in out]
 
+def ground_between(on, L, D):
+    """What lies between two dark marks that stand on an area of its own colour is no light line: it is that area, seen between them (the white between the brow and the eye of an eagle drawn in black on a white ground). Sewn as a line on top of
+    the dark it would lie on its own ground as a ridge. Told by the far side of the dark: the dark that is within `fill_min_width_mm` of the strip is bounded for `ground_round_share` of its edge by a broad area of the strip's colour. (The light edge
+    of a scale lies on a dark body that goes on.) -> the lines that are left"""
+    if not on.any(): return on
+    rest = L & ~on; lab, _ = ndi.label(rest, _K3); b = np.unique(lab[_opened(rest, R('fill_min_width_mm'))]); b = b[b > 0]
+    if not len(b): return on
+    G = np.isin(lab, b); lab, k = ndi.label(on, _K3); out = on.copy(); r = R('fill_min_width_mm') * PPM; H, W = on.shape
+    for i, sl in enumerate(ndi.find_objects(lab), 1):
+        bx = _box(sl, int(r) + 3, H, W); q = lab[bx] == i
+        if not (G[bx] & (cv2.dilate(q.astype(np.uint8), _K3) > 0)).any(): continue      # (it opens into that area; shut in by the dark all round it is a light mark on it: the shine on a nose)
+        dark = D[bx] & (cv2.distanceTransform((~q).astype(np.uint8), cv2.DIST_L2, 5) <= r); l2, _ = ndi.label(dark | q, _K3); dark &= l2 == l2[q][0]
+        rim = (cv2.dilate(dark.astype(np.uint8), _K3) > 0) & ~dark & ~q
+        if rim.any() and (rim & G[bx]).sum() >= R('ground_round_share') * rim.sum(): out[bx] &= ~q
+    return out
+
+def shut_in(L, D, wide):
+    """The short ones of them: a light mark with the dark all round it, narrower than `dark_line_close_mm` - it cannot stay open between two sewn parts - and at one side of it at least (`dark_line_wide_share` / 2 of its edge) that dark is
+    no line but a surface: the shine on a black nose, the slot between two toes, a slit eye. What a drawn line goes round (the white of an eye with its outline, what is seen of a body between three rings) is a field and stays one. -> mask"""
+    lab, k = ndi.label(L, _K3); out = np.zeros(k + 1, bool)
+    if not k: return out[lab]
+    d = cv2.distanceTransform(np.pad(L.astype(np.uint8), 1), cv2.DIST_L2, 5)[1:-1, 1:-1]; w = np.atleast_1d(ndi.maximum(d, lab, range(1, k + 1))) * 2 / PPM; a = np.bincount(lab.ravel(), minlength=k + 1)[1:] / PPM ** 2; dark, broad = _edge(L, lab, k, D, wide)
+    out[1:] = (w <= R('dark_line_close_mm')) & (a >= R('speck_max_mm2')) & (dark[1:] >= 0.95) & (broad[1:] >= R('dark_line_wide_share') / 2); return out[lab]
+
 def lines_on_dark(L, D):
     """Any colour can draw lines, not only the line colour: the light edges of the scales of a dark fish, the light lines in a dark wave. Such a line is a narrow strip of a light colour with the dark on both of its sides, and
     that dark is no line itself. Sewn as an area with the dark laid beside it, it closes (openings under 0.8-1 mm do); it is sewn on top of the dark, which goes through under it.
@@ -363,8 +390,9 @@ def lines_on_dark(L, D):
     n = len(br); dark, broad = _edge(L, own, n, D, wide); w = np.zeros(n + 1); w[1:] = [2 * float(np.median(d[xy[b['pix']][:, 1], xy[b['pix']][:, 0]])) / PPM for b in br]; s = R('dark_line_wide_share')
     on = ((dark >= R('dark_line_edge_share')) & ((broad >= s) | ((w <= R('dark_line_close_mm')) & (broad >= s / 2))))[own] & T; lab, k = ndi.label(on, _K3); ln = np.bincount(lab[sk & on], minlength=k + 1) / PPM
     mid = np.zeros(k + 1); mid[1:] = np.atleast_1d(ndi.median(d, np.where(sk, lab, 0), range(1, k + 1))) * 2 / PPM if k else 0; keep = (ln >= R('dark_line_min_mm')) & (ln >= 4 * mid); keep[0] = False; on &= keep[lab]
+    small = shut_in(L, D, wide); on |= small
     if not on.any(): return on
-    lab, k = ndi.label(L & ~on, _K3); by = np.unique(lab[(cv2.dilate(on.astype(np.uint8), _K3) > 0) & (lab > 0)]); dark, broad = _edge(L, lab, k, D, wide); stay = np.zeros(k + 1, bool); stay[by] = (dark[by] >= R('dark_line_edge_share')) & (broad[by] >= s / 2); stay[1:] &= np.atleast_1d(ndi.maximum(d, lab, range(1, k + 1))) * 2 / PPM <= R('detail_on_top_max_mm') if k else True; return on | stay[lab]
+    lab, k = ndi.label(L & ~on, _K3); by = np.unique(lab[(cv2.dilate(on.astype(np.uint8), _K3) > 0) & (lab > 0)]); dark, broad = _edge(L, lab, k, D, wide); stay = np.zeros(k + 1, bool); stay[by] = (dark[by] >= R('dark_line_edge_share')) & (broad[by] >= s / 2); stay[1:] &= np.atleast_1d(ndi.maximum(d, lab, range(1, k + 1))) * 2 / PPM <= R('detail_on_top_max_mm') if k else True; return ground_between(on | stay[lab], L, D)
 
 def lines_drawn(L, broad, drawn=None):
     """The lines of a colour: a drawing can be made with several pens - cream veins, and a dark contour round every petal. First the pieces that are nothing but lines. Hardly anything of such a piece is as wide as `thin_satin_below_mm`; it is
@@ -387,6 +415,14 @@ def lines_drawn(L, broad, drawn=None):
             mid = np.zeros(k + 1); mid[1:] = np.atleast_1d(ndi.median(d, np.where(sk, lab, 0), range(1, k + 1))) * 2 / PPM if k else 0; ok = (ln >= R('dark_line_min_mm')) & (ln >= 4 * mid); ok[0] = False; out |= ok[lab]; long += float(ln[ok].sum()) * PPM
     return out if long >= R('pen_line_least_mm') * PPM else none      # (one short piece is a crumb of the colour, not a pen)
 
+def line_like(comp, W0):
+    """Per colour piece: is it nothing but a line (no wider for the most part than a line of the picture may swell, and eight times as long as that)?"""
+    n = int(comp.max()); area = np.bincount(comp.ravel(), minlength=n + 1).astype(float); out = np.zeros(n + 1, bool)
+    for i, sl in enumerate(ndi.find_objects(comp), 1):
+        if sl is None or max(sl[0].stop - sl[0].start, sl[1].stop - sl[1].start) < 4 * W0: continue
+        ln = float(skeletonize(np.pad(comp[sl] == i, 1)).sum()); w = area[i] / max(ln, 1.0); out[i] = w <= 1.7 * W0 and ln >= 8 * w
+    return out
+
 def judge(L, k, ink, Z, PA, PB, near, W0, asked, alike, gnd, alone, strokes_of, one_column, comp=None, on_it=None):
     """3b. Every part as one piece: what it lies on, what it is, how it is sewn.
     asked: [dict(x, y, wish 'fill' | 'satin' | None, name, on [labels], ground)] - what the judge said about the dark place at a point; that comes first.
@@ -408,9 +444,10 @@ def judge(L, k, ink, Z, PA, PB, near, W0, asked, alike, gnd, alone, strokes_of, 
       like parts of like things are sewn alike: the way of the greater part of them - those at least `fill_min_width_mm` wide, below that a satin is right whatever is beside it
     -> [dict(id, bx, read, on, as, why ...)]"""
     H, W = ink.shape; out = []; plain, narrow, least, wide = R('satin_max_width_mm'), R('fill_narrow_part_mm'), R('fill_min_width_mm'), R('wide_dark_mm'); w0 = (W0 or 0.0) / PPM; said = spoken_of(L, asked)
+    slim = None if comp is None or not W0 else line_like(comp, W0)    # (pieces that are lines themselves: a mark lies on what is behind them)
     for j, sl in enumerate(ndi.find_objects(L, k), 1):
         if sl is None: continue
-        bx = _box(sl, 3, H, W); q = L[bx] == j; ring = (cv2.dilate(q.astype(np.uint8), _K3) > 0) & ~q; z = Z[bx] & ring; o = ring & ~ink[bx]; v = near[bx][o]; w = v[v != CLOTH]; a, b = PA[bx][z], PB[bx][z]; g = (a > 0) & (b > 0); u = np.concatenate([a[g], b[g]]); u = u[u != CLOTH]
+        bx = _box(sl, 3, H, W); q = L[bx] == j; ring = (cv2.dilate(q.astype(np.uint8), _K3) > 0) & ~q; z = Z[bx] & ring; o = ring & ~ink[bx]; v = near[bx][o]; w = v[(v != CLOTH) & ~slim[comp[bx][o]]] if slim is not None else v[v != CLOTH]; w = w if len(w) else v[v != CLOTH]; a, b = PA[bx][z], PB[bx][z]; g = (a > 0) & (b > 0); u = np.concatenate([a[g], b[g]]); u = u[u != CLOTH]
         p = dict(id=j, bx=bx, read=q, area=float(q.sum()) / PPM ** 2, widest=_wide(q), on=int(np.bincount(w).argmax()) if len(w) else int(np.bincount(u).argmax()) if len(u) else None, along=_run(z), cloth=_run(o & (near[bx] == CLOTH)), said=None, name=None, ground=0, asked=None); out.append(p)
         for i in said.get(j, []):
             e = asked[i]
@@ -467,9 +504,10 @@ def judge(L, k, ink, Z, PA, PB, near, W0, asked, alike, gnd, alone, strokes_of, 
                 elif S >= A and p['as'] == 'area' and p['can']: p['as'], p['like'], p['why'] = p['sat'], True, f'most of its like are satin ({S:.0f} of {A + S:.0f} mm2): sewn like them'
     return out
 
-def bands(num, owner, always, ink, near, comp, W0, calm):
+def bands(num, owner, always, ink, near, comp, W0, calm, crisp=()):
     """4. The contour runs on along the edge of what was taken out of the line work (num: its number per pixel; owner: {number: the things it belongs to}).
     Along the cloth, if a contour arrives at one end at least; beside another thing if one arrives at both; around what is in `always` (a declared ground, which has its contour in it) everywhere.
+    A satin of its own (crisp) has a clean edge by itself, a tatami has steps: beside another thing the contour runs on along a satin only where it stops short of nothing but its foot (the base of a stripe), not round its body (a nose).
     Around a thing that lies on it (half of its edge or more is that dark place: an eye, a dot) there is none. It is as wide as the contours that arrive there, and W0 in between.
     -> mask, rows"""
     H, W = ink.shape; B = np.zeros((H, W), np.uint8); rows = []; E = RL.edge_of(ink); tree = cKDTree(calm[0]) if len(calm[0]) else None; base = 0; on_it = {}
@@ -495,7 +533,8 @@ def bands(num, owner, always, ink, near, comp, W0, calm):
                     dd, j = tree.query(P[i[e]] - O[i[e]] * W0 / 2, distance_upper_bound=2.5 * W0) if tree is not None else (np.inf, 0); we = W0
                     if np.isfinite(dd): got += 1; we = float(np.clip(calm[1][j], W0 / 1.8, 1.6 * W0))
                     ends.append(we); x = t if e == 0 else t[-1] - t; w = w + (we - W0) * np.clip(1 - x / (4 * W0), 0, 1)
-                go = free or got >= (1 if side == 'cloth' else 2); rows.append(dict(at_mm=(P[i[len(i) // 2]] / PPM).round(1).tolist(), length_mm=round(ln / PPM, 1), width_mm=[round(x / PPM, 1) for x in ends] or round(W0 / PPM, 1), side=side, outline=bool(go), why='the outline of a ground' if free else f'a contour arrives at {got} of its ends'))
+                if side != 'cloth' and not free and got >= 2 and np.isin(a[i], list(crisp)).mean() >= 0.5: j = int(np.bincount(a[i]).argmax()); got = got if ln <= 0.35 * float((a == j).sum()) * L_ / n else -1
+                go = free or got >= (1 if side == 'cloth' else 2); rows.append(dict(at_mm=(P[i[len(i) // 2]] / PPM).round(1).tolist(), length_mm=round(ln / PPM, 1), width_mm=[round(x / PPM, 1) for x in ends] or round(W0 / PPM, 1), side=side, outline=bool(go), why='the outline of a ground' if free else 'the edge of a satin of its own: it is its own outline' if got < 0 else f'a contour arrives at {got} of its ends'))
                 if not go: continue
                 Q = P[i] - O[i] * (w / 2)[:, None]
                 for c, h in zip(Q, w / 2): cv2.circle(B, (int(round(c[0] * 16)), int(round(c[1] * 16))), int(round(h * 16)), 1, -1, cv2.LINE_8, 4)
@@ -515,6 +554,27 @@ def reach(G, ink, W0, asked):
         more = (c | ink[bx] & (ndi.distance_transform_edt(~c) <= 1.7 * W0 / 2 + 1.5)) & (g == 0); lb, m = ndi.label(more & c, _K3)
         if not m or np.bincount(lb.ravel())[1:].max() < (1.7 * W0) ** 2: continue
         g[more] = i; ys, xs = np.nonzero(more); rows.append(dict(what='the ground goes on', ground=i, at_mm=[round((bx[1].start + float(xs.mean())) / PPM, 1), round((bx[0].start + float(ys.mean())) / PPM, 1)], area_mm2=round(float(more.sum()) / PPM ** 2, 1)))
+    return rows
+
+def within(G, ink, near_piece, W0, grounds, asked, gnd=None):
+    """A dark ground that the judge named by a place of it is what can be reached from there through the dark. What lies on it is named with it, and one of these things may be a line that goes round a figure (the white outline of a dog
+    on a black disc): the dark on the far side of that line is the figure's - its contour, its nose - and no ground, although it touches the same line. So the ground ends where the way through the dark from its named place is longer than
+    `ground_way_mm` past the last broad place of it. What has nothing but things of this ground round it stays with it. G is changed in place, and gnd (the ground on which the piece lies, per pixel)
+    beside what is no ground: such a line lies on the ground on its far side only. -> rows"""
+    H, W = ink.shape; core = _opened(ink, 1.7 * W0 / PPM); lab, k = ndi.label(core, _K3); rows = []; r_ = int(round(R('judge_point_reach_mm') * PPM))
+    for i, g in enumerate(grounds, 1):
+        at = [(min(max(int(q['y']), 0), H - 1), min(max(int(q['x']), 0), W - 1)) for q in asked if q['ground'] == i]; own = set()
+        for y, x in at: v = lab[max(y - r_, 0):y + r_ + 1, max(x - r_, 0):x + r_ + 1]; own |= {int(lab[y, x])} if lab[y, x] else set(np.unique(v[v > 0]).tolist())
+        if not own: continue
+        got = np.isin(lab, sorted(own)).astype(np.uint8); ink_ = ink.astype(np.uint8)
+        for _ in range(int(R('ground_way_mm') * PPM)): got = cv2.dilate(got, _K3) & ink_
+        lost, n = ndi.label((G == i) & (got == 0), _K3); mine = np.isin(near_piece, g['pieces'])
+        for j, sl in enumerate(ndi.find_objects(lost), 1):
+            bx = _box(sl, 2, H, W); q = lost[bx] == j; ring = (cv2.dilate(q.astype(np.uint8), _K3) > 0) & ~q & ~ink[bx]
+            if ring.any() and mine[bx][ring].mean() > 0.9: continue
+            G[bx][q] = 0
+            if gnd is not None: gnd[bx][ring & (gnd[bx] == i)] = 0
+            if q.sum() >= PPM ** 2: ys, xs = np.nonzero(q); rows.append(dict(what='not that ground: a line lies between', ground=i, at_mm=[round((bx[1].start + float(xs.mean())) / PPM, 1), round((bx[0].start + float(ys.mean())) / PPM, 1)], area_mm2=round(float(q.sum()) / PPM ** 2, 1)))
     return rows
 
 def split(ink, near, comp, grounds=(), front=None, asked=(), alike=None, whole=None, strokes_of=None, one_column=None, thing=None, debug=None, field=None, lit=()):
@@ -538,7 +598,7 @@ def split(ink, near, comp, grounds=(), front=None, asked=(), alike=None, whole=N
     if up:                                                          # what lies on a dark surface is lifted off, and the dark is read whole
         q = np.isin(comp, up); ink = ink | q; v = np.where(q, 0, comp); ix = ndi.distance_transform_edt(np.where(ink, 0, near) == 0, return_distances=False, return_indices=True); near = near[ix[0], ix[1]]
         ix = ndi.distance_transform_edt(v == 0, return_distances=False, return_indices=True); near_piece = v[ix[0], ix[1]]; r = lines(ink, near, front); sides(r, near, None if field is None else field[near_piece]); W0 = usual_width(r, thing) or W0
-    if W0 is not None and len(grounds): rows += [dict(x, name=grounds[x.pop('ground') - 1].get('name')) for x in reach(G, ink, W0, asked)]
+    if W0 is not None and len(grounds): rows += [dict(x, name=grounds[x.pop('ground') - 1].get('name')) for x in within(G, ink, near_piece, W0, grounds, asked, gnd) + reach(G, ink, W0, asked)]
     if W0 is not None: Z, PA, PB, calm, sw = ribbons(r, ink, W0, front, G, on_of); rows += [dict(x, what='a contour that swells') for x in sw]
     L, k = parts(ink & (G == 0), Z); on_it = {}
     on_a_ground = np.zeros((H, W), np.int32) if whole is None else whole[comp]
@@ -553,8 +613,8 @@ def split(ink, near, comp, grounds=(), front=None, asked=(), alike=None, whole=N
         rows.append(dict(what='a part of the line colour', at_mm=[round((p['bx'][1].start + p['bx'][1].stop) / 2 / PPM, 1), round((p['bx'][0].start + p['bx'][0].stop) / 2 / PPM, 1)], on=p['on'], kind=p['kind'], area_mm2=round(p['area'], 1), widest_mm=round(p['widest'], 1), body_share=round(p['body'], 2), column_mm=round(float(p['wcol']), 1), along_a_contour_mm=round(p['along'], 1), on_cloth_mm=round(p['cloth'], 1), read_as=p['as'], name=p['name'], judge=p['said'], like=bool(p.get('like')), why=p['why']))
         if p['as'] == 'line': continue
         if p['ground']: num[p['bx']][p['read']] = p['ground']; continue
-        n += 1; num[p['bx']][p['read']] = n; info[n] = {'as': p['as'], 'on': [p['on']] if p['on'] is not None else [], 'kind': p['kind'], 'name': p['name'], 'ground': 0, 'asked': p['asked'], 'lies': p['lies'] if p['surface'] else [], 'row': rows[-1]}
-    if W0 is not None and n: B, br = bands(num, {i: v['on'] for i, v in info.items()}, set(range(1, ng + 1)), ink, near, comp, W0, calm); rows += [dict(x, what='the contour runs on along a dark place') for x in br]; num[B] = 0
+        n += 1; num[p['bx']][p['read']] = n; info[n] = {'as': p['as'], 'on': [p['on']] if p['on'] is not None else [], 'kind': p['kind'], 'name': p['name'], 'ground': 0, 'asked': p['asked'], 'lies': p['lies'] if p['surface'] or p['as'] == 'area' else [], 'row': rows[-1]}
+    if W0 is not None and n: B, br = bands(num, {i: v['on'] for i, v in info.items()}, set(range(1, ng + 1)), ink, near, comp, W0, calm, [i for i, v in info.items() if v['as'] == 'satin']); rows += [dict(x, what='the contour runs on along a dark place') for x in br]; num[B] = 0
     else: B = np.zeros((H, W), bool)
     for i in range(1, n + 1):                                       # what is left of it beside its contours: where no tatami lies (between two contours, a tuft) it is line work; its own tips stay with it
         m = num == i; sl = ndi.find_objects(m.astype(np.uint8))[0] if m.any() else None
@@ -568,5 +628,10 @@ def split(ink, near, comp, grounds=(), front=None, asked=(), alike=None, whole=N
             b2 = _box(sl, 2, *q.shape); t = lab[b2] == j; rg = (cv2.dilate(t.astype(np.uint8), _K3) > 0) & ~t; f = float((rg & ln[b2]).sum()) / max(int(rg.sum()), 1)
             if f >= 0.5 and t.sum() >= 4: num[bx][b2][t] = 0
     if up: num[~drawn] = 0                                          # (what was lifted off lies there again)
-    if debug is not None: debug.update(r=r, W0=W0, Z=Z, L=L, parts=got, B=B)
+    held = {}                                                       # light marks that lie on a satin of the line colour, or on its line work (0): that goes through under them, and they are sewn after it
+    for i, sl in enumerate(ndi.find_objects(comp), 1) if up else ():
+        if i not in up or sl is None: continue
+        bx = _box(sl, 2, H, W); q = comp[bx] == i; c = np.bincount(num[bx][(cv2.dilate(q.astype(np.uint8), _K3) > 0) & ~q & drawn[bx]]); m = int(c.argmax()) if len(c) else -1
+        if m == 0 or m > 0 and info[m]['as'] == 'satin': held[i] = m
+    if debug is not None: debug.update(r=r, W0=W0, Z=Z, L=L, parts=got, B=B, held=held)
     return num, info, rows

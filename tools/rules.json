@@ -296,9 +296,9 @@
   "note": "T2, T3: lettering 4-6 mm high is sewn with a run-stitch font; applied to clusters whose strokes are under 1.5 mm; such 1.0-1.5 mm strokes are drawn as two run lines along their edges, which is my own way of doing S2 (run twice)"
  },
  "run_tolerance_mm": {
-  "value": 0.1,
-  "source": "own limit",
-  "note": "how far a run stitch may cut a curve (the \"chord gap\" of Wilcom, whose help gives no default); Ink/Stitch default is 0.2"
+  "value": 0.075,
+  "source": "measured: 5,610 arcs of run lines in 266 machine files; on curves of 1.5-6 mm radius the stitches leave the curve by 0.05 / 0.08 / 0.12 mm (quarter, middle, three quarters)",
+  "note": "how far a run stitch may cut a curve (the \"chord gap\" of Wilcom, whose help gives no default); Ink/Stitch default is 0.2. Was 0.1. At 3 mm radius a stitch is 1.3 mm long then (real files 1.05-1.95)"
  },
  "blob_solidity": {
   "value": 0.88,
@@ -1694,5 +1694,60 @@
   "value": 0.8,
   "source": "own limit (a thread 11 mm long lay across the rows of a finished petal)",
   "note": "fan.py: so much of a move between two rows may lie across rows that are sewn already (at more than 25 degrees to them); more than that, and the thread takes the way under rows that are sewn later, or along the rows"
+ },
+ "on_rim_touch_share": {
+  "value": 0.4,
+  "source": "own",
+  "note": "layers.with_beside: a small thing lies ON a round one at its rim (the shine along the edge of a knob, an eye, a button) if at least this share of its own edge runs along it; the round thing then goes through under it. A crescent along the rim touches the disc with its inner side only: a little less than half of its edge"
+ },
+ "on_rim_max_share": {
+  "value": 0.35,
+  "source": "own",
+  "note": "layers.with_beside: such a thing is at most this large against the one it lies on"
+ },
+ "on_rim_round_min": {
+  "value": 0.8,
+  "source": "own",
+  "note": "layers.with_beside: ... and the two together are round: 4 pi area / perimeter^2 (1: a circle, 0.79: a square)"
+ },
+ "line_taper_min_mm": {
+  "value": 3.0,
+  "source": "own",
+  "note": "strokes.taper: a run line that runs out in a point gets fewer threads there: its last piece is cut off and sewn with the threads of its own drawn width if it is at least this long and a class thinner than the rest (hairline / thin / bold, run_fine_below_mm, run_bold_from_mm). 'One tapered satin on top, finished with a run to the point' (jagged_edges_points_and_tips.md, section 5) is the same thing for satins"
+ },
+ "dot_ring_share": {
+  "value": 0.85,
+  "source": "own",
+  "note": "vectorize.dots: so much of what goes round a small spot has to stand out from it"
+ },
+ "dot_contrast_de": {
+  "value": 37.0,
+  "source": "own, measured on three drawings",
+  "note": "vectorize.dots: a drawn dot is at least so far from the colours round it (CIELAB): the dots of two octopuses and a bulldog 40-100, crumbs of shading in the dark of one of them 33"
+ },
+ "dot_core_de": {
+  "value": 15.0,
+  "source": "own",
+  "note": "vectorize.dots: and if the third of it that comes nearest to its colour is on average no farther than this from it: a blur has no pure middle"
+ },
+ "ground_round_share": {
+  "value": 0.6,
+  "source": "own",
+  "note": "inkparts.ground_between: a light strip between dark marks is the ground they stand on if so much of the far edge of that dark borders on a broad area of the strip's colour"
+ },
+ "dot_least_mm": {
+  "value": 0.65,
+  "source": "measured + own",
+  "note": "punch.min_dot: a dot drawn smaller than this is sewn this large: three threads side by side. Real files: the smallest things that stand by themselves measure 0.5-0.8 mm between the needle holes"
+ },
+ "dot_by_hand_mm": {
+  "value": 1.5,
+  "source": "measured + own",
+  "note": "punch.min_dot, spot_path: a dot up to this size is laid stitch by stitch, as large as it is drawn (dots of 0.8-1.2 mm in 28 real files: 12-14 stitches, 4-5 of them long); from here on a satin"
+ },
+ "ground_way_mm": {
+  "value": 5.0,
+  "source": "own (the width in which a tatami has room, fill_min_width_mm)",
+  "note": "how far a dark ground that the judge named goes on through the dark past its last broad place; the dark on the far side of a light line that goes round a figure on it is the figure's"
  }
 }

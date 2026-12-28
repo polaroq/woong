@@ -35,7 +35,7 @@ meet in hubs.
 Every hub is crossed by a stroke or is a dot, so nothing is left to patch: what no column covers is reported (rest), not
 filled in. Strokes under run_max_width_mm and small thin lettering are run drawings.
 Raster is 10 px/mm; a half width h is the distance from the middle to the edge of the shape (distance transform - 0.5)."""
-import copy, json, math, os
+import contextlib, copy, json, math, os
 import numpy as np, cv2
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
@@ -47,6 +47,12 @@ from lettering import sew as SW
 HERE = os.path.dirname(os.path.abspath(__file__))
 RULES = json.load(open(os.path.join(HERE, 'rules.json')))
 def R(k): return RULES[k]['value']
+@contextlib.contextmanager
+def said(**kw):
+    """Other values of some rules for one reading: the strokes of a letter are satin down to the narrowest one, like those of the other letters of its word"""
+    old = {k: RULES[k] for k in kw}; RULES.update({k: dict(old[k], value=v) for k, v in kw.items()})
+    try: yield
+    finally: RULES.update(old)
 RL.NOTCH = R('notch_turn_deg')
 PPM = 10.0
 STEP = 2.0                                                          # px between samples along a stroke
@@ -968,6 +974,84 @@ def as_drawn(nets, measure):
         for i in v: o['drawn'][i] = round(float(w), 3); o['threads'][i] = 0 if w < cut[0] else 2 if w >= cut[1] else 1
     for o in todo: del o['_mid']
     return cut
+
+def _free_ends(o):
+    """The ends of a run drawing that touch nothing: [(which line, 0 its beginning | 1 its end, node)]"""
+    deg = np.bincount([n for a, b, _ in o['edges'] for n in (a, b)], minlength=len(o['nodes'])); return [(k, e, n) for k, (a, b, p) in enumerate(o['edges']) for e, n in ((0, a), (1, b)) if deg[n] == 1 and len(p) > 1]
+
+def corners(nets):
+    """The point of a corner is no line: where a drawn line turns sharply its outline runs out in a point, and the middle line of the ink sends a spur into it. Two arms meet there, and the needle turns where they meet - the spur
+    (as long as such a point is: half the line's width over the sine of half the angle) is not sewn. -> how many"""
+    n_ = 0
+    for o in nets:
+        while True:
+            at = {}; w = o['wide']
+            for k, (a, b, p) in enumerate(o['edges']): p = np.asarray(p, float); at.setdefault(a, []).append((k, p)); at.setdefault(b, []).append((k, p[::-1]))
+            gone = None
+            for n, v in at.items():
+                if len(v) != 3: continue
+                way = {}
+                for k, p in v: s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))]); j = min(max(int(np.searchsorted(s, 1.5 * PPM)), 1), len(p) - 1); way[k] = (unit(p[j] - p[0]), s[-1] / PPM)
+                for k, p in v:
+                    a, b, _ = o['edges'][k]; far = b if a == n else a
+                    if len(at.get(far, ())) != 1 or a == b or len({q for q, _ in v}) != 3: continue
+                    (d1, _), (d2, _) = (way[q] for q, _ in v if q != k); half = angle(d1, d2) / 2; out = -(d1 + d2)
+                    if half > 75 or np.hypot(*out) < 1e-6 or angle(way[k][0], out) > 30: continue
+                    if way[k][1] <= 1.3 * max(w[q] for q, _ in v) / 2 / math.sin(math.radians(max(half, 8.0))) + 0.2: gone = (k, far); break
+                if gone: break
+            if not gone: break
+            k, far = gone; n_ += 1; o['edges'].pop(k); w.pop(k); o['nodes'] = np.delete(np.asarray(o['nodes'], float), far, 0); o['edges'] = [(a - (a > far), b - (b > far), p) for a, b, p in o['edges']]
+            for f in ('drawn', 'threads'):
+                if o.get(f) and len(o[f]) == len(o['edges']) + 1: o[f].pop(k)
+            if 'bpts' in o: o['bpts'] = o['nodes']
+    return n_
+
+def to_the_tip(nets, further):
+    """Lines that run out in a point go on to where they end in the picture (further([(last point, way, width)]) -> [points], finelines.further): their last piece is too thin for the reading. -> mm added"""
+    todo = []; mm = 0.0
+    for o in nets:
+        for k, e, n in _free_ends(o):
+            p = np.asarray(o['edges'][k][2], float); p = p[::-1] if e == 0 else p; s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p[::-1], axis=0).T))]); j = min(int(np.searchsorted(s, PPM)), len(p) - 1); d = p[-1] - p[-1 - j]
+            if np.hypot(*d) > 1e-6: todo.append((o, k, e, n, p[-1], d / np.hypot(*d), o['wide'][k]))
+    for (o, k, e, n, *_), more in zip(todo, further([v[4:] for v in todo]) if todo else ()):
+        if len(more) == 0: continue
+        a, b, p = o['edges'][k]; p = np.asarray(p, float); mm += arc(np.vstack([p[0 if e == 0 else -1], more])) / PPM; o['edges'][k] = (a, b, np.vstack([more[::-1], p]) if e == 0 else np.vstack([p, more])); o['nodes'] = np.array(o['nodes'], float); o['nodes'][n] = more[-1]
+        if 'bpts' in o: o['bpts'] = o['nodes']
+    return mm
+
+def taper(nets, measure, cut, piece=1.5, reach=18.0):
+    """A line that runs out in a point gets thinner there in thread too: where its last piece (line_taper_min_mm and more) is drawn a class thinner than the rest of it (as_drawn, the limits `cut`), it is cut there, and the piece gets the threads of
+    its own class. A line that only wavers in width stays one line"""
+    todo = []
+    for o in nets:
+        if not o.get('threads') or len(o['threads']) != len(o['edges']): continue
+        for k, e, n in _free_ends(o):
+            p = np.asarray(o['edges'][k][2], float); p = p if e == 0 else p[::-1]; L = arc(p) / PPM; m = int(min(reach, L - R('line_taper_min_mm')) // piece)
+            if o['threads'][k] == 0 or m < R('line_taper_min_mm') / piece: continue
+            s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))]) / PPM; at = lambda v, s=s, p=p: np.stack([np.interp(v, s, p[:, 0]), np.interp(v, s, p[:, 1])], -1); todo.append((o, k, e, n, p, s, [at(np.linspace(i * piece, (i + 1) * piece, 7)) for i in range(m)]))
+    if not todo: return 0
+    mm = measure([(q, v[0]['wide'][v[1]]) for v in todo for q in v[6]]); j = 0; done = 0; new = {}
+    for o, k, e, n, p, s, w in todo:
+        v = mm[j:j + len(w)]; j += len(w); top = o['threads'][k]; c = [top if x is None else 0 if x < cut[0] else 2 if x >= cut[1] else 1 for x in v]
+        c = [sorted(c[max(i - 1, 0):i + 2])[min(len(c[max(i - 1, 0):i + 2]) // 2, 1)] for i in range(len(c))]; i = 0; last = -1; parts = []
+        while i < len(c) and c[i] < top:                            # from the tip inwards: pieces of one class, each thicker than the one before
+            f = i
+            while f < len(c) and c[f] <= max(c[i], last): f += 1
+            parts.append((i, f, c[i])); last = c[i]; i = f
+        keep = []; a0 = 0
+        for a_, b_, t in parts:
+            if (b_ - a0) * piece >= R('line_taper_min_mm'): keep.append((a0, b_, t)); a0 = b_
+        if keep: new.setdefault(id(o), []).append((o, k, e, n, p, s, keep, v)); done += 1
+    for v in new.values():
+        for o, k, e, n, p, s, keep, w in v:
+            if e == 1 and any(q[1] == k and q[2] == 0 for q in v): continue      # (a line free at both ends: the tip at its beginning only)
+            a, b, _ = o['edges'][k]; far = b if e == 0 else a; at = lambda t: np.array([np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])]); o['nodes'] = np.array(o['nodes'], float); prev = n; t0 = 0.0
+            for a_, b_, t in keep:
+                t1 = b_ * piece; o['nodes'] = np.vstack([o['nodes'], at(t1)]); nn = len(o['nodes']) - 1; q = np.vstack([at(t0), p[(s > t0) & (s < t1)], at(t1)]); known = [x for x in w[a_:b_] if x is not None]
+                o['edges'].append((prev, nn, q)); o['wide'].append(o['wide'][k]); o['threads'].append(t); o['drawn'].append(round(float(np.median(known)), 3) if known else o['drawn'][k]); prev = nn; t0 = t1
+            o['edges'][k] = (prev, far, np.vstack([at(t0), p[s > t0]]))
+            if 'bpts' in o: o['bpts'] = o['nodes']
+    return done
 
 def beside_bolder(nets, bold):
     """A line that runs right along a bolder one of another colour - the dark edge of a cream contour - cannot be sewn as a line of its own: one thread beside three, or three beside four, half a millimetre apart, are pushed aside or covered,

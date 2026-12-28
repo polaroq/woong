@@ -193,8 +193,38 @@ def quantize(bgr, fg, cen, src_ppm=PPM):
     lbl[flat] = core[flat]; lbl[todo] = out
     return lbl
 
-def tidy(lbl, n):
-    H, W = lbl.shape
+def dots(lbl, bgr, cen):
+    """Small dots somebody drew: the whisker dots on a cheek, the middle of a sucker, the pupil of a small eye. They are as small as the specks a picture leaves behind, and are told from them by what they are, not by their size alone:
+    a dot stands out from what goes round it (`dot_ring_share` of that is `dot_contrast_de` and more from its colour; where it lies across a border it is no blend of the two sides), is compact, and in its middle it has its colour pure - a fringe between
+    two areas and the blur of a scan have none of that.
+    And dots are few: where far more crumbs of that colour, too small for a dot, lie on the same thing it is a texture, the wear of an old print. A dot is never smaller than `speck_max_mm2`.
+    -> mask of the dots (each in the colour it has in lbl)"""
+    H, W = lbl.shape; out = np.zeros((H, W), bool); lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); k3 = np.ones((3, 3), np.uint8); lo, hi, crumb = R('speck_max_mm2') * PPM ** 2, 1.5 * SPECK_MM2 * PPM ** 2, 0.02 * PPM ** 2; u = np.array([1 / 2.55, 1, 1], np.float32)
+    for c in range(len(cen)):
+        cc, n, st, _ = (lambda r: (r[1], r[0], r[2], r[3]))(cv2.connectedComponentsWithStats((lbl == c).astype(np.uint8), connectivity=8)); rows = []; tiny = {}
+        for i in range(1, n):
+            x, y, w, h, a = (int(v) for v in st[i])
+            if a < crumb or a > hi: continue
+            x0, y0, x1, y1 = max(x - 3, 0), max(y - 3, 0), min(x + w + 3, W), min(y + h + 3, H); q = cc[y0:y1, x0:x1] == i; near = cv2.dilate(q.astype(np.uint8), k3) > 0; ring = (cv2.dilate(near.astype(np.uint8), k3, iterations=2) > 0) & ~near; v = lbl[y0:y1, x0:x1][ring]
+            if not len(v): continue
+            g, m = np.unique(v, return_counts=True); on = int(g[m.argmax()])
+            if on == c or on < 0: continue
+            other = [(int(n_), int(t)) for t, n_ in zip(g, m) if t >= 0 and t != c and np.linalg.norm((cen[c] - cen[t]) * u) >= R('dot_contrast_de')]
+            if sum(n_ for n_, _ in other) < R('dot_ring_share') * m.sum(): continue
+            if m.max() < R('dot_ring_share') * m.sum():              # it lies across the border of two areas: only if it is no blend of the two
+                A, B = (cen[t] * u for _, t in sorted(other)[-2:]); e = B - A; t = float((cen[c] * u - A) @ e / (e @ e + 1e-6))
+                if -0.1 < t < 1.1 and np.linalg.norm(cen[c] * u - A - t * e) < 20: continue
+            if a < lo: tiny[on] = tiny.get(on, 0) + 1; continue
+            ys, xs = np.nonzero(q); (_, (ra, rb), _) = cv2.minAreaRect(np.stack([xs, ys], 1).astype(np.float32)); ra, rb = max(ra, rb) + 1, min(ra, rb) + 1
+            if ra > 2.2 * rb or a < 0.6 * ra * rb: continue
+            far = np.sort(np.linalg.norm((lab[y0:y1, x0:x1][q] - cen[c]) * u, axis=1)); rows.append((on, float(far[:max(len(far) // 3, 3)].mean()), (slice(y0, y1), slice(x0, x1)), q))
+        for on, far, bx, q in rows:
+            if far <= R('dot_core_de') and tiny.get(on, 0) <= 2 * sum(v[0] == on for v in rows) + 2: out[bx] |= q
+    return out
+
+def tidy(lbl, n, keep=None):
+    """Fringes and specks go to what lies round them. keep: mask of small dots that are drawn (dots): they stay as they are"""
+    H, W = lbl.shape; raw = lbl
     votes = np.stack([cv2.boxFilter((lbl == c).astype(np.float32), -1, (5, 5)) for c in range(n)])     # majority vote kills fringes
     maj = votes.argmax(0); out = np.where(lbl >= 0, maj, -1)
     for c in range(n):                                                                                  # specks -> nearest other colour
@@ -205,7 +235,7 @@ def tidy(lbl, n):
             hold = (out >= 0) & ~small
             if hold.any():
                 _, (iy, ix) = ndi.distance_transform_edt(~hold, return_indices=True); out[small] = out[iy[small], ix[small]]
-    return out
+    return out if keep is None else np.where(keep, raw, out)
 
 def hexlab(c): return '#%02x%02x%02x' % tuple(int(v) for v in cv2.cvtColor(np.asarray(c, np.float32)[None, None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0, 0])
 
@@ -430,15 +460,18 @@ def analyse(path, mm=100, colors=10, inside=None):
         elif closed.any() and inside != 'open': enclosed = ('sewn as a colour', closed); cen = palette(b0, f0, colors, ppm0, bg); lbl = quantize(bgr, fg, cen, src_ppm)
         else: lbl = quantize(bgr, strict, cen, src_ppm); enclosed = ('left open', closed) if closed.any() else None
     else: cen = palette(b0, f0, colors, ppm0); lbl = quantize(bgr, fg, cen, src_ppm)
-    lbl = tidy(lbl, len(cen)); lbl, cen, shades = one_shade(lbl, cen, pairs_drawn(b0, f0, cen, ppm0) if inside_col is None else ()); rim = 0.0; lbl, cen, drifts = no_edge(bgr, lbl, cen, src_ppm) if inside_col is None else (lbl, cen, [])
+    lbl = tidy(lbl, len(cen), None if os.environ.get('NO_DOTS') else dots(lbl, bgr, cen)); lbl, cen, shades = one_shade(lbl, cen, pairs_drawn(b0, f0, cen, ppm0) if inside_col is None else ()); rim = 0.0; lbl, cen, drifts = no_edge(bgr, lbl, cen, src_ppm) if inside_col is None else (lbl, cen, [])
     if inside_col is None: lbl, ways = halfway(bgr, lbl, cen, src_ppm); lbl, bits = stray(bgr, lbl, cen, src_ppm); drifts = drifts + ways + bits
     if paper is not None and len(cen) > 1: lbl, rim = paper_rim(lbl, cen, bg, src_ppm)
     fine = {}
-    if not os.environ.get('NO_FINE'): al = cv2.imread(path, cv2.IMREAD_UNCHANGED) if paper is None else None; lbl, fine, cen = FL.read(b0, None if al is None else cv2.resize(al[:, :, 3], (b0.shape[1], b0.shape[0]), interpolation=cv2.INTER_AREA), lbl, cen, ppm0, None if paper is None else bg)
+    al = cv2.imread(path, cv2.IMREAD_UNCHANGED) if paper is None else None
+    if not os.environ.get('NO_FINE'): lbl, fine, cen = FL.read(b0, None if al is None else cv2.resize(al[:, :, 3], (b0.shape[1], b0.shape[0]), interpolation=cv2.INTER_AREA), lbl, cen, ppm0, None if paper is None else bg)
     if inside_col is None: lbl, bits = owned(bgr, lbl, cen, src_ppm); drifts = drifts + bits
+    if not os.environ.get('NO_TIPS'): lbl, points = FL.tips(lbl, b0, None if al is None else cv2.resize(al[:, :, 3], (b0.shape[1], b0.shape[0]), interpolation=cv2.INTER_AREA), cen, ppm0, None if paper is None else bg)
+    else: points = {}
     order = stack_order(lbl, len(cen))
     rgb = cv2.cvtColor(cen[None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0]
-    return dict(lbl=lbl, rgb=rgb, order=order, src_ppm=src_ppm, paper_color=bg_hex, enclosed=enclosed, inside_col=inside_col, shades_joined=shades, drifts=drifts, fine_lines={hexlab(cen[c]): v for c, v in fine.items()}, paper_rim_mm2=round(rim, 1))
+    return dict(lbl=lbl, rgb=rgb, order=order, src_ppm=src_ppm, paper_color=bg_hex, enclosed=enclosed, inside_col=inside_col, shades_joined=shades, drifts=drifts, fine_lines={hexlab(cen[c]): v for c, v in fine.items()}, tips_mm={hexlab(cen[c]): round(v, 1) for c, v in points.items()}, paper_rim_mm2=round(rim, 1))
 
 def run(path, out_dir, mm=100, colors=10):
     t0 = time.time(); os.makedirs(out_dir, exist_ok=True)

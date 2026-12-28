@@ -132,27 +132,74 @@ def width(c):
     """How wide a character usually is, for its height"""
     return WIDE.get(c, 0.95 if ord(c) > 0x2E7F else 0.63 if c.isupper() or c.isdigit() else 0.55)
 
-def cells(st, text):
-    """st: a line rolled out, black on white. -> one mask (of the strip) per character: cut where there is little ink and where the usual widths put it; a shape goes whole to the character that holds most of it"""
-    ink = st < 155; col = ink.sum(0).astype(float); xs = np.flatnonzero(col); n = len(text)
+def seams(ink, lean=0.25):
+    """The ways down a strip that cross the least ink, one through every place at half height (lean: what a step to the side costs): between the letters of a written face no straight line down is free, and where two letters touch they part at the
+    thin neck that joins them.
+    -> how much ink the way through every place crosses (px), at(x): where that way runs, one x per row"""
+    H, W = ink.shape; m = H // 2; cost = ink.astype(np.float32); step = np.zeros((H, W), np.int8); far = np.float32(1e6)
+    def half(rows):                                                  # rows: from the edge of the strip to its middle
+        c = cost[rows[0]].copy()
+        for y in rows[1:]:
+            q = np.stack([np.append(far, c[:-1]) + lean, c, np.append(c[1:], far) + lean]); k = np.where(q[1] <= np.minimum(q[0], q[2]), 1, np.where(q[0] <= q[2], 0, 2)); step[y] = k - 1; c = cost[y] + np.take_along_axis(q, k[None], 0)[0]
+            if y != m: continue
+            return c
+        return c
+    up = half(range(0, m + 1)); su = step[m].copy(); down = half(range(H - 1, m - 1, -1)); sd = step[m].copy(); total = up + down - cost[m]
+    def at(x):
+        out = np.full(H, x, int); a = x + int(su[x])
+        for y in range(m - 1, -1, -1): out[y] = a = min(max(a, 0), W - 1); a += int(step[y, a])
+        a = x + int(sd[x])
+        for y in range(m + 1, H): out[y] = a = min(max(a, 0), W - 1); a += int(step[y, a])
+        return out
+    return total, at
+
+def slant(ink, most=30, step=2.5, gain=1.02):
+    """How far the letters of a strip lean: the px every row has to be moved so that they stand upright (0 at half height), told by the uprights: they stand in fewest columns then"""
+    H, W = ink.shape; y = np.arange(H) - H // 2; ys, xs = np.nonzero(ink); f = lambda a: float((np.bincount(np.clip(xs + np.round(y[ys] * math.tan(math.radians(a))).astype(int) + H, 0, W + 2 * H - 1), minlength=W + 2 * H).astype(float) ** 2).sum())
+    v = {a: f(a) for a in np.arange(-most, most + 0.1, step)}; a = max(v, key=v.get); return np.round(y * math.tan(math.radians(a))).astype(int) if v[a] > gain * v[0.0] else np.zeros(H, int)
+
+def cells(st, text, places=None):
+    """st: a line rolled out, black on white. -> one mask (of the strip) per character: cut where the way down between two letters crosses little ink (seams), where the usual widths put it and between the places at which a reader saw
+    the characters (places: x or None for each); a shape goes whole to the character that holds most of it. Slanted letters are stood upright first"""
+    ink = st < 155; n = len(text)
     if n == 1: return [ink]
-    x0, x1 = xs[0], xs[-1] + 1; w = np.array([width(c) for c in text]); W = x1 - x0; hgt = max(1, ink.any(1).sum()); c = np.append(col[x0:x1], 0) / hgt; full = c[:W] > 0; at = np.arange(W + 1)
+    move = slant(ink); k = int(np.abs(move).max())
+    if k:
+        z = np.zeros((ink.shape[0], ink.shape[1] + 2 * k), bool)
+        for y, d in enumerate(move): z[y, k + d:k + d + ink.shape[1]] = ink[y]
+        v = _cells(z, text, None if places is None else [None if p is None else p + k for p in places]); return [np.stack([c[y, k + d:k + d + ink.shape[1]] for y, d in enumerate(move)]) for c in v]
+    return _cells(ink, text, places)
+
+def _cells(ink, text, places=None, bent=True):
+    col = ink.sum(0).astype(float); xs = np.flatnonzero(col); n = len(text)
+    x0, x1 = xs[0], xs[-1] + 1; w = np.array([width(c) for c in text]); W = x1 - x0; hgt = max(1, ink.any(1).sum()); total, way = seams(ink) if bent else (col + 1, None); c = np.append(np.minimum(total, col)[x0:x1], 0) / hgt; full = col[x0:x1] > 0; at = np.arange(W + 1)
     nxt = np.append(np.minimum.accumulate(np.where(full, at[:W], W)[::-1])[::-1], W); last = np.append(-1, np.maximum.accumulate(np.where(full, at[:W], -1)))      # the first ink from here on, the last ink before here: a space between two words is nobody's width
     gap = np.diff(np.flatnonzero(full)) - 1; Wi = W - np.maximum(gap - 0.12 * hgt, 0).sum(); E = w / w.sum() * Wi; avg = W / n
+    u = [None if v is None else v - x0 for v in places] if places is not None and len(places) == n else [None] * n
     cost = np.full((n + 1, W + 1), 1e9); back = np.zeros((n + 1, W + 1), int); cost[0, 0] = 0
     for i in range(1, n + 1):
         e = E[i - 1]
         for x in ((W,) if i == n else range(1, W)):
-            a = max(0, int(x - 2.2 * e - 0.3 * avg - gap.max(initial=0))); b = max(a, int(x - 0.35 * e)); wide = last[x] + 1 - nxt[a:b + 1]; p = cost[i - 1, a:b + 1] + np.where(wide > 0, 1.2 * (wide / e - 1) ** 2, 1e6)
+            a = max(0, int(x - 2.2 * e - 0.3 * avg - gap.max(initial=0))); b = max(a, int(x - 0.35 * e)); wide = last[x] + 1 - nxt[a:b + 1]; p = cost[i - 1, a:b + 1] + np.where(wide > 0, 1.2 * np.minimum((np.maximum(wide, 1) / e - 1) ** 2, 1.5 * np.log(np.maximum(wide, 1) / e) ** 2), 1e6)
+            if len(p) and u[i - 1] is not None: p = p + 3.0 * (np.maximum(np.maximum(at[a:b + 1] - u[i - 1], u[i - 1] - x), 0) / avg)      # (its place lies in the cell)
             if len(p): j = int(p.argmin()); cost[i, x] = p[j] + (0 if i == n else 3.0 * c[x]); back[i, x] = a + j
     cut = [W]
     for i in range(n, 0, -1): cut.append(back[i, cut[-1]])
-    cut = np.array(cut[::-1]) + x0; k, lb = cv2.connectedComponents(ink.astype(np.uint8), connectivity=8); of = np.clip(np.searchsorted(cut, np.arange(st.shape[1]), side='right') - 1, 0, n - 1); out = [np.zeros(st.shape, bool) for _ in text]
+    cut = np.array(cut[::-1]) + x0; of = np.zeros(ink.shape, int); X = np.arange(ink.shape[1])[None, :]
+    for x in cut[1:-1]: of += X >= (np.full(ink.shape[0], x) if col[min(x, len(col) - 1)] <= total[min(x, len(col) - 1)] else way(int(x)))[:, None]      # (straight down where that crosses no more)
+    k, lb = cv2.connectedComponents(ink.astype(np.uint8), connectivity=8); of = np.clip(of, 0, n - 1); out = [np.zeros(ink.shape, bool) for _ in text]
     for q in range(1, k):
-        ys, xx = np.nonzero(lb == q); b = np.bincount(of[xx], minlength=n); t = int(b.argmax())
+        ys, xx = np.nonzero(lb == q); o = of[ys, xx]; b = np.bincount(o, minlength=n); t = int(b.argmax())
         if b[t] > 0.8 * b.sum(): out[t][ys, xx] = True
         else:                                                        # letters that touch are cut apart
-            for t in np.flatnonzero(b): s = of[xx] == t; out[t][ys[s], xx[s]] = True
+            for t in np.flatnonzero(b): s = o == t; out[t][ys[s], xx[s]] = True
+    if bent and not all(c.any() for c in out): return _cells(ink, text, places, False)      # (a way led round a whole letter)
+    for t in range(n):                                               # a splinter of the letter beside it, cut off at a slant, goes back to it
+        k2, l2, st2, _ = cv2.connectedComponentsWithStats(out[t].astype(np.uint8), connectivity=8)
+        for q in range(1, k2) if k2 > 2 else ():
+            if st2[q, cv2.CC_STAT_AREA] > 0.04 * out[t].sum(): continue
+            m = l2 == q; rim = (cv2.dilate(m.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~m; v = [int(o_[rim].sum()) for o_ in out]; b = int(np.argmax(v))
+            if v[b] and b != t: out[t] &= ~m; out[b] |= m
     return out
 
 def claimed(lb, ids, g, back, places, h=96):
@@ -169,9 +216,9 @@ def apart(a, b):
     if not len(p): return float('inf')
     Y0, X0 = max(min(p[:, 0].min(), y0), 0), max(min(p[:, 1].min(), x0), 0); Y1, X1 = max(p[:, 0].max() + 1, y1), max(p[:, 1].max() + 1, x1); d = cv2.distanceTransform((~b[Y0:Y1, X0:X1]).astype(np.uint8), cv2.DIST_L2, 3); return float(d[p[:, 0] - Y0, p[:, 1] - X0].min())
 
-def split(mask, g, st, back, text):
+def split(mask, g, st, back, text, places=None):
     """Which part of the picture's mask is which character -> [(ys, xs) | None], how far each leans (degrees)"""
-    cs = cells(st, text); ys, xs = np.nonzero(mask); u, v = uv(np.stack([xs, ys], 1), g); a = np.clip(((u - back['left']) / back['s']).astype(int), 0, st.shape[1] - 1); b = np.clip(((v - back['top']) / back['s']).astype(int), 0, st.shape[0] - 1)
+    cs = cells(st, text, places); ys, xs = np.nonzero(mask); u, v = uv(np.stack([xs, ys], 1), g); a = np.clip(((u - back['left']) / back['s']).astype(int), 0, st.shape[1] - 1); b = np.clip(((v - back['top']) / back['s']).astype(int), 0, st.shape[0] - 1)
     S = np.stack(cs); N = np.stack([cv2.dilate(c.astype(np.uint8), np.ones((3, 3), np.uint8)) for c in cs]); own = N[:, b, a] * 1 + S[:, b, a] * 2; who = own.argmax(0); who[own.max(0) == 0] = -1; out = []; turn = []
     for k in range(len(cs)):
         q = who == k; out.append((ys[q], xs[q]) if q.sum() >= 20 else None); turn.append(lean((u[q].min() + u[q].max()) / 2, g) if q.any() else 0.0)

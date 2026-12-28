@@ -726,18 +726,20 @@ class Doc:
         self.rim(o, color); p = FN.path(o['fan'], o.get('exit'))
         if o['underlay']:
             i = self.nid('under')
-            self.out.append(f'<path id="{i}" d="{o["d"]}" style="fill:{color};fill-rule:evenodd;stroke:none" inkstitch:angle="{(o["angle"] + 90) % 180:.0f}" inkstitch:max_stitch_length_mm="{R("fill_max_stitch_mm")}" inkstitch:row_spacing_mm="{R("fill_underlay_spacing_mm")}" '
+            self.out.append(f'<path id="{i}" d="{o["d"]}" style="fill:{color};fill-rule:evenodd;stroke:none" inkstitch:angle="{(o["angle"] + 90) % 180:.1f}" inkstitch:max_stitch_length_mm="{R("fill_max_stitch_mm")}" inkstitch:row_spacing_mm="{R("fill_underlay_spacing_mm")}" '
                             f'inkstitch:expand_mm="-{o.get("inset", R("fill_underlay_inset_mm"))}" inkstitch:fill_underlay="false" inkstitch:min_stitch_length_mm="{R("fill_min_stitch_mm")}"/>'); self.cmds(i, dict(entry=o.get('entry'), exit=p[0]))
         lock = ' inkstitch:force_lock_stitches="true"' if o['fan'].get('ties') or not o['underlay'] else ''
         self.out.append(f'<path id="{self.nid("fan")}" d="M {" L ".join(P(x, y) for x, y in p)}" style="fill:none;stroke:{color};stroke-width:0.2" inkstitch:stroke_method="manual_stitch" inkstitch:min_stitch_length_mm="{R("fill_min_stitch_mm")}"{lock}/>')
     def fill(self, o, color):
         if o.get('fan'): return self.fan(o, color)
         self.rim(o, color); i = self.nid('fill')
-        self.out.append(f'<path id="{i}" d="{o["d"]}" style="fill:{color};fill-rule:evenodd;stroke:none" inkstitch:angle="{o["angle"]:.0f}" '
+        self.out.append(f'<path id="{i}" d="{o["d"]}" style="fill:{color};fill-rule:evenodd;stroke:none" inkstitch:angle="{o["angle"]:.1f}" '
                         f'inkstitch:max_stitch_length_mm="{R("fill_max_stitch_mm")}" inkstitch:row_spacing_mm="{R("fill_row_spacing_mm")}" inkstitch:expand_mm="{R("fill_expand_mm")}" '
                         f'inkstitch:fill_underlay="{"true" if o["underlay"] else "false"}" inkstitch:fill_underlay_inset_mm="{o.get("inset", R("fill_underlay_inset_mm"))}" '
                         f'inkstitch:fill_underlay_row_spacing_mm="{R("fill_underlay_spacing_mm")}" inkstitch:min_stitch_length_mm="{R("fill_min_stitch_mm")}"/>'); self.cmds(i, o)
     def satin(self, o, color):
+        if o.get('spot'):
+            self.out.append(f'<path id="{self.nid("spot")}" d="M {" L ".join(P(x, y) for x, y in spot_path(o))}" style="fill:none;stroke:{color};stroke-width:0.2" inkstitch:stroke_method="manual_stitch" inkstitch:min_stitch_length_mm="0.1"/>'); return
         w = o['width']; i = self.nid('satin'); sw = o.get('sew') or {}      # (sew: how the word is sewn that this column belongs to)
         if w < R('underlay_none_below_mm' if not o.get('bedded') else 'underlay_center_below_mm'): ul = ''
         elif o.get('bedded'): ul = 'inkstitch:center_walk_underlay="true"' if w < R('underlay_contour_from_mm') or sw.get('under') == 'center' else f'inkstitch:contour_underlay="true" inkstitch:contour_underlay_inset_mm="{R("underlay_contour_inset_mm")}"'      # (it lies on a tatami, which holds the cloth already: no zigzag under it)
@@ -834,15 +836,25 @@ def plan_dump(op, path):
     open(path, 'w', encoding='utf-8').write(s + '\n')
 
 def min_dot(xs, ys, off=(0, 0)):
-    """A dot as one small satin across its short side: its own size, or the smallest sewable size if it is smaller.
+    """A small dot: as large as it is drawn, or the smallest one that shows (dot_least_mm). Up to dot_by_hand_mm it is a few stitches side by side, laid one by one (spot_path): a satin of 1 mm with its underlay, its pull compensation and its ties comes
+    out half as large again as the dot that is drawn. Above that one small satin across its short side.
     -> (obj, enlarged, centre, smallest half-size)"""
-    rr = R('run_max_width_mm') * PPM / 2
-    (rc, (ra, rb), ang) = cv2.minAreaRect(np.stack([xs, ys], 1).astype(np.float32)); cx, cy = rc[0] + off[1], rc[1] + off[0]
+    least = R('dot_least_mm') * PPM / 2; (rc, (ra, rb), ang) = cv2.minAreaRect(np.stack([xs, ys], 1).astype(np.float32)); cx, cy = rc[0] + off[1], rc[1] + off[0]
     if ra < rb: ra, rb, ang = rb, ra, ang + 90
-    u = np.array([math.cos(math.radians(ang)), math.sin(math.radians(ang))]); v = np.array([-u[1], u[0]]); hl, hw = max((ra + 1) / 2, rr), max((rb + 1) / 2, rr)
+    a, b = (ra + 1) / 2, (rb + 1) / 2; a, b = (lambda k: (a * k, b * k))(min(1.0, math.sqrt(max(len(xs), 1) / (math.pi * a * b))))      # (the ellipse that is as large as the dot: a box round a disc of a few pixels is wider than it)
+    u = np.array([math.cos(math.radians(ang)), math.sin(math.radians(ang))]); v = np.array([-u[1], u[0]]); rr = least if 2 * a <= R('dot_by_hand_mm') * PPM else R('run_max_width_mm') * PPM / 2; hl, hw = max(a, rr), max(b, rr)
     t_ = np.array([-1.0, -0.6, 0.0, 0.6, 1.0]); cl_ = np.array([cx, cy]) + t_[:, None] * hl * u; hh = (hw * np.sqrt(np.maximum(1 - (0.9 * t_) ** 2, 0)))[:, None] * v
     o = dict(kind='satin', top=True, blob=True, c=cl_, L=cl_ - hh, R=cl_ + hh, width=2 * hw / PPM, length=2 * hl / PPM, chain=-1, poly=np.vstack([cl_ - hh, (cl_ + hh)[::-1]]).round().astype(np.int32), deps=set())
-    return o, hl > (ra + 1) / 2 or hw > (rb + 1) / 2, (cx, cy), rr
+    if 2 * hl <= R('dot_by_hand_mm') * PPM: o['spot'] = True
+    return o, hl > a or hw > b, (cx, cy), rr
+
+def spot_path(o):
+    """The stitches of a small dot, laid by hand: three short ones in its middle that hold the thread, then across it from one side to the other, a thread's half width apart, as long as the dot is wide there, and three short ones in the middle again.
+    Measured in 28 machine files: dots of 0.8-1.2 mm are 12-14 stitches, four or five of them long, the others short ones that hold the thread. The outer threads lie half a thread inside the drawn edge. -> points (px)"""
+    c = np.asarray(o['c'], float); m = c.mean(0); u = c[-1] - c[0]; hl = np.hypot(*u) / 2; u = u / max(2 * hl, 1e-6); v = np.array([-u[1], u[0]]); hw = o['width'] * PPM / 2
+    h = max(hw - 0.2 * PPM, 0.0); n = max(3, int(math.ceil(2 * h / (0.2 * PPM)))); g = -0.05 * PPM; tie = min(0.2 * PPM, 0.7 * hl)      # (0.2 mm: half a thread; g: the thread bends over a little outside the needle hole)
+    y = np.linspace(-h, h, n + 1); x = (hl + g) * np.sqrt(np.maximum(1 - 0.8 * (y / max(hw, 1e-6)) ** 2, 0.2)) * np.where(np.arange(n + 1) % 2, 1, -1)
+    T = [m - tie * u, m + tie * u, m - tie * u]; return np.array(T + [m + a * u + b * v for a, b in zip(x, y)] + T)
 
 def band_column(q, thin_pct=50, ground=None, ext=0.0, raw=None, least=None):
     """One satin over a whole piece: stitches across it, the column following the piece's own longest centre line even where

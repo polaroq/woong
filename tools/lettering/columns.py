@@ -349,7 +349,7 @@ def _build(E, got, step, lo, short, depth, oblique):
                     for m in p['ends'][e]:
                         A, B = done[m]; cm = (A + B) / 2; j = int(np.hypot(*(cm - c).T).argmin()); u = _u(cm[min(j + 3, len(cm) - 1)] - cm[max(j - 3, 0)]); an = math.degrees(math.asin(min(abs(float(t[e][0] * u[1] - t[e][1] * u[0])), 1.0))); ln, ed = OR.under_line(A, B, c, t[e], oblique if an < 35 else depth, q.w, True); z = OR.stop_end(E, q, z, S, e, t[e], ln, X, 3 * q.w + 10, ed); break
             P = {sd: (z[sd] if e else z[sd][::-1]) for sd in z}
-        return OR.pair(P[1], P[-1], q.w, step)
+        return OR.pair(P[1], P[-1], q.w, step, wide=OR.width_at(E, q.w), ink=E.m)
     done = {}; left = set(range(len(pc))); stops = [[j for z in p['ends'] if isinstance(z, list) for j in z] for p in pc]
     while left:
         go = [i for i in sorted(left) if not any(j in left for j in stops[i])]
@@ -440,14 +440,22 @@ def merge(E, F):
     n = N(); n.k = len(keep); n.nb = [M.nb[k] for k in keep]; n.closed = [M.closed[k] for k in keep]; n.cor = [M.cor[k] for k in keep]; n.of = keep; return dict(F, M=n)
 
 def lying(E, cols, over=1.3):
-    """The share of the stitching that lies along a stroke instead of across it (the spine of an S filled from its left bow to its right one): stitches longer than `over` times the stroke is wide where their middle lies"""
+    """The share of the stitching that lies along a stroke instead of across it (the spine of an S filled from its left bow to its right one): stitches longer than `over` times the stroke is wide where
+    their middle lies, away from its ends (ownrails.inner)"""
     D = cv2.distanceTransform(np.pad(E.m.astype(np.uint8), 1), cv2.DIST_L2, 5)[1:-1, 1:-1]; tot = bad = 0.0
     for c in cols:
         A, B = c['PL'], c['PR']; C = (A + B) / 2; s = _cum(C)
         if s[-1] < 4: continue
         n = max(int(s[-1] / 2), 3); at = np.linspace(0, s[-1], n); a, b = (np.stack([np.interp(at, s, X[:, k]) for k in (0, 1)], 1) for X in (A, B)); m = np.round((a + b) / 2).astype(int); w = 2 * D[m[:, 1].clip(0, E.H - 1), m[:, 0].clip(0, E.W - 1)]
-        r = max(int(0.35 * float(np.median(w))), 1); w = np.array([w[max(i - r, 0):i + r + 1].max() for i in range(n)]); l = np.hypot(*(a - b).T); tot += float(l.sum()); bad += float(l[(l > over * w) & (l > 4)].sum())      # (r: near a square end the stroke is no narrower)
+        u = float(np.median(w)); r = max(int(0.35 * u), 1); w = np.array([w[max(i - r, 0):i + r + 1].max() for i in range(n)]); l = np.hypot(*(a - b).T); e = np.interp(at, s, (_cum(A) + _cum(B)) / 2)      # (r: near a square end the stroke is no narrower than before it)
+        tot += float(l.sum()); bad += float((l * OR.inner(e, e[-1], u, c.get('closed')))[(l > over * w) & (l > 4)].sum())
     return bad / max(tot, 1e-6)
+
+def doubled(E, cols):
+    """The share of the letter that more than one column covers (hand punchers: half a hundredth in the middle, below 0.04 in nine letters of ten, 0.09 in 99 of 100: strokes meet, they do not run on inside each other)"""
+    n = np.zeros(E.m.shape, np.uint8)
+    for c in cols: n += drawn(E, c['PL'], c['PR'])
+    return float(((n > 1) & E.m).sum() / max(int(E.m.sum()), 1))
 
 def measure(E, cols, slack=0.0):
     """-> (share of the ink left bare, share laid beside it, where it is bare). slack: gaps up to so wide beside a column count as covered (a thread is wider than its line, and
