@@ -174,6 +174,24 @@ def is_blob(q):
 def padded(q): return np.pad(q, 1)
 
 ROLE = {}                                                         # how line_colour read the last picture (for the plan)
+def line_of_two(M, colors, art, size=None):
+    """The line colour of a picture in two colours. Each of the two goes round the other somewhere (cream letters on red, the red ground round them), so what lies round what says nothing there. What tells them apart is the line itself:
+    a long, narrow stroke of even width. Of each colour the length of its middle line is measured where it is narrow for the size of the picture; the colour with the greater length draws the lines, if that is long enough. Bold outlines
+    (an icon) are wider, but then that colour has nothing else: no wide places. Letters or a figure on a coloured ground, a flag, two halves of a thing have no line colour. The strokes of letters are no lines: when the lettering has been read,
+    the question is asked once more without it (layers.model). size: of the whole picture, in px, if art is only a part of it"""
+    import inkparts as IP
+    if size is None: ys, xs = np.nonzero(art); size = max(np.ptp(ys), np.ptp(xs)) + 1
+    fine, bold = (R(k) for k in ('line_two_fine_share', 'line_two_bold_share')); st = {}
+    for c in colors:
+        m = np.pad(M[c], 2); sk = IP.skeletonize(m); w = 2 * cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)[sk] / size; st[c] = [float((w <= v).sum()) / size for v in (fine, bold)] + [4 * float(edt(M[c])[M[c]].mean()) / size if M[c].any() else 0.0]
+        ROLE[c] = dict(narrow_lengths=[round(v, 2) for v in st[c][:2]], thick_mm=round(st[c][2] * size / PPM, 2), line_colour=False)
+    a, b = sorted(colors, key=lambda c: -st[c][0]); best = a if st[a][0] >= R('line_two_least_fine') else None
+    if best is None:
+        a, b = sorted(colors, key=lambda c: -st[c][1])
+        if st[a][1] >= R('line_two_least_bold') * max(1.0, st[b][1]) and st[a][2] <= R('line_two_bold_thick_share'): best = a
+    if best is not None: ROLE[best]['line_colour'] = True
+    return best
+
 def line_colour(M, colors, art):
     """The colour a drawing is outlined and detailed with, if it has one - dark or light. Read thing by thing, not as one ratio
     over the picture:
@@ -189,6 +207,7 @@ def line_colour(M, colors, art):
     picture (line_colour_lines_sizes)."""
     ROLE.clear()
     if len(colors) < 2: return None
+    if len(colors) == 2: return line_of_two(M, colors, art)
     H, W = art.shape; k3 = np.ones((3, 3), np.uint8); st = np.ones((3, 3), bool)
     thick = lambda m: 4 * float(edt(m)[m].mean()) if m.any() else 0.0
     th = {c: thick(M[c]) for c in colors}; ar = {c: int(M[c].sum()) for c in colors}; pieces = []
@@ -392,11 +411,10 @@ def rings_of(c, off):
 
 # ------------------------------------------------------------------ run drawings
 def net_tour(net, root, last):
-    """One-stroke drawing from node `root` to node `last`: side branches are walked out with a plain run and back with the bean
-    stitch; the way from root to last is sewn once with the bean stitch, so the needle ends where the next object begins.
-    A line of it that is drawn as wide as a satin (run_max_width_mm; it is a run line because the drawing it belongs to is one)
-    gets five or six threads instead of three or four."""
-    adj = {}; W = net.get('wide') or [0.0] * len(net['edges']); heavy = lambda k: W[k] >= R('run_max_width_mm')
+    """One-stroke drawing from node `root` to node `last`: side branches are walked out and back, the way from root to last is sewn once, so the needle ends where the next object begins. How many threads a line gets goes by how thick it is
+    drawn, line by line (net['threads'], strokes.as_drawn; without a picture to measure it in all of a drawing goes by net['mm'], strokes.weigh): a hairline (run_fine_below_mm) one, its side branches two; a thin line (run_bold_from_mm) the
+    bean stitch, which is three, its side branches two; a bold one three and four. A line of it that is drawn as wide as a satin (run_max_width_mm; it is a run line because the drawing it belongs to is one) gets five or six."""
+    adj = {}; W = net.get('wide') or [0.0] * len(net['edges']); heavy = lambda k: W[k] >= R('run_max_width_mm'); mm_ = net.get('mm'); mm_ = R('run_bold_from_mm') if mm_ is None else mm_; T = net.get('threads'); T = T if T and len(T) == len(net['edges']) else [0 if mm_ < R('run_fine_below_mm') else 2 if mm_ >= R('run_bold_from_mm') else 1] * len(net['edges'])
     for k, (a, b, pts) in enumerate(net['edges']): adj.setdefault(a, []).append((k, b, pts)); adj.setdefault(b, []).append((k, a, pts[::-1]))
     prev = {root: None}; queue = [root]                             # shortest way root -> last
     while queue:
@@ -411,7 +429,7 @@ def net_tour(net, root, last):
         while True:
             nxt = [(k, o, p) for k, o, p in adj[n] if k not in used]
             if not nxt: break
-            k, o, p = nxt[0]; used.add(k); seq.append((p, True)); n = o
+            k, o, p = nxt[0]; used.add(k); seq.append((p, T[k] > 0 or heavy(k))); n = o
         return seq + ([(p, False) for p, _ in seq] * 2 if sum(heavy(k) for k in used) * 2 > len(used) else [])
     seq, seen_e, seen_n = [], set(), {root}
     def visit(n):
@@ -419,9 +437,9 @@ def net_tour(net, root, last):
             if k in seen_e or k in on_way: continue
             seen_e.add(k); seq.append((pts, heavy(k)))
             if other not in seen_n: seen_n.add(other); visit(other)
-            seq.append((pts[::-1], True))
+            seq.append((pts[::-1], T[k] == 2 or heavy(k)))
     n = root
-    for _, k, pts, other in way: visit(n); seq += [(pts, True)] + ([(pts[::-1], False), (pts, False)] if heavy(k) else []); seen_n.add(other); n = other
+    for _, k, pts, other in way: visit(n); seq += [(pts, T[k] > 0 or heavy(k))] + ([(pts[::-1], False), (pts, False)] if heavy(k) else []); seen_n.add(other); n = other
     visit(n); return seq
 
 # ------------------------------------------------------------------ 4. order and route
@@ -721,7 +739,8 @@ class Doc:
                         f'inkstitch:fill_underlay_row_spacing_mm="{R("fill_underlay_spacing_mm")}" inkstitch:min_stitch_length_mm="{R("fill_min_stitch_mm")}"/>'); self.cmds(i, o)
     def satin(self, o, color):
         w = o['width']; i = self.nid('satin'); sw = o.get('sew') or {}      # (sew: how the word is sewn that this column belongs to)
-        if w < R('underlay_none_below_mm'): ul = ''
+        if w < R('underlay_none_below_mm' if not o.get('bedded') else 'underlay_center_below_mm'): ul = ''
+        elif o.get('bedded'): ul = 'inkstitch:center_walk_underlay="true"' if w < R('underlay_contour_from_mm') or sw.get('under') == 'center' else f'inkstitch:contour_underlay="true" inkstitch:contour_underlay_inset_mm="{R("underlay_contour_inset_mm")}"'      # (it lies on a tatami, which holds the cloth already: no zigzag under it)
         elif w < R('underlay_center_below_mm') or sw.get('under') == 'center': ul = 'inkstitch:center_walk_underlay="true"'
         elif w < R('underlay_contour_from_mm'): ul = 'inkstitch:zigzag_underlay="true"'
         else: ul = f'inkstitch:contour_underlay="true" inkstitch:contour_underlay_inset_mm="{R("underlay_contour_inset_mm")}" inkstitch:zigzag_underlay="true" inkstitch:zigzag_underlay_max_stitch_length_mm="{R("satin_max_stitch_mm")}"'
@@ -949,6 +968,13 @@ def cut_long_moves(dst):
     return k
 
 # ------------------------------------------------------------------ 6. score and render
+def thread_per_mm2(segs, art, mm=1.5):
+    """How much thread lies on every place: mm of it on a square millimetre, in squares of `mm`, where such a square lies whole in what is sewn (elsewhere nan). One tatami or satin of a shop has 5, with its underlay 5.3 to 6.
+    segs: [(a, b)] in px, None where the thread is cut"""
+    H, W = art.shape; v = np.array([(*a, *b) for a, b in (s for s in segs if s)], float).reshape(-1, 4); d = v[:, 2:] - v[:, :2]; L = np.hypot(*d.T); n = np.maximum(np.ceil(L).astype(int), 1); i = np.repeat(np.arange(len(n)), n); t = (np.arange(len(i)) - np.repeat(np.cumsum(n) - n, n) + 0.5) / n[i]
+    p = v[i, :2] + d[i] * t[:, None]; x, y = np.clip(p[:, 0].astype(int), 0, W - 1), np.clip(p[:, 1].astype(int), 0, H - 1); k = int(round(mm * PPM)) | 1; m = np.bincount(y * W + x, (L / n)[i], minlength=H * W).reshape(H, W).astype(np.float32)
+    return np.where(cv2.erode(np.pad(art.astype(np.uint8), 1), np.ones((k, k), np.uint8))[1:-1, 1:-1] > 0, cv2.boxFilter(m, -1, (k, k), normalize=False, borderType=cv2.BORDER_CONSTANT) * PPM / k ** 2, np.nan)
+
 def score(out_dir, art, stops_rgb, plan):
     import pyembroidery as pe
     pat = pe.read(os.path.join(out_dir, 'design.dst')); H, W = art.shape; paper_hex = plan['paper_color']
@@ -974,6 +1000,7 @@ def score(out_dir, art, stops_rgb, plan):
                 cv2.line(cov, (int(round(last[0])), int(round(last[1]))), (int(round(p[0])), int(round(p[1]))), 1, 4)
             else: segs.append(None)
             n += 1; last = p
+    D = thread_per_mm2(segs, art); v = D[~np.isnan(D)]; thick = dict(thread_per_mm2=round(float(np.median(v)), 1), thin_mm2=round(float((v < R('thread_least_per_mm2')).sum()) / PPM ** 2, 1), thin_pct=round(float((v < R('thread_least_per_mm2')).mean()) * 100, 1), dense_pct=round(float((v > R('thread_most_per_mm2')).mean()) * 100, 1)) if len(v) else {}      # (rows can hide the cloth in a picture and still be too far apart: a tatami with half the thread it needs)
     TH.draw(TH.threads(pat, shift), stops_rgb, img, S)
     cv2.imwrite(os.path.join(out_dir, 'render.jpg'), cv2.cvtColor(cv2.resize(img, None, fx=min(1.0, 1400 / max(img.shape[:2])), fy=min(1.0, 1400 / max(img.shape[:2])), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
     # connectors: find each one in the file (they come in order), then see whether the stitches sewn after it cover it
@@ -1015,7 +1042,7 @@ def score(out_dir, art, stops_rgb, plan):
                 longest_stitch_mm=round(float(lens.max()), 1), over_7mm=int((lens > 7.05).sum()), under_0_5mm=int((lens < 0.5).sum()),
                 uncovered_mm2=round(float(gap.sum()) / PPM ** 2, 1), uncovered_pct=round(float(gap.sum()) / max(art.sum(), 1) * 100, 2),
                 spill_mm2=round(float(spill.sum()) / PPM ** 2, 1), minutes=round(minutes, 1), thread_m=round(float(lens.sum()) / 1000, 1),
-                connectors=len(conns), connectors_found=sum(1 for f in found if f), connectors_bare=bare_n, connectors_bare_mm=round(bare_mm, 1), bare_ids=bare_ids, flags=flags)
+                **thick, connectors=len(conns), connectors_found=sum(1 for f in found if f), connectors_bare=bare_n, connectors_bare_mm=round(bare_mm, 1), bare_ids=bare_ids, flags=flags)
 
 def punch(path, out_dir, size_mm=100, do_sew=True, plan_path=None):
     out_dir = os.path.abspath(out_dir)                             # (the sewing program is started in another folder: a relative path would give an empty file)

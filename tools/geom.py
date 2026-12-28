@@ -3,6 +3,7 @@ Raster is 10 px/mm. Call init(h, w) before use."""
 import numpy as np, cv2
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
+from skimage.graph import MCP_Geometric
 
 PPM = 10.0
 H = W = 0
@@ -22,6 +23,17 @@ def cover(im, poly, v=1):
     a, b = p[:n], p[n:][::-1]
     for i in range(n - 1): cv2.fillPoly(im, [np.array([a[i], a[i + 1], b[i + 1], b[i]])], v)
     return im
+
+def inside(m, a, b, x0=0, y0=0):
+    """A way from a to b that does not leave the shape m (a crop whose corner is x0, y0): straight if that stays in it, else the shortest that does. -> its corners; None: there is none"""
+    a, b = np.asarray(a, float), np.asarray(b, float); h, w = m.shape; n = max(int(np.hypot(*(b - a))), 2); p = a + (b - a) * np.linspace(0, 1, n)[:, None]; i = (np.round(p[:, 1] - y0).astype(int).clip(0, h - 1), np.round(p[:, 0] - x0).astype(int).clip(0, w - 1))
+    if m[i][2:-2].all(): return np.stack([a, b])
+    s = 3; q = m[::s, ::s]; d = ndi.distance_transform_edt(np.pad(q, 1))[1:-1, 1:-1]; cost = np.where(q, 1 + 3 / np.maximum(d, 0.5), -1.0); ys, xs = np.nonzero(q)
+    if not len(ys): return None
+    cell = lambda v: (lambda k: (int(ys[k]), int(xs[k])))(int(np.argmin((xs * s + x0 - v[0]) ** 2 + (ys * s + y0 - v[1]) ** 2)))
+    A, B = cell(a), cell(b); M = MCP_Geometric(cost, fully_connected=True); cum, _ = M.find_costs([A], [B])
+    if not np.isfinite(cum[B]): return None
+    t = np.array(M.traceback(B)); w_ = np.stack([t[:, 1] * s + x0, t[:, 0] * s + y0], 1).astype(float); w_ = cv2.approxPolyDP(w_.astype(np.float32)[:, None], 1.5, False)[:, 0].astype(float); return np.vstack([a[None], w_[1:-1], b[None]])
 
 def mid_width(q):
     """How wide the shape q is where most of it lies (mm): the largest disc that still goes over half of it. (Not the middle width of its centre line: the lines that run into the corners of a

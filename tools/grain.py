@@ -66,8 +66,8 @@ def _run_on(p, d, most, rad, reg):
         if L <= most and (best is None or cost < best[0]): best = (cost, L, tuple(int(x) for x in q[i0]), tuple(int(x) for x in q[i0 + j[0] - 1]), int(v[i0]))
     return best
 
-def cells(reg, line):
-    """reg: number of the area every pixel belongs to (0: a line, or cloth); line: the drawn lines.
+def cells(reg, line, last=None):
+    """reg: number of the area every pixel belongs to (0: a line, or cloth); line: the drawn lines; last: the last number given so far (the area that had it may be gone), new ones follow it.
     -> (the same with the areas cut where a line ends shortly before the next edge, the cuts [(first pixel, last pixel)], number of free ends)"""
     reg = reg.copy(); H, W = reg.shape; sk = skeletonize(line); xy, _, br = ST.trace(sk); thick = edt(line); cuts = []; ends = 0; deg = {}
     for b in br:
@@ -79,7 +79,7 @@ def cells(reg, line):
             if deg[b[e]] != 1: continue
             ends += 1; most = min(max(min(R('grain_close_mm'), 0.6 * ln / PPM), R('grain_close_share') * ln / PPM), R('grain_close_most_mm')) * PPM; c = _run_on(q[0], -_way(q), most, float(thick[int(q[0][1]), int(q[0][0])]), reg)
             if c: cuts.append(c)
-    n = int(reg.max()); base = reg.copy(); cuts.sort(); keep = list(range(len(cuts)))
+    n = int(reg.max()) if last is None else last; base = reg.copy(); cuts.sort(); keep = list(range(len(cuts)))
     for _ in range(12):                                             # all of them together (a line may be free at both ends); then what parts nothing, or not two pieces of some size, is taken back
         if not keep: break
         cut = np.zeros((H, W), np.uint8)
@@ -265,12 +265,12 @@ def combed(G, group):
     """The things whose lines the judge calls grain (group: number of the thing per piece, 0: none): veins, barbs, strands. Their inner lines part nothing (but the midrib of a leaf, the shaft of a feather: `midribs`)"""
     [G.take(i) for i, (a, b) in enumerate(G.sd) if G.same[i] and group[a] and group[a] == group[b]]
 
-def necks(reg, claims):
+def necks(reg, claims, n):
     """Two things of one colour that touch (a leaf that lies over the end of a belt, both black) are one area of the picture. Where the places that somebody named in it belong to different things, it is parted at the necks between
-    them: every place belongs to the thing that it hangs together with by the wider way (watershed on the distance from the edge). claims: {area: [(thing, x, y)]}. -> reg with the parts cut off numbered on, [(number, area it was cut
+    them: every place belongs to the thing that it hangs together with by the wider way (watershed on the distance from the edge). claims: {area: [(thing, x, y)]}; n: the last number given so far (the area that had it may be gone). -> reg with the parts cut off numbered on, [(number, area it was cut
     from or is, thing)] of every part"""
     from skimage.segmentation import watershed
-    reg = reg.copy(); n = int(reg.max()); parts = []; box = ndi.find_objects(reg)
+    reg = reg.copy(); parts = []; box = ndi.find_objects(reg)
     for i, v in claims.items():
         ks = sorted({k for k, _, _ in v})
         if len(ks) < 2: continue
@@ -283,6 +283,21 @@ def necks(reg, claims):
             if j == here[0]: parts.append((i, i, ks[j - 1])); continue
             n += 1; reg[sl][got == j] = n; parts.append((n, i, ks[j - 1]))
     return reg, parts
+
+def pinched(r2, which, n):
+    """Petals of one colour that hang together by a narrow place (the line between them does not run on to the edge) are petals of their own: where an area has several broad bodies (grain_body_mm) and nothing wider than a neck (grain_neck_mm)
+    joins them, it is parted at the necks. r2: the areas, changed here. which: numbers of the areas to be looked at; n: the last number given so far. -> [the area it was cut from] for every new number, in order"""
+    from skimage.segmentation import watershed
+    old = []; box = ndi.find_objects(r2)
+    for i in which:
+        if box[i - 1] is None: continue
+        q = r2[box[i - 1]] == i; d = edt(np.pad(q, 1))[1:-1, 1:-1]; lab, k = ndi.label(d >= R('grain_neck_mm') * PPM / 2, _K3)
+        if k < 2: continue
+        far = ndi.maximum(d, lab, range(1, k + 1)); body = [j for j in range(1, k + 1) if far[j - 1] >= R('grain_body_mm') * PPM / 2]
+        if len(body) < 2: continue
+        mark = np.zeros(k + 1, np.int32); mark[body] = np.arange(1, len(body) + 1); got = watershed(-ndi.gaussian_filter(d, 1.0), mark[lab], mask=q)
+        for j in range(2, len(body) + 1): n += 1; old.append(int(i)); r2[box[i - 1]][got == j] = n
+    return old
 
 def midrib(q, ln):
     """The line that goes through a thing from one of its ends to the other: the midrib of a leaf, the shaft of a feather. q: the thing with the lines in it, ln: those lines (crops). -> its points (px), or None if no drawn line goes that way"""
@@ -460,14 +475,15 @@ def apart(pcs, col):
 # ------------------------------------------------------------------ which places are sewn so
 WORDS = ('keep', 'part', 'grain')
 def words(op, W, H):
-    """What a plan says about the lines of its things: "lines": "keep" (sewn as they are drawn), "part" (they go round pieces that lie on each other: feathers, petals, scales, strands), "grain" (they show how it grows: veins, barbs).
+    """What a plan says about the lines of its things: "lines": "keep" (sewn as they are drawn), "part" (they go round pieces that lie on each other: feathers, petals, scales, strands), "grain" (they show how it grows: veins, barbs),
+    "over" (they part the pieces, each of which is sewn along the way it grows, and are sewn on top of them as they are drawn: a flower with drawn contours; a picture may say it of everything: "version": "both").
     "box" (x0, y0, x1, y1: shares): the word is about everything drawn in there; for things that are themselves nothing but lines (the stamens of a flower, whiskers): kept.
     -> [(its number among the objects, word, its places in px, the place it grows from in px or None, box in px or None)], the word for everything nobody speaks about"""
     if not isinstance(op, dict): return [], None
-    pic = op.get('picture') if isinstance(op.get('picture'), dict) else {}; every = 'part' if pic.get('version') == 'grain' else None; at = op.get('anchors') or {}; out = []
+    pic = op.get('picture') if isinstance(op.get('picture'), dict) else {}; every = {'grain': 'part', 'both': 'over'}.get(pic.get('version')); at = op.get('anchors') or {}; out = []
     for k, o in enumerate(op.get('objects') or []):
         if not isinstance(o, dict): continue
-        pts = [at[str(i)][:2] for i in o.get('pieces') or [] if str(i) in at] + [v[:2] for v in o.get('at') or []]; w = o.get('lines') if o.get('lines') in WORDS else every; f = o.get('grows_from'); q = o.get('box')
+        pts = [at[str(i)][:2] for i in o.get('pieces') or [] if str(i) in at] + [v[:2] for v in o.get('at') or []]; w = o.get('lines') if o.get('lines') in (*WORDS, 'over') else every; f = o.get('grows_from'); q = o.get('box')
         q = tuple(int(round(v * m)) for v, m in zip(q, (W, H, W, H))) if isinstance(q, (list, tuple)) and len(q) == 4 else None
         if (pts or q) and w: out.append((k, w, [(x * W, y * H) for x, y in pts], (f[0] * W, f[1] * H) if isinstance(f, (list, tuple)) and len(f) == 2 else None, q))
     return out, every
@@ -494,7 +510,7 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None,
     colour of a patch's plate (it stays what it is unless somebody speaks about it); fits: mask of a piece -> can one column of satin be sewn over it?; kin: colours that draw lines somewhere in the picture (marks are numbers of their own for
     their lines): where a strip of one runs along the lines, it is one of them, also where it was not told apart as a line before (the second line of a double contour, towards the cloth)
     -> None (nothing of the kind is asked for) or dict(piece (0: none), col (colour of every piece), flow, line (the lines left out), num (`apart`), told {number of the object: its pieces}, veined, pieces, cuts, ends, veins (mm))"""
-    H, W = art.shape; said, every = words(op, W, H)
+    H, W = art.shape; said, every = words(op, W, H); on_top = {k + 1 for k, w, _, _, _ in said if w == 'over'}; said = [(k, 'part' if w == 'over' else w, *v) for k, w, *v in said]; all_top = every == 'over'; every = 'part' if all_top else every
     if not every and all(w == 'keep' for _, w, _, _, _ in said): return None
     line = np.zeros((H, W), bool); reg = np.zeros((H, W), np.int32); col = [-1]
     for c in marks: line |= M[c] & free
@@ -518,7 +534,7 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None,
         if q is None: continue
         b = (slice(max(q[1], 0), max(q[3], 0)), slice(max(q[0], 0), max(q[2], 0))); n_in = np.bincount(reg[b].ravel(), minlength=len(col)); mine = np.flatnonzero((n_in > 0.5 * every_) & (told == 0)); mine = mine[mine > 0]; word[mine] = WORDS.index(w); told[mine] = k + 1; src[k + 1] = src.get(k + 1)
         if w == 'keep': hold[b] = True
-    reg, parts = necks(reg, claims)
+    reg, parts = necks(reg, claims, len(col) - 1)
     if parts:
         cut = [i for n, i, _ in parts if n != i]; col, word, told = (np.concatenate([v, v[cut]]) if cut else v for v in (col, word, told))
         for n, i, k in parts: told[n] = k; word[n] = WORDS.index(next(w for j, w, _, _, _ in said if j + 1 == k))
@@ -536,7 +552,7 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None,
         a = np.zeros(k + 1, bool); b = a.copy(); a[np.unique(lab[cv2.dilate(out.astype(np.uint8), geom.ell(0.5)) > 0])] = True; b[np.unique(lab[cv2.dilate(stay.astype(np.uint8), geom.ell(0.5)) > 0])] = True; tip = a & ~b; tip[0] = False
         for i, sl in enumerate(ndi.find_objects(lab), 1): tip[i] &= max(v.stop - v.start for v in sl) <= R('grain_tip_mm') * PPM
         out |= tip[lab]
-    reg = np.where(go, reg, 0); n = len(col) - 1; r2, cuts, ends = cells(reg, out)
+    drawn = out.copy(); reg = np.where(go, reg, 0); n = len(col) - 1; r2, cuts, ends = cells(reg, out, n)
     if r2.max() > n:                                                # (a piece that was cut off has the colour, and the word, of the one it was cut from)
         old = np.array([reg[p] for p in ndi.minimum_position(np.zeros((H, W)), r2, range(n + 1, int(r2.max()) + 1))]); col, word, told = (np.concatenate([v, v[old]]) for v in (col, word, told))
         for i, v in claims.items():                                 # (one area of the picture, and two things of it were spoken about: the petals of two flowers that run into each other. Each piece belongs to the one whose place lies in it, or nearest to it)
@@ -548,6 +564,8 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None,
     for i, ln_, two, h1, h2 in midribs(G, r2, ways):
         col, word, told = (np.append(v, v[i]) for v in (col, word, told)); r2[two] = len(col) - 1; r2[ln_] = 0; out |= ln_; ways[i] = h1; ways[len(col) - 1] = h2
     sz = np.bincount(r2.ravel(), minlength=len(col)); crumbs = sz < R('blob_min_mm2') * PPM ** 2; crumbs[0] = False; r2[crumbs[r2]] = 0; out |= (r2 == 0) & go
+    old = pinched(r2, [int(i) for i in np.unique(r2) if i and i not in ways and src.get(int(told[i])) is not None], len(col) - 1)
+    if old: col, word, told = (np.concatenate([v, v[old]]) for v in (col, word, told))
     bow = bows(G, len(col)); from_ = lambda: {i: src.get(int(told[i])) for i in np.unique(r2) if i}; fl = flow(r2, ways, from_(), ~art, bow); pc = parted(r2, col, out, gap_mm, fl); r2, out, pc, shut = closed_up(r2, pc, col, out, gap_mm, fl)
     # what the gaps have parted is two; and a piece with several tips is divided at the notches between them (once more after that: the gaps between the new pieces change the shape of the others)
     split = 0
@@ -569,8 +587,11 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None,
                 r2[b][mine & cut] = 0; out[b] |= mine & cut
         if not more: break
         old = np.array(more); col, word, told = (np.concatenate([v, v[old]]) for v in (col, word, told)); ways = {**ways, **{len(col) - len(old) + k: ways[o] for k, o in enumerate(old) if o in ways}}; bow = np.vstack([bow, np.zeros((len(old), 2))]); fl = flow(r2, ways, from_(), ~art, bow); pc = parted(r2, col, out, gap_mm, fl)
-    ids = [int(i) for i in np.unique(pc) if i]
-    return dict(fan=broad(ids, told, from_(), fl, pc, set(ways)), shut=shut, split=split, piece=pc, col=col, flow=fl, line=out, num=apart(pc, col), told={k: [i for i in ids if told[i] == k + 1] for k in {int(told[i]) - 1 for i in ids} if k >= 0}, veined=set(ways), pieces=len(ids), cuts=len(cuts), ends=ends, veins=round(sum(G.ln[i] for i in G.done) / PPM, 1), gone=(out | go) & (pc == 0))
+    ids = [int(i) for i in np.unique(pc) if i]; back = np.zeros((H, W), bool)
+    if drawn.any() and (on_top or all_top):                         # lines that are to be seen: they lie on top of the pieces they part, or of the grain they are, as they are drawn. (A piece reaches under them, like every surface under its outline; what has grown together over a line is one piece all the same)
+        top_ = np.array([all_top or t in on_top for t in told]); top_[0] = False; ix = edt(~top_[pc], return_distances=False, return_indices=True) if top_[pc].any() else None
+        if ix is not None: d_ = np.hypot(ix[0] - np.arange(H)[:, None], ix[1] - np.arange(W)[None]); back = drawn & (d_ <= wide); pc = np.where(back, 0, pc)
+    return dict(fan=broad(ids, told, from_(), fl, pc, set(ways)), shut=shut, split=split, piece=pc, col=col, flow=fl, line=out, num=apart(pc, col), told={k: [i for i in ids if told[i] == k + 1] for k in {int(told[i]) - 1 for i in ids} if k >= 0}, veined=set(ways), pieces=len(ids), cuts=len(cuts), ends=ends, veins=round(sum(G.ln[i] for i in G.done) / PPM, 1), gone=(out | go) & (pc == 0) & ~back)
 
 def points(pcs):
     """A point well inside every piece, in px -> {piece: (x, y)}"""

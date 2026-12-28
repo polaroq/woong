@@ -1,5 +1,6 @@
 """What the judge says about single places of the picture's colour map, before the engine reads anything from it. A drawing holds more than what is to be sewn - a flaw, a scratch, a crumb of colour -, and the map cannot always tell where one thing ends:
   shown(...)      gaps: what the drawing closes in there shows the cloth
+  cloth(...)      a plain ground that runs to the edge of the picture and is the cloth: it is not sewn
   left_out(...)   flaws: that place takes the colour of what lies round it, so the ground goes through
   worn(...)       a drawing that is made to look worn: its scratches are closed and its crumbs go, the shapes stay
   parted(...)     one piece that is two things: it is parted along a line the judge draws
@@ -20,6 +21,11 @@ def shown(lbl, at, frame):
         r, c = _at(p, H, W, frame)
         if lbl[r, c] >= 0: k = ndi.label(lbl == lbl[r, c], _K3)[0]; lbl[k == k[r, c]] = -1
     return lbl
+
+def cloth(lbl, c):
+    """The colour map without colour c, if that is the ground the picture ends with (picture: {"cloth": "#000000"}: a white chess piece on a black square is sewn in white on black cloth; what the drawing closes in and has the same colour
+    is a gap in it). A colour that does not run along the edge of the picture (`cloth_edge_share`) is something drawn, whatever colour the shirt has: it stays"""
+    rim = np.r_[lbl[0], lbl[-1], lbl[:, 0], lbl[:, -1]]; return np.where(lbl == c, -1, lbl) if c is not None and (rim == c).mean() >= R('cloth_edge_share') else lbl
 
 def left_out(lbl, at, frame):
     """The colour map as if these places had not been drawn: each takes the colour that lies along most of its edge (it may be the cloth). Places beside each other are left out together"""

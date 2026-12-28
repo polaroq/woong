@@ -927,6 +927,73 @@ def pens(B, hubs):
     def at_(g, f): v = sorted((W_[i], L_[i]) for i in g); c = np.cumsum([l for _, l in v]); return v[int(np.searchsorted(c, c[-1] * f))][0]
     return [(w, at_(g, 0.1), at_(g, 0.9)) for g, w in ks]
 
+def weigh(nets, pens_):
+    """How thick a drawing of run lines is drawn (mm): the middle width of its lines, or that of the pen (`pens`) in whose range it lies - what is drawn with one pen gets as many threads everywhere (punch.net_tour). Sets o['mm']"""
+    for o in nets:
+        v = sorted((w, float(np.hypot(*np.diff(np.asarray(p, float), axis=0).T).sum())) for (_, _, p), w in zip(o['edges'], o.get('wide') or ()))
+        if not v: continue
+        c = np.cumsum([l for _, l in v]); w = v[int(np.searchsorted(c, c[-1] / 2))][0]; near = [m for m, lo, hi in pens_ if lo <= w <= hi]; o['mm'] = float(min(near, key=lambda m: abs(m - w))) if near else float(w)
+
+def as_drawn(nets, measure):
+    """How many threads every line of the run drawings of one colour gets: by how thick it is drawn in the picture itself (measure([(points, width as read)]) -> [mm | None], finelines.drawn_widths). A line goes on through a crossing as the one that
+    goes straight on: it has one weight from end to end. A hairline, a thin line and a bold one (run_fine_below_mm, run_bold_from_mm) are told apart where the picture leaves a gap between its lines, within a quarter of these limits: what is
+    drawn with one pen is sewn alike. Sets o['drawn'] (mm for every line) and o['threads'] (0 hairline, 1 thin, 2 bold)"""
+    todo = [o for o in nets if o.get('wide') and len(o['wide']) == len(o['edges'])]; ls = [(p, w) for o in todo for (_, _, p), w in zip(o['edges'], o['wide'])]
+    if not ls: return
+    mm = measure(ls); L = [max(float(np.hypot(*np.diff(np.asarray(p, float), axis=0).T).sum()), 1.0) for p, _ in ls]; j = 0; chains = []
+    mid = lambda v: (lambda v, c: v[int(np.searchsorted(c, c[-1] / 2))][0])(sorted(v), np.cumsum([l for _, l in sorted(v)]))
+    for o in todo:
+        n = len(o['edges']); up = list(range(n)); at = {}
+        def root(i):
+            while up[i] != i: up[i] = up[up[i]]; i = up[i]
+            return i
+        for i, (a, b, p) in enumerate(o['edges']):
+            p = np.asarray(p, float)
+            for node, q in ((a, p), (b, p[::-1])):
+                k = int(np.searchsorted(np.cumsum(np.hypot(*np.diff(q, axis=0).T)), PPM)) + 1 if len(q) > 1 else 0; d = q[min(k, len(q) - 1)] - q[0]; at.setdefault(node, []).append((i, d / (np.hypot(*d) + 1e-9)))
+        for v in at.values():
+            used = set()
+            for turn, x, y in sorted((math.degrees(math.acos(float(np.clip(-(v[x][1] @ v[y][1]), -1, 1)))), x, y) for x in range(len(v)) for y in range(x) if v[x][0] != v[y][0]):
+                if turn <= 40 and not used & {x, y}: used |= {x, y}; up[root(v[x][0])] = root(v[y][0])
+        g = {}
+        for i in range(n): g.setdefault(root(i), []).append(i)
+        for v in g.values(): known = [(mm[j + i], L[j + i]) for i in v if mm[j + i] is not None]; chains.append((o, v, mid(known) if known else None, sum(L[j + i] for i in v)))
+        o['drawn'] = [0.0] * n; o['threads'] = [1] * n; j += n
+    ws = [(w, l) for _, _, w, l in chains if w is not None]; cut = []
+    for T in (R('run_fine_below_mm'), R('run_bold_from_mm')):       # the emptiest place near the limit; the limit itself if they are all alike
+        near = [T * 1.25 ** (k / 8) for k in range(-8, 9)]; crowd = [sum(l * max(0.0, 1 - abs(math.log(max(w, 1e-3) / t)) / math.log(1.12)) for w, l in ws) for t in near]; low = min(crowd, default=0); cut.append(min((abs(k - 8), t) for k, (t, c) in enumerate(zip(near, crowd)) if c <= low * 1.05 + 1e-6)[1])
+    for o in todo: known = [(w, l) for o_, _, w, l in chains if o_ is o and w is not None]; o['_mid'] = mid(known) if known else None
+    for o, v, w, _ in chains:
+        w = w if w is not None else o['_mid'] if o['_mid'] is not None else mid([(o['wide'][i], 1.0) for i in v])
+        for i in v: o['drawn'][i] = round(float(w), 3); o['threads'][i] = 0 if w < cut[0] else 2 if w >= cut[1] else 1
+    for o in todo: del o['_mid']
+    return cut
+
+def beside_bolder(nets, bold):
+    """A hairline that runs right along a bolder line of another colour - the dark edge of a cream contour - cannot be sewn as a line of its own: one thread beside three or four is pushed away or covered, here and there it would show. The
+    bolder line speaks for both. (A hairline with that colour on both its sides lies on it: it stays.) nets: run drawings with o['threads']; bold: mask of the bolder lines of all other colours -> (the nets without them, mm left out)"""
+    H, W = bold.shape; out = []; gone = 0.0
+    for o in nets:
+        T = o.get('threads')
+        if not T or 0 not in T: out.append(o); continue
+        keep = []
+        for k, (a, b, p) in enumerate(o['edges']):
+            q = np.asarray(p, float); d = np.gradient(q, axis=0) if len(q) > 1 else np.zeros((1, 2)); n = np.stack([-d[:, 1], d[:, 0]], 1) / (np.hypot(*d.T)[:, None] + 1e-9); on = []
+            for s_ in (1, -1):
+                hit = np.zeros(len(q), bool)
+                for far in (1.5, 3.0): v = (q + s_ * n * (o['wide'][k] * PPM / 2 + far)).round().astype(int); hit |= bold[v[:, 1].clip(0, H - 1), v[:, 0].clip(0, W - 1)]
+                on.append(float(hit.mean()))
+            if T[k] == 0 and max(on) >= R('hairline_beside_share') and min(on) < R('hairline_beside_share') / 2: gone += float(np.hypot(*np.diff(q, axis=0).T).sum()) / PPM
+            else: keep.append(k)
+        if len(keep) == len(o['edges']): out.append(o); continue
+        if not keep: continue
+        deg = {}
+        for k in keep:
+            for n_ in o['edges'][k][:2]: deg[n_] = deg.get(n_, 0) + 1
+        for v in make_nets([(o['edges'][k][2], deg[o['edges'][k][0]] == 1, deg[o['edges'][k][1]] == 1, (o['wide'][k], T[k], o['drawn'][k])) for k in keep], o.get('thin')):
+            t3 = v['wide']; v.update(wide=[x[0] for x in t3], threads=[x[1] for x in t3], drawn=[x[2] for x in t3], mm=o.get('mm'), deps=set(o.get('deps', ())), **({'dep_objs': o['dep_objs']} if 'dep_objs' in o else {})); out.append(v)
+    return out, gone
+
 def make_nets(edges, thin):
     """Run lines -> connected drawings. edges: [(pts, free0, free1, width mm)]. Ends that meet (within 0.6 mm) share a node; an end that comes to another line within that distance makes a node there: the needle walks from the one into the other."""
     if not edges: return []
@@ -1491,6 +1558,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
         if m is not None and m != k: objs[k].setdefault('mates', set()).add(m)
     whole = lambda o: o['length'] + sum(objs[m]['length'] for m in o.get('mates', ()))
     nets = make_nets([e[:4] for e in run_edges if e[4]], True) + make_nets([e[:4] for e in run_edges if not e[4]], False) + rings
+    weigh(nets, pens_)
     for o in nets: o['deps'] = set()
     for j, nt in enumerate(nets):                                    # a run line ends in the middle of the satin it comes to: that one is sewn after it
         for q in nt['nodes']:

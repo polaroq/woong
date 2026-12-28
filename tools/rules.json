@@ -36,9 +36,9 @@
   "note": "U3: edge run added to zigzag from 3 mm (was 4.0 from a code breakpoint)"
  },
  "fill_row_spacing_mm": {
-  "value": 0.4,
-  "source": "page",
-  "note": "same ceiling as satin; stacked same-angle layers should not sum denser"
+  "value": 0.2,
+  "source": "page + measured",
+  "note": "From one row to the NEXT one, as Ink/Stitch counts it. The trade's \"0.40 mm\" is the distance between two rows that run the same way, with one coming back between them (Wilcom, drawing on the page Tatami density: https://docs.wilcom.com/embroiderystudio/28/en/OnlineHelp/Digitizing/stitches/stitches-14.htm ; Embird: \"Density 4.0 indicates that this distance will be 0.2 mm\" https://www.embird.net/studio/manual/3075par_fill.htm ), so 0.2 here. Until 28 Dec 2026 this stood at 0.4: every tatami had half the thread of a professional one. Measured in 325 machine files with tatamis (3,182 m of rows), distance to the next row, middle of each file: 0.19/0.20/0.21/0.30/0.40 mm at 10/25/50/75/90 % of the files; the files of shops lie at 0.20-0.21, 0.4 occurs only in files that hobby programs have written. 65-76 % of the turns are one needle point: the next row starts where the last one ended (here: fill_min_stitch_mm 0.3 drops the short stitch between two rows)"
  },
  "fill_max_stitch_mm": {
   "value": 3.5,
@@ -51,9 +51,9 @@
   "note": "C5: a fill is compensated 40-55 % of a satin; the rulebook marks this as inference (was 0.2)"
  },
  "fill_underlay_spacing_mm": {
-  "value": 3.0,
-  "source": "page",
-  "note": "underlay rows 3-4 mm apart, perpendicular to the top"
+  "value": 1.75,
+  "source": "page + measured",
+  "note": "From one row to the next, as Ink/Stitch counts it. The pages say 3-4 mm between rows that run the same way (there it was read as the distance of neighbours until 28 Dec 2026: 3.0). Measured in 81 files of shops: 1.35/1.45/1.76 and 1.41/1.80/2.02 mm at 25/50/75 %"
  },
  "fill_underlay_inset_mm": {
   "value": 0.4,
@@ -178,7 +178,7 @@
  "fill_min_stitch_mm": {
   "value": 0.3,
   "source": "measured",
-  "note": "punch.py Doc.fill: the same filter inside a tatami. It has to be shorter than fill_row_spacing_mm: where the rows meet the edge squarely the stitch that leads from the end of one row to the start of the next is just as long as the rows are apart (0.4 mm); with the filter at 0.4 mm it was thrown away, and every second row began only up to 3.5 mm inside the edge: slanted threads and gaps along bare edges. In 290 files with tatami at hand the rows turn with that stitch in 92 % of the turns (median), square to the edge it is 0.30-0.50 mm long"
+  "note": "punch.py Doc.fill: stitches shorter than this inside a tatami are left out. With rows 0.2 mm apart it drops the short stitch from the end of one row to the start of the next, so that a row turns round in one needle point and the points along the edge lie 0.4 mm apart: that is how the files of shops turn (0 stitches between two rows in 65 and 76 % of 42,000 turns). (With rows 0.4 mm apart it had to be shorter than the row spacing: see the history of this file)"
  },
  "seconds_per_trim": {
   "value": 8,
@@ -1604,5 +1604,85 @@
   "value": 2.0,
   "source": "own",
   "note": "retouch.worn: crumbs smaller than this go"
+ },
+ "thread_least_per_mm2": {
+  "value": 3.5,
+  "source": "measured",
+  "note": "punch.score: mm of thread on a square millimetre, in squares of 1.5 mm that lie whole in what is sewn. Below this a place counts as sewn too thin. 220 files of shops: 6.0 in the middle, 2.7 % of the squares below 3.5 (research note digitizing_shading_and_layers.md)"
+ },
+ "thread_most_per_mm2": {
+  "value": 14.0,
+  "source": "measured, rounded up",
+  "note": "punch.score: more thread than this on a square millimetre counts as too dense; 95 % of the squares of 220 files of shops lie below 12.0"
+ },
+ "underlay_light_on_fill_share": {
+  "value": 0.9,
+  "source": "taught; the share is own",
+  "note": "A satin of which at least this share lies on a tatami that is sewn before it gets light underlay: none below underlay_center_below_mm, one line along its middle below underlay_contour_from_mm, two along its edges above that, never a zigzag. Taught: an object that sits entirely on an object already stitched needs less underlay or none (Embroidery Legacy); satin text on a fill inside a border gets light underlay only (WU11); lighten the underlay of a satin border that lies on a tatami. A zigzag under a satin of 1.7 mm is 1.3 mm of thread per mm2, on top of the 5.8 of the tatami and the 5.1 of the satin itself"
+ },
+ "grain_neck_mm": {
+  "value": 2.4,
+  "source": "own, tried on two flower pictures",
+  "note": "grain.pinched: petals of one colour that hang together only by a place narrower than this are parted there"
+ },
+ "grain_body_mm": {
+  "value": 4.0,
+  "source": "own, tried on two flower pictures",
+  "note": "grain.pinched: ... if there is a body at least this wide on either side of it"
+ },
+ "line_two_fine_share": {
+  "value": 0.04,
+  "source": "measured on 71 open pictures and 12 of the client in two colours",
+  "note": "punch.line_of_two: a stroke no wider than this share of the size of the picture is a drawn line"
+ },
+ "line_two_least_fine": {
+  "value": 1.5,
+  "source": "measured on 71 open pictures and 12 of the client in two colours",
+  "note": "punch.line_of_two: ... and the line colour has such lines at least this many times as long as the picture (right ones 1.8 and more, wrong ones 1.1 and less)"
+ },
+ "line_two_bold_share": {
+  "value": 0.055,
+  "source": "measured on 71 open pictures and 12 of the client in two colours",
+  "note": "punch.line_of_two: the bold outlines of icons: strokes up to this share of the size"
+ },
+ "line_two_least_bold": {
+  "value": 2.5,
+  "source": "measured on 71 open pictures and 12 of the client in two colours",
+  "note": "punch.line_of_two: ... at least this many times as long as the picture, and as the strokes of the other colour"
+ },
+ "line_two_bold_thick_share": {
+  "value": 0.08,
+  "source": "measured on 71 open pictures and 12 of the client in two colours",
+  "note": "punch.line_of_two: ... and that colour has no wide places: four times the mean distance from its edge is no more than this share of the size (the black ground round a white chess king has 0.40)"
+ },
+ "run_fine_below_mm": {
+  "value": 0.3,
+  "source": "page + measured: rule DR15 of digitizing_shading_and_layers.md (under 0.3 mm single or double run, 0.3-0.5 double or triple, 0.5-0.8 triple); in 119 machine files with visible run lines 46 % of their length is sewn once, 20 % twice, 25 % three times, 9 % more often",
+  "note": "punch.net_tour: a line drawn thinner than this is one thread, its side branches two (out and back)"
+ },
+ "run_bold_from_mm": {
+  "value": 0.5,
+  "source": "page + measured: rule DR15 of digitizing_shading_and_layers.md (under 0.3 mm single or double run, 0.3-0.5 double or triple, 0.5-0.8 triple); in 119 machine files with visible run lines 46 % of their length is sewn once, 20 % twice, 25 % three times, 9 % more often",
+  "note": "punch.net_tour: a line drawn at least this thick gets three threads, its side branches four; between the two three and two"
+ },
+ "owned_contrast_share": {
+  "value": 0.6,
+  "source": "own",
+  "note": "vectorize.owned: a small patch may get another colour than those round it only if that stands out against them by this share of what its old colour did"
+ },
+ "owned_pen_reach_mm": {
+  "value": 5.0,
+  "source": "own",
+  "note": "vectorize.owned: a piece of a thin line may change to the colour of a pen that draws more of the thin lines within this distance than its own colour does"
+ },
+ "cloth_edge_share": {
+  "value": 0.2,
+  "source": "own",
+  "note": "retouch.cloth: the colour the judge calls the cloth is not sewn if it makes up this share of the edge of the picture; otherwise it is something drawn"
+ },
+ "hairline_beside_share": {
+  "value": 0.6,
+  "source": "own limit",
+  "note": "strokes.beside_bolder: a line drawn thinner than run_fine_below_mm that runs right along a bolder line of another colour for this share of its length, on one side only, is not sewn: the bolder line speaks for both (two threads side by side are 0.8 mm; what is drawn closer than that closes up)"
  }
 }

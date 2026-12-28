@@ -1,16 +1,22 @@
 """Read a judge's plan (judge_guide.md) against the numbered pieces of the picture, before anything is sewn.
   python3 plan_check.py <dir with pieces.json> <object_plan.json>
+  python3 plan_check.py <first_look.json>                           only the first look, before there are any numbers
 ERROR: the program could not do as the plan says (a number that does not exist, a name nobody has, a misspelt field, a point that is not where it should be).  Exit code 1 if there is one.
-LOOK:  allowed, but worth a second look (a piece nobody named, a pair sewn two ways, a fill where there is no room for one, neighbours with the same direction)."""
+LOOK:  allowed, but worth a second look (a piece nobody named, a pair sewn two ways, a fill where there is no room for one, neighbours with the same direction).
+ORDER: what the plan says lies in front of what, for the things that touch: read it against the picture."""
 import json, math, os, re, sys
 
-TYPES = ('fill', 'satin_band', 'split_satin', 'strokes', 'blob', 'open', 'default')
-FIELDS = dict(plan={'picture', 'objects', 'lettering', 'line_work', 'questions', 'notes', 'unsure', 'anchors', 'size_mm', 'judge', 'dropped', 'exceptions', 'junctions'},
-              picture={'kind', 'texture', 'inside', 'line_colour', 'edge', 'edge_colour', 'what', 'why', 'unsure'},
-              object={'name', 'name_ko', 'pieces', 'at', 'type', 'direction', 'direction_fixed', 'layer', 'depth', 'group', 'of', 'out_of', 'on', 'base', 'why', 'unsure', 'rule', 'kind'},
+TYPES = ('fill', 'satin_band', 'split_satin', 'strokes', 'blob', 'open', 'leave_out', 'default')
+LINES = ('keep', 'over', 'part', 'grain')
+FIELDS = dict(plan={'picture', 'objects', 'lettering', 'line_work', 'questions', 'notes', 'unsure', 'anchors', 'size_mm', 'judge', 'dropped', 'exceptions', 'junctions', 'cuts'},
+              picture={'kind', 'texture', 'inside', 'line_colour', 'edge', 'edge_colour', 'what', 'why', 'unsure', 'version', 'worn', 'cloth'},
+              object={'lines', 'grows_from', 'box', 'colour', 'name', 'name_ko', 'pieces', 'at', 'type', 'direction', 'direction_fixed', 'layer', 'depth', 'group', 'of', 'out_of', 'on', 'base', 'why', 'unsure', 'rule', 'kind'},
               lettering={'text', 'box', 'colour', 'shadow', 'lettering', 'why', 'unsure'},
               junction={'at', 'edge_of', 'why', 'unsure'})
+PICTURE = (('kind', ('figure', 'illustration')), ('texture', ('fill', 'satin')), ('inside', ('sewn', 'open')), ('edge', ('patch', 'none')), ('version', ('lines', 'both', 'grain')), ('worn', ('clean',)))
 num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+spot = lambda p, a=0, b=1: isinstance(p, (list, tuple)) and len(p) == 2 and all(num(v) and a <= v <= b for v in p)
+boxed = lambda b: isinstance(b, (list, tuple)) and len(b) == 4 and all(num(v) and 0 <= v <= 1 for v in b) and b[0] < b[2] and b[1] < b[3]
 colour = lambda v: isinstance(v, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', v) is not None
 listed = lambda v: [v] if isinstance(v, str) else list(v or [])
 plain = lambda t: ''.join(c for c in str(t).upper() if c.isalnum())
@@ -48,22 +54,55 @@ def renumber(plan, there):
         objs.append(o)
     return dict(plan, objects=objs)
 
+def whole(pic, err):
+    """What is said about the picture as a whole"""
+    for f in sorted(set(pic) - FIELDS['picture']): err('picture', f'there is no field "{f}"')
+    for f, ok in PICTURE:
+        if pic.get(f) is not None and pic[f] not in ok: err('picture', f'{f}: one of {", ".join(ok)}')
+    for f in ('line_colour', 'edge_colour', 'cloth'):
+        if pic.get(f) is not None and not colour(pic[f]) and not (f == 'line_colour' and pic[f] == 'none'): err('picture', f'{f}: "#rrggbb"' + (' or "none"' if f == 'line_colour' else ''))
+
+def cuts_ok(cuts, err):
+    if not isinstance(cuts, list) or not all(isinstance(c, list) and len(c) >= 2 and all(spot(p) for p in c) for c in cuts): err('cuts', '[[[x, y], [x, y], ...], ...]: lines of two points or more, shares of the width and height, 0..1')
+
+def first(look):
+    """The first look (first_look.json): the picture as a whole, before there are any numbers -> [('ERROR' | 'LOOK', about, what)]"""
+    out = []; err = lambda about, what: out.append(('ERROR', about, what)); see = lambda about, what: out.append(('LOOK', about, what)); pic = look.get('picture')
+    for f in sorted(set(look) - {'picture', 'lettering', 'cuts', 'questions', 'notes'}): err('first look', f'there is no field "{f}"')
+    if not isinstance(pic, dict): err('picture', 'nothing is said about the picture'); pic = {}
+    whole(pic, err)
+    if pic.get('line_colour') is None: err('picture', 'line_colour: always to be said: "#rrggbb", or "none"')
+    if pic.get('kind') is None: see('picture', 'kind: figure or illustration?')
+    if pic.get('edge') is None: see('picture', 'edge: is it a patch or not?')
+    if pic.get('cloth') is not None and not look.get('questions'): see('picture', 'cloth: whether a plain ground is the cloth or is sewn is for the customer to say (questions)')
+    if pic.get('worn') and not look.get('questions'): see('picture', 'worn: the customer has to know that the old look goes (questions)')
+    if not isinstance(look.get('lettering'), list): err('lettering', 'a list; [] if nothing is written there')
+    for w in look.get('lettering') if isinstance(look.get('lettering'), list) else []:
+        n = f'"{w.get("text", "")}"' if isinstance(w, dict) else str(w)
+        if not isinstance(w, dict): err(n, 'an entry is an object'); continue
+        for f in sorted(set(w) - FIELDS['lettering']): err(n, f'there is no field "{f}"')
+        if not boxed(w.get('box')): err(n, 'box: [left, top, right, bottom] as shares, 0..1')
+        if w.get('lettering') is not False and not w.get('text'): err(n, 'no text')
+        for f in ('colour', 'shadow'):
+            if w.get(f) not in (None, False) and not colour(w[f]): err(n, f'{f}: "#rrggbb"')
+    if look.get('cuts'): cuts_ok(look['cuts'], err)
+    return out
+
 def check(pieces, plan, where=None):
     """pieces: what pieces.json holds; plan: the judge's plan; where: what pieces.npz holds (the numbers per pixel), if it is there -> [('ERROR' | 'LOOK', about, what)]"""
     out = []; err = lambda about, what: out.append(('ERROR', about, what)); look = lambda about, what: out.append(('LOOK', about, what)); info = {p['id']: p for p in pieces['pieces']}; objs = plan.get('objects'); pic = plan.get('picture'); there = ground_at(where) if where is not None else None
     def fields(d, kind, about):
         for f in sorted(set(d) - FIELDS[kind]): err(about, f'there is no field "{f}"')
-    fields(plan, 'plan', 'plan')
+    fields(plan, 'plan', 'plan'); made = pieces.get('made_with') or {}      # (what the first look said holds, unless the plan says it differently)
+    if isinstance(made.get('picture'), dict): pic = {**made['picture'], **(pic if isinstance(pic, dict) else {})}
+    plan = {**{k: v for k, v in made.items() if k != 'picture'}, **plan}
+    if plan.get('cuts'): cuts_ok(plan['cuts'], err)
     if not isinstance(objs, list) or not all(isinstance(o, dict) for o in objs): err('plan', '"objects" must be a list of objects'); return out
     plan = renumber(plan, there); objs = plan['objects']
     # ---- the picture
     read = pieces.get('line_colour'); say = pic.get('line_colour') if isinstance(pic, dict) else None; no_line = say == 'none' if say is not None else read is None
     if isinstance(pic, dict):
-        fields(pic, 'picture', 'picture')
-        for f, ok in (('kind', ('figure', 'illustration')), ('texture', ('fill', 'satin')), ('inside', ('sewn', 'open')), ('edge', ('patch', 'none'))):
-            if pic.get(f) is not None and pic[f] not in ok: err('picture', f'{f}: one of {", ".join(ok)}')
-        for f in ('line_colour', 'edge_colour'):
-            if pic.get(f) is not None and not colour(pic[f]) and not (f == 'line_colour' and pic[f] == 'none'): err('picture', f'{f}: "#rrggbb"' + (' or "none"' if f == 'line_colour' else ''))
+        whole(pic, err)
         if say is not None and (say == 'none') != (read is None) or (colour(say) and read is not None and apart(say, read) > 60): look('picture', f'line_colour {say}: the numbers were made with {read or "no line colour"}. They stay valid, but what is dark in your reading and not in the program\'s has the number of a coloured piece, or none')
     kind, inner = (pic.get('kind'), pic.get('inside')) if isinstance(pic, dict) else (None, None); outline = str(pieces.get('read_as', '')).startswith('outline'); many = len(pieces.get('colours', [])) > 1
     if kind == 'figure' and many and not outline and inner != 'sewn': look('picture', f'kind "figure" is one colour of thread; {len(pieces["colours"])} colours were read: an illustration (or lettering in two threads)')
@@ -85,6 +124,15 @@ def check(pieces, plan, where=None):
         if there is not None and there(*p)[2] > REACH: err('junctions', f'at {p}: no lines meet there')
     for j, o in enumerate(objs):
         n = o.get('name') or f'object {j + 1}'; fields(o, 'object', n); ids = o.get('pieces') or []; base = o.get('base'); t = o.get('type'); d = o.get('direction')
+        if t == 'leave_out':                                         # a flaw: what lies round it closes over it
+            if not ids and not o.get('at'): err(n, 'type "leave_out": which places? Name them by their numbers')
+            for i in ids:
+                if i not in info: err(n, f'there is no piece {i}')
+                elif i in owner: err(n, f'piece {i} is already part of "{owner[i].get("name")}"')
+                else: spoken_open.add(i)
+            big = [i for i in ids if i in info and info[i].get('widest_mm', 0) > 4]
+            if big: look(n, f'{", ".join(map(str, big))}: wider than 4 mm: a flaw of the picture, or something drawn?')
+            continue
         if t == 'open':                                              # a gap in the drawing: nothing is sewn there
             if not o.get('name'): err(n, 'it has no name')
             if not ids or o.get('at'): err(n, 'type "open": a place that the drawing closes in and that shows the cloth. Name it by its numbers')
@@ -97,7 +145,17 @@ def check(pieces, plan, where=None):
             continue
         if not o.get('name'): err(n, 'it has no name')
         elif names.count(n) > 1 and names.index(n) == j: err(n, f'{names.count(n)} objects have this name: others cannot point at one of them')
-        if not ids and not o.get('at'): err(n, 'neither pieces nor "at": it is nowhere')
+        if not ids and not o.get('at') and not o.get('box'): err(n, 'neither pieces nor "at": it is nowhere')
+        if o.get('lines') is not None and o['lines'] not in LINES: err(n, f'lines "{o["lines"]}": one of {", ".join(LINES)}')
+        if o.get('box') is not None and not boxed(o['box']): err(n, 'box: [left, top, right, bottom] as shares, 0..1')
+        if o.get('box') is not None and o.get('lines') is None: look(n, 'a box says where "lines" holds: which word?')
+        if o.get('grows_from') is not None and not spot(o['grows_from'], -0.5, 1.5): err(n, 'grows_from: [x, y] in shares of the width and height')
+        if o.get('colour') is not None:
+            if not colour(o['colour']): err(n, 'colour: "#rrggbb"')
+            elif pieces.get('colours') and min(apart(o['colour'], c['colour']) for c in pieces['colours']) > 60: look(n, f'colour {o["colour"]}: no thread of the picture is near it ({", ".join(c["colour"] for c in pieces["colours"])}): the nearest is taken')
+        grows = o.get('lines') or {'both': 'over', 'grain': 'part'}.get(pic.get('version') if isinstance(pic, dict) else None)
+        if grows in ('over', 'part') and o.get('grows_from') is None and sum(info[i]['kind'] == 'colour' for i in ids if i in info) >= 4 and t is None: look(n, 'several pieces that grow, and no "grows_from": a flower, a bud, a shell has a middle its petals come from (a leaf or a wing has none)')
+        if grows in ('over', 'part', 'grain') and num(d) and not o.get('direction_fixed'): look(n, f'direction {d}: what grows finds the way of each piece by itself')
         if base is not None and base != 'line_colour': err(n, 'base: only "line_colour"')
         if base is not None and no_line: err(n, 'a ground in the line colour, but there is no line colour: name it by its numbers, like every coloured thing')
         for i in ids:
@@ -165,7 +223,17 @@ def check(pieces, plan, where=None):
     for o, u in under.values():
         if o.get('type') == u.get('type') == 'fill' and num(o.get('direction')) and num(u.get('direction')) and None not in (at_(o), at_(u)) and at_(o) > at_(u):
             a = abs(o['direction'] - u['direction']) % 180; a = min(a, 180 - a)
+            if a < 15 and (id(o), id(u), 'same') not in seen and max((info[i].get('widest_mm', 0) for i in o.get('pieces') or [] if i in info), default=0) > 8: seen.add((id(o), id(u), 'same')); look(o['name'], f'it lies on "{u["name"]}" and both threads run the same way ({a:.0f} degrees apart): turn one of them by 45 degrees')
             if a < 30 and max((info[i].get('widest_mm', 0) for i in o.get('pieces') or [] if i in info), default=99) <= 8: look(o['name'], f'it is small, lies on "{u["name"]}" and its thread runs nearly the same way ({a:.0f} degrees apart): it sinks into it. Turn it by 45 degrees or more')
+    # ---- who is in front: said once more in words, to be read against the picture
+    front = {}
+    for key in (k for k in seen if isinstance(k, frozenset) and len(k) == 2):
+        a, b = sorted((o for o in objs if id(o) in key), key=lambda o: -(o.get('depth') if num(o.get('depth')) else at_(o) if at_(o) is not None else -1))
+        va, vb = ((o.get('depth') if num(o.get('depth')) else at_(o)) for o in (a, b))
+        if a.get('name') in listed(b.get('out_of')) or va == vb: continue
+        if b.get('name') in listed(a.get('out_of')): a, b = b, a
+        front.setdefault(str(a.get('name')), []).append(str(b.get('name')))
+    for n, v in front.items(): out.append(('ORDER', n, 'in front of ' + ', '.join(sorted(v))))
     # ---- lettering
     words = [w for w in plan.get('lettering') or [] if isinstance(w, dict)]; said = [w for w in words if w.get('box') and w.get('lettering') is not False]; known = pieces.get('read_as_lettering', []); inside = lambda c, b: b[0] <= c[0] <= b[2] and b[1] <= c[1] <= b[3]; mid = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
     for w in words:
@@ -218,9 +286,14 @@ def load(d):
     z = np.load(f); return pieces, dict(pc=z['pc'], lbl=z['lbl'], frame=[float(v) for v in z['frame']], broad=z['broad'] if 'broad' in z else None, ink=int(z['ink']) if int(z['ink']) >= 0 else None)
 
 if __name__ == '__main__':
+    if len(sys.argv) == 2:
+        try: res = first(json.load(open(sys.argv[1])))
+        except ValueError as e: print(f'ERROR | first look | no valid JSON: {e}'); sys.exit(1)
+        for r in res: print(f'{r[0]:5s} | {r[1]} | {r[2]}')
+        k = sum(r[0] == 'ERROR' for r in res); print(f'{k} errors, {len(res) - k} to look at again'); sys.exit(1 if k else 0)
     d, f = sys.argv[1:3]
     try: plan = json.load(open(f))
     except ValueError as e: print(f'ERROR | plan | no valid JSON: {e}'); sys.exit(1)
     pieces, where = load(d); res = check(pieces, plan if isinstance(plan, dict) else dict(objects=plan), where)
     for r in res: print(f'{r[0]:5s} | {r[1]} | {r[2]}')
-    k = sum(r[0] == 'ERROR' for r in res); print(f'{k} errors, {len(res) - k} to look at again'); sys.exit(1 if k else 0)
+    k = sum(r[0] == 'ERROR' for r in res); res = [r for r in res if r[0] != 'ORDER']; print(f'{k} errors, {len(res) - k} to look at again'); sys.exit(1 if k else 0)

@@ -74,6 +74,23 @@ def amount(X, L, A, B, two, C, papers):
         none = (v2 < 0) | bad; v[i] = np.where(none, 0, np.where(inside, v2, np.where(r1 <= r3, v1, s))); rest[i] = np.where(none, r0, np.where(inside, r2, np.minimum(r1, r3))); left[i] = np.where(inside & ~bad, r2, np.minimum(np.minimum(r1, r3), r0))
     return v, rest, left
 
+def drawn_widths(path, frame, H, W, lines, colour):
+    """How wide lines are drawn (mm), measured in the picture itself: how much of their colour lies across them. (The lines as they were read are no measure: one that is thinner than a pixel or two of the picture was laid into the reading as
+    wide as that, `lay`, and a vein would be as thick as the contour.) A line broad enough to be seen as broad (its half height is wider than the picture's blur) is as wide as that, whatever its shade.
+    lines: [(points (n, 2) in px of the canvas, width as read in mm)]; frame: where the picture lies in the canvas; colour: (r, g, b) of their thread -> [mm, None where the line is too short to tell]"""
+    import vectorize as V
+    b, _, _, paper = V.load(path); al = cv2.imread(path, cv2.IMREAD_UNCHANGED) if paper is None else None; h, w = b.shape[:2]; fx, fy, fw, fh = frame or (0.0, 0.0, 1.0, 1.0); ppm = w / (fw * W / PPM)
+    X = mixed(b, None if al is None or al.ndim < 3 or al.shape[2] < 4 else cv2.resize(al[:, :, 3], (w, h), interpolation=cv2.INTER_AREA)); C = np.array([*colour[::-1], 255], np.float32); out = []; step = 0.5
+    for pts, wide in lines:
+        P = np.asarray(pts, float); s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]) if len(P) > 1 else np.zeros(1)
+        if s[-1] < 0.8 * PPM: out.append(None); continue
+        cut = min(0.4 * PPM, 0.2 * s[-1]); t = np.arange(cut, s[-1] - cut + 0.01, 3.0); at = lambda v: np.stack([np.interp(v, s, P[:, 0]), np.interp(v, s, P[:, 1])], 1); d = at(t + 3) - at(t - 3); d /= np.hypot(*d.T)[:, None] + 1e-9; N = np.stack([-d[:, 1], d[:, 0]], 1)
+        r = wide * PPM / 2 + 0.4 * PPM; u = np.arange(-r, r + 0.01, step); q = at(t)[:, None] + u[None, :, None] * N[:, None]
+        g = cv2.remap(X, ((q[..., 0] / W - fx) / fw * w - 0.5).astype(np.float32), ((q[..., 1] / H - fy) / fh * h - 0.5).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE); k = 4; share = np.ones(g.shape[:2])
+        for side in (g[:, :k].mean(1), g[:, -k:].mean(1)): v = (C - side)[:, None]; share = np.minimum(share, np.clip(((g - side[:, None]) * v).sum(-1) / ((v * v).sum(-1) + 1e-6), 0, 1))      # (what neither side explains is the line)
+        mass = share.sum(1) * step / PPM; top = share.max(1, keepdims=True); half = ((share >= top / 2) & (top > 0.25)).sum(1) * step / PPM; out.append(float(np.median(np.where(half * ppm >= 2.5, np.maximum(half, mass), mass))))
+    return out
+
 def ridge(e, s=1.0):
     """The amount e as a landscape: -> strength (px: width x share of the colour), offset of the crest from the pixel's middle (x, y)"""
     g = lambda ox, oy: ndi.gaussian_filter(e, s, order=(oy, ox)); x, y, xx, yy, xy = g(1, 0), g(0, 1), g(2, 0), g(0, 2), g(1, 1); t = np.sqrt(((xx - yy) / 2) ** 2 + xy ** 2); mid = (xx + yy) / 2; lo, hi = mid - t, mid + t

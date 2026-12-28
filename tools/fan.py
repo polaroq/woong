@@ -9,6 +9,7 @@ And they are laid in one sweep, from one flank of the petal to the other (as swe
   lay(q, C)          -> dict(path: every needle point, first, last: the two rows at the flanks, where the thread may come in and leave), or None"""
 import numpy as np
 from scipy import ndimage as ndi
+import geom
 from strokes import R, PPM
 
 def _unit(v): return v / max(float(np.hypot(*v)), 1e-9)
@@ -184,26 +185,28 @@ def lay(q, C, s=None, marks=None):
         k, g, P, tip = v; f = (k * 0.381966) % 1.0; d = np.hypot(*np.diff(P, axis=0).T); t = np.arctan2(*np.gradient(P, axis=0).T[::-1]) if len(P) > 1 else np.zeros(1); bend = np.abs(ndi.uniform_filter1d(np.gradient(ndi.uniform_filter1d(np.unwrap(t), 9, mode='nearest')), 15, mode='nearest')) if len(P) > 1 else t
         long_ = np.clip(np.sqrt(8 * R('fan_bend_off_mm') * PPM / np.maximum(bend, 1e-6)), 0.45 * L, L); run = np.concatenate([[0.0], np.cumsum(d / long_[1:])]) if len(P) > 1 else np.zeros(1)
         at = np.arange(np.ceil(0.3 - f), np.floor(run[-1] - 0.3 - f) + 1) + f; return P[np.unique(np.concatenate([[0], np.searchsorted(run, at).clip(0, len(g) - 1), [len(g) - 1]]).astype(int))]
-    strips, links = parts(rw, s); order, alone = route(strips, links); path = []; ends = {}; prev = [None]
-    def to(p, most=None):                                           # a move from where the thread is, in stitches no longer than one of a row
+    strips, links = parts(rw, s); order, alone = route(strips, links); path = []; ends = {}; prev = [None]; room = ndi.binary_dilation(np.pad(q, 6), iterations=2)
+    def to(p, most=None, hop=False):                                # a move from where the thread is, in stitches no longer than one of a row. hop: from one row to another - round a notch of the shape, not across it
         if path:
-            a = path[-1]; d = float(np.hypot(*(p - a))); m = int(np.ceil(d / (most or L)))
-            if d < R('fill_min_stitch_mm') * PPM: return
-            path.extend(a + (p - a) * t for t in np.arange(1, m) / m)
-        path.append(np.asarray(p, float))
+            w = None if not hop or np.hypot(*(p - path[-1])) < 1.5 * PPM else geom.inside(room, path[-1], p, -6, -6)
+            for p in [p] if w is None else w[1:]:
+                a = path[-1]; d = float(np.hypot(*(p - a))); m = int(np.ceil(d / (most or L)))
+                if d < R('fill_min_stitch_mm') * PPM: continue
+                path.extend(a + (p - a) * t for t in np.arange(1, m) / m); path.append(np.asarray(p, float))
+        else: path.append(np.asarray(p, float))
     def through(v):                                                 # along the middle of rows that are sewn later
-        for u in v[::max(1, int(2.0 / R('fill_row_spacing_mm')))]: to(u[2][len(u[2]) // 2], R('run_stitch_mm') * PPM)
+        for u in v[::max(1, int(2.0 / R('fill_row_spacing_mm')))]: to(u[2][len(u[2]) // 2], R('run_stitch_mm') * PPM, True)
     def sew(S, fwd):
         for i, v in enumerate(S):
             pts = needle(v); inward = (v[0] % 2 == 0) == fwd; pts = pts[::-1] if inward else pts
             if path and prev[0] is not None and np.hypot(*(prev[0][0] - pts[0])) + 5 < np.hypot(*(prev[0][-1] - pts[0])):      # the row before ended at the other side (its partner is missing): back along it
-                for p in prev[0][::-1][1:]: to(p)
+                for p in prev[0][::-1][1:]: to(p, hop=True)
             if v[3] and not inward and i and S[i - 1][3] and S[i - 1][0] // 2 == v[0] // 2: pts = pts[1:]      # (both rows of a pair turn round at one point)
-            for p in pts: to(p)
+            for n_, p in enumerate(pts): to(p, hop=n_ == 0)
             ends.setdefault('first', pts); ends['last'] = pts; prev[0] = pts
     for x, fwd, thro in order:
         S = strips[x] if fwd else strips[x][::-1]
-        if thro and len(S) > 2: through(S[::-1])                    # to its far end under what is sewn next
+        if thro and len(S) > 2: through(S[::-1]); prev[0] = None    # to its far end under what is sewn next (the row before is no longer where the thread is)
         for y in [b for a, b in alone if a == x]:                   # what touches nothing, but lies near it: there and back under it, before it is sewn
             c = np.vstack([v[2] for v in strips[y]]).mean(0); k = int(np.argmin([np.hypot(*(v[2] - c).T).min() for v in S])); first_ = dict(ends); through(S[:k + 1]); sew(strips[y], True); through(S[:k + 1][::-1]); ends.clear(); ends.update(first_); prev[0] = None
         sew(S, fwd)

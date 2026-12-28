@@ -5,7 +5,7 @@ it all along that rim (44 of 54 in the largest set that was drawn by a shop), ab
   way(rings, o, p)   one line through all of them that begins and ends where the thread comes in"""
 import numpy as np, cv2
 from scipy import ndimage as ndi
-from skimage.graph import MCP_Geometric
+import geom
 from strokes import R, PPM
 
 def _runs(on):
@@ -32,15 +32,8 @@ def rings(o, seen, bx):
     return out
 
 def _inside(o, a, b):
-    """A way from a to b under the fill: straight if it stays in the shape, else the shortest that does (None: there is none)"""
-    y0, x0 = o['sl'][0].start, o['sl'][1].start; m = o['m']; H, W = m.shape; n = max(int(np.hypot(*(b - a))), 2); p = a + (b - a) * np.linspace(0, 1, n)[:, None]; i = (np.round(p[:, 1] - y0).astype(int).clip(0, H - 1), np.round(p[:, 0] - x0).astype(int).clip(0, W - 1))
-    if m[i][2:-2].all(): return np.stack([a, b])
-    s = 3; q = m[::s, ::s]; d = ndi.distance_transform_edt(np.pad(q, 1))[1:-1, 1:-1]; cost = np.where(q, 1 + 3 / np.maximum(d, 0.5), -1.0); ys, xs = np.nonzero(q)
-    if not len(ys): return None
-    cell = lambda v: (lambda k: (int(ys[k]), int(xs[k])))(int(np.argmin((xs * s + x0 - v[0]) ** 2 + (ys * s + y0 - v[1]) ** 2)))
-    A, B = cell(a), cell(b); M = MCP_Geometric(cost, fully_connected=True); cum, _ = M.find_costs([A], [B])
-    if not np.isfinite(cum[B]): return None
-    t = np.array(M.traceback(B)); w = np.stack([t[:, 1] * s + x0, t[:, 0] * s + y0], 1).astype(float); w = cv2.approxPolyDP(w.astype(np.float32)[:, None], 1.5, False)[:, 0].astype(float); return np.vstack([a[None], w[1:-1], b[None]])
+    """A way from a to b under the fill (geom.inside)"""
+    return geom.inside(o['m'], a, b, o['sl'][1].start, o['sl'][0].start)
 
 def way(rs, o, p):
     """rs: rings(o, ...). p: where the thread comes in (None: it begins with this). -> points on the canvas: from p along all of them and back to p"""

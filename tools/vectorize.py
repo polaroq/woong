@@ -277,6 +277,40 @@ def stray(bgr, lbl, cen, src_ppm):
         out[b][q] = y; gone.append((hexlab(cen[c]), hexlab(cen[y]), round(n / PPM ** 2, 1), (int(sl[1].start), int(sl[0].start))))
     return out, gone
 
+def owned(bgr, lbl, cen, src_ppm):
+    """All colours of the picture are known only when its thin lines have been read (finelines.read adds the colour they are drawn in), and what was given a colour before that got the nearest of those known then: the dark brown where the
+    lines of the stamens run together had become the black of a rope. So every small patch is asked once more which colour it really has. A small patch is blurred with what lies round it - so much the more, the fewer pixels it has - and
+    that share is taken off first: its tone in the picture is compared with the blends of each thread colour with the real tones of its surroundings. It changes its colour if its own does not explain what is seen (1.5 `tone_even_de`) and
+    another one does so much better (`patch_nearer_share`); not if the surroundings explain it by themselves (there one of them fades into the other), and a mark stays a mark: against what lies round it the new colour has to stand out as the
+    old one did (`owned_contrast_share`), unless it is the colour of a neighbour. A piece of a thin line is drawn with the pen of the lines about it: it changes to the colour of a pen that draws more of them (within `owned_pen_reach_mm`)
+    than its own, and to no other (of the four lines between the bands of a tassel two do not become black because their tone lies a little nearer to that).
+    -> lbl, [(the colour it had, the colour it got, mm2, (x, y) in px)]"""
+    if len(cen) < 2: return lbl, []
+    see = lambda X: cv2.cvtColor((np.asarray(X, np.float32).reshape(1, -1, 3) / 255).clip(0, 1), cv2.COLOR_BGR2LAB)[0]; solid = FL.solid_bgr(cen)[:, :3]; tone = see(solid); one = max(PPM / src_ppm, 1.0); k3 = np.ones((3, 3), np.uint8); out = lbl.copy(); gone = []; r = int(4 * one) + 3; rows = []; far_ = int(R('owned_pen_reach_mm') * PPM); ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)); fine_ = {}
+    def pen(c, b):                                                  # how much of the thin lines about it is drawn in this colour
+        if c not in fine_: m = (lbl == c).astype(np.uint8); fine_[c] = (m > 0) & ~(cv2.morphologyEx(m, cv2.MORPH_OPEN, ker) > 0)
+        return int(fine_[c][tuple(slice(max(v.start - far_, 0), v.stop + far_) for v in b)].sum())
+    for c in range(len(cen)):
+        cc, k = ndi.label(lbl == c, k3); size = np.bincount(cc.ravel(), minlength=k + 1); rows += [(int(size[i]), c, i, sl, cc) for i, sl in enumerate(ndi.find_objects(cc), 1) if R('speck_max_mm2') * PPM ** 2 <= size[i] <= R('shade_mm2') * PPM ** 2]
+    for n, c, i, sl, cc in sorted(rows, key=lambda v: v[0]):
+        b = tuple(slice(max(v.start - r, 0), v.stop + r) for v in sl); q = cc[b] == i; deep = ndi.distance_transform_edt(np.pad(q, 1))[1:-1, 1:-1]; X = np.median(bgr[b][q & (deep > min(one, 0.6 * deep.max()))], 0).astype(np.float32); x = see(X)[0]
+        if np.linalg.norm(x - tone[c]) <= 1.5 * R('tone_even_de'): continue
+        far = ndi.distance_transform_edt(~q); ring = (far > one) & (far <= 3.5 * one); at, m = np.unique(out[b][ring], return_counts=True); near = {int(y): np.median(bgr[b][ring & (out[b] == y)], 0).astype(np.float32) for y, w in zip(at, m) if y != c and w >= 0.1 * ring.sum()}
+        if not near: continue
+        t = np.linspace(0, min(max(0.8 - 0.2 * float(deep.max()) / one, 0.0), 0.6), 7)[:, None]
+        def off(k): Y = [v for y, v in near.items() if y != k]; return float(np.linalg.norm(see(np.vstack([solid[k][None]] + [(1 - t) * solid[k] + t * v for v in Y])) - x, axis=1).min())
+        own = off(c)
+        if own <= 1.5 * R('tone_even_de'): continue
+        best, k = min((off(k), k) for k in range(len(cen)) if k != c)
+        if best > R('patch_nearer_share') * own or (n >= 3 * (2 * float(deep.max())) ** 2 and pen(k, sl) <= pen(c, sl) - n): continue
+        if k not in near:
+            v = list(near.values()); u = np.linspace(0, 1, 11)[:, None]; ways = [(1 - u) * v[i_] + u * v[j_] for i_ in range(len(v)) for j_ in range(i_)] or [np.stack(v)]
+            if float(np.linalg.norm(see(np.vstack(ways)) - x, axis=1).min()) <= best: continue
+            Y = see(np.stack(v))
+            if np.linalg.norm(Y - tone[k], axis=1).min() < R('owned_contrast_share') * np.linalg.norm(Y - tone[c], axis=1).min(): continue
+        out[b][q] = k; gone.append((hexlab(cen[c]), hexlab(cen[k]), round(n / PPM ** 2, 1), (int(sl[1].start), int(sl[0].start))))
+    return out, gone
+
 def soft(lab, q, rim, a, b, one):
     """How sudden is the border of the patch q (thread colour a) towards the neighbour (b) that lies along rim: the share of the whole difference that happens within 1.5 pixels of the picture on both sides. 1: an edge; 0.5: a shade"""
     d = a - b; t = ((lab - b) @ d) / float(d @ d); ys, xs = np.nonzero(rim); s = ndi.gaussian_filter(ndi.distance_transform_edt(q) - ndi.distance_transform_edt(~q), 1.0); gy, gx = np.gradient(s); v = np.stack([gx[ys, xs], gy[ys, xs]], 1); v /= np.maximum(np.hypot(*v.T), 1e-6)[:, None]; p = np.stack([xs, ys], 1) + 0.5 * v
@@ -385,6 +419,7 @@ def analyse(path, mm=100, colors=10, inside=None):
     if paper is not None and len(cen) > 1: lbl, rim = paper_rim(lbl, cen, bg, src_ppm)
     fine = {}
     if not os.environ.get('NO_FINE'): al = cv2.imread(path, cv2.IMREAD_UNCHANGED) if paper is None else None; lbl, fine, cen = FL.read(b0, None if al is None else cv2.resize(al[:, :, 3], (b0.shape[1], b0.shape[0]), interpolation=cv2.INTER_AREA), lbl, cen, ppm0, None if paper is None else bg)
+    if inside_col is None: lbl, bits = owned(bgr, lbl, cen, src_ppm); drifts = drifts + bits
     order = stack_order(lbl, len(cen))
     rgb = cv2.cvtColor(cen[None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0]
     return dict(lbl=lbl, rgb=rgb, order=order, src_ppm=src_ppm, paper_color=bg_hex, enclosed=enclosed, inside_col=inside_col, shades_joined=shades, drifts=drifts, fine_lines={hexlab(cen[c]): v for c, v in fine.items()}, paper_rim_mm2=round(rim, 1))
