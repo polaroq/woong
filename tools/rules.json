@@ -1189,5 +1189,50 @@
   "value": 1.2,
   "source": "own limit: the soft edge of a picture is one pixel wide",
   "note": "... and not if it is wider than this (pixels of the picture)"
+ },
+ "tone_even_de": {
+  "value": 2.0,
+  "source": "measured: 593 open flat pictures against 38 painted ones",
+  "note": "vectorize.tones: pixels this near to each other (CIELAB) have the same tone; in a flat drawing one such tone explains 100 % of the flat pixels of a colour (median), in a painted one 88 %"
+ },
+ "tone_apart_de": {
+  "value": 5.0,
+  "source": "own limit",
+  "note": "vectorize.two_drawn: two tones of a drawing this far apart (CIELAB) are two; two threads nearer than that are hardly told apart side by side"
+ },
+ "tone_between_share": {
+  "value": 0.35,
+  "source": "own limit, tried on 593 open flat pictures and 38 painted ones",
+  "note": "vectorize.two_drawn: at most this share of the smaller of two tones may be pixels half-way between them; where a colour wanders most pixels are half-way"
+ },
+ "tone_border_mm": {
+  "value": 4.0,
+  "source": "own limit",
+  "note": "vectorize.two_drawn: along at least this much of an edge the two tones lie side by side"
+ },
+ "drift_max_de": {
+  "value": 25.0,
+  "source": "own limit; the joins on 593 open pictures looked at",
+  "note": "vectorize.no_edge: areas that go over into each other without an edge are one area as long as their mean colours are not further apart than this (CIELAB); a gradient that goes further stays in bands"
+ },
+ "drift_small_mm2": {
+  "value": 5.0,
+  "source": "own limit",
+  "note": "vectorize.no_edge: a patch smaller than this belongs to the area it goes over into, however far its colour is"
+ },
+ "drift_own_share": {
+  "value": 0.8,
+  "source": "own limit",
+  "note": "vectorize.no_edge: an area joined from several bands keeps the colour of one of them if that one is at least this share of it, otherwise it gets the mean of all"
+ },
+ "tone_speck_mm": {
+  "value": 0.15,
+  "source": "own limit",
+  "note": "vectorize.two_drawn: places narrower than twice this (at least 3 source pixels) are specks of one tone in the other, not its area"
+ },
+ "drift_new_mm2": {
+  "value": 50.0,
+  "source": "own limit",
+  "note": "vectorize.no_edge: only an area joined from bands that is at least this large gets a colour (a thread) of its own; a smaller one takes the nearest colour there is"
  }
 }

@@ -242,13 +242,13 @@ def strokes_of(mask, idmap, cands, H, W):
     for o in objs: o['dep_objs'] = [objs[j] for j in o.get('deps', ())]
     parts = {}                                                      # a run drawing that goes on from one shape to the next (their ends meet, or they touch at a corner) is cut there: every shape gets the run lines that lie on it
     for o in [o for o in objs if o['kind'] == 'net']:
-        by = {}
-        for _, _, pts in o['edges']:
+        by = {}; wide = o.get('wide') or [0.0] * len(o['edges'])    # (each line keeps its width: how many threads it gets)
+        for (_, _, pts), wd in zip(o['edges'], wide):
             pts = np.asarray(pts, float); v = at(pts); nz = np.flatnonzero(v > 0)
-            if not len(nz): by.setdefault(0, []).append(pts); continue
+            if not len(nz): by.setdefault(0, []).append((pts, wd)); continue
             v = v[nz[np.abs(np.arange(len(v))[:, None] - nz[None, :]).argmin(1)]]; cuts = [0] + (np.flatnonzero(np.diff(v)) + 1).tolist() + [len(v)]
             for a, b in zip(cuts[:-1], cuts[1:]):
-                if b + (b < len(v)) - a >= 2: by.setdefault(int(v[a]), []).append(pts[a:b + (b < len(v))])      # (a cut piece takes the next point with it: the lines still meet)
+                if b + (b < len(v)) - a >= 2: by.setdefault(int(v[a]), []).append((pts[a:b + (b < len(v))], wd))      # (a cut piece takes the next point with it: the lines still meet)
         if len(by) < 2: continue
         parts[id(o)] = []
         for i, polys in by.items():
@@ -257,7 +257,7 @@ def strokes_of(mask, idmap, cands, H, W):
                 k = next((k for k, q in enumerate(nodes) if abs(q[0] - p[0]) + abs(q[1] - p[1]) < 1e-6), None)
                 if k is None: nodes.append(p); k = len(nodes) - 1
                 return k
-            parts[id(o)].append(dict(o, edges=[(nid(p[0]), nid(p[-1]), p) for p in polys], nodes=np.array(nodes)))
+            parts[id(o)].append(dict(o, edges=[(nid(p[0]), nid(p[-1]), p) for p, _ in polys], wide=[w for _, w in polys], nodes=np.array(nodes)))
     if parts:
         objs = [p for o in objs for p in parts.get(id(o), [o])]
         for o in objs: o['dep_objs'] = [p for d in o['dep_objs'] for p in parts.get(id(d), [d])]

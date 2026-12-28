@@ -19,6 +19,7 @@ TUCK_MM, SPECK_MM2, MERGE_DE = 0.3, 0.6, 12.0
 MIN_AREA_MM2 = 1.0          # a colour covering less than this cannot be sewn as its own layer
 ACCENT_DE, MIX_PENALTY = 22.0, 4.0
 READ_PX = 2000              # the colours of a picture are read from it as it came, reduced only if its longer side has more pixels than this
+TRUE = np.array([100 / 255, 1, 1], np.float32)      # OpenCV writes the lightness of a colour as 0-255 for bytes: times this, the three numbers are CIELAB
 RULES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules.json')))
 def R(k): return RULES[k]['value']
 
@@ -27,6 +28,10 @@ def load(path, mm=None):
     the art mask with enclosed background-coloured areas taken out. mm None: the picture as it came (at most READ_PX px long)"""
     im = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if im.ndim == 2: im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
+    # Transparent places are cloth, however small they are next to the picture (the rounded corners of a square badge); a stray transparent pixel or two at the rim do not make a picture transparent. What colour a
+    # transparent pixel would have is chance (mostly black): it gets that of the drawing next to it, or enlarging the picture would mix it into the drawing's edge
+    clear = im[:, :, 3] < 128 if im.shape[2] == 4 else None; cut = clear is not None and bool(cv2.erode(clear.astype(np.uint8), np.ones((5, 5), np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=1).any())
+    if cut and not clear.all(): iy, ix = ndi.distance_transform_edt(im[:, :, 3] < 8, return_distances=False, return_indices=True); im = np.dstack([im[iy, ix, :3], im[:, :, 3]])
     s = mm * PPM / max(im.shape[:2]) if mm else min(1.0, READ_PX / max(im.shape[:2]))
     if s != 1:
         big = cv2.resize(im, None, fx=s, fy=s, interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
@@ -34,7 +39,7 @@ def load(path, mm=None):
             n3 = np.ones((3, 3), np.uint8); at = dict(dsize=(big.shape[1], big.shape[0]), interpolation=cv2.INTER_NEAREST); big = np.clip(big, cv2.resize(cv2.erode(im, n3), **at), cv2.resize(cv2.dilate(im, n3), **at))
         im = big
     bgr = im[:, :, :3]
-    if im.shape[2] == 4 and (im[:, :, 3] < 128).mean() > 0.02: return bgr, im[:, :, 3] >= 128, PPM / s, None
+    if cut: return bgr, im[:, :, 3] >= 128, PPM / s, None
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
     border = np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]); ref = np.median(border, 0)
     near = np.linalg.norm(lab - ref, axis=2) < 14
@@ -76,7 +81,53 @@ def palette(bgr, fg, k, ppm, paper=None):
         size = ndi.sum(far, cc, range(1, n + 1)); big = int(np.argmax(size)) + 1
         if size[big - 1] < MIN_AREA_MM2 * ppm ** 2: break
         cen = np.vstack([cen, lab[cc == big].mean(0)])
-    return unmixed(bgr, fg, cen, ppm, paper)
+    return unmixed(bgr, fg, drawn_tones(lab, flat, cen, ppm), ppm, paper)
+
+def tones(Z, least, most=8):
+    """The colours that many of these pixels (CIELAB) have almost exactly, the most frequent first; least: the share of the pixels a tone must have -> [colour]"""
+    near = R('tone_even_de'); rest = Z[::max(1, len(Z) // 200000)]; least = max(least * len(rest), 20); out = []
+    while len(rest) >= least and len(out) < most:
+        b = np.round(rest / near).astype(np.int64) + 200; u, m = np.unique((b[:, 0] * 1000 + b[:, 1]) * 1000 + b[:, 2], return_counts=True); k = int(u[np.argmax(m)]); c = (np.array([k // 1000000, k // 1000 % 1000, k % 1000], np.float32) - 200) * near; at = None
+        for _ in range(4):
+            at = np.linalg.norm(rest - c, axis=1) <= near
+            if at.any(): c = rest[at].mean(0)
+        if at.sum() < least: break
+        out.append(c); rest = rest[np.linalg.norm(rest - c, axis=1) > near]
+    return out
+
+def two_drawn(Z, at, t, u, shape, ppm):
+    """Are these two tones of a drawing, side by side? Z: colours (CIELAB) of the flat pixels, at: where they are (flat index), t, u: the two tones. In a drawing there is nothing between the two but the edge itself: hardly
+    a pixel is of a colour half-way from one to the other, and the two meet at an edge. Where a colour wanders - painted paper, a gradient, the noise of a compressed picture - most of the pixels are half-way."""
+    d = u - t; D = float(d @ d)
+    if D < R('tone_apart_de') ** 2: return False
+    x = (Z - t) @ d / D; near = np.linalg.norm(Z - t - np.clip(x, 0, 1)[:, None] * d, axis=1) <= 2 * R('tone_even_de'); a, b, mid = near & (x < 0.25), near & (x > 0.75), near & (x >= 0.3) & (x <= 0.7)
+    if mid.sum() > R('tone_between_share') * min(a.sum(), b.sum()): return False
+    A, B = np.zeros(shape, np.uint8), np.zeros(shape, np.uint8); A.ravel()[at[a]] = 1; B.ravel()[at[b]] = 1; k3 = np.ones((3, 3), np.uint8); r = max(1, int(round(R('tone_speck_mm') * ppm))); o = np.ones((2 * r + 1, 2 * r + 1), np.uint8)
+    A, B = cv2.morphologyEx(A, cv2.MORPH_OPEN, o), cv2.morphologyEx(B, cv2.MORPH_OPEN, o)      # (areas, not specks of the one tone in the other)
+    rim = (A > 0) & (cv2.erode(A, k3) == 0); return bool((rim & (cv2.dilate(B, k3, iterations=5) > 0)).sum() >= R('tone_border_mm') * ppm)
+
+def drawn_tones(lab, flat, cen, ppm):
+    """The clustering knows how far apart two colours are, not what they do in the picture: the lighter slats of a sledge, the gleam on a glass, the shaded side of a face are close to the tone beside them, and it takes both for
+    one. Where they are two drawn tones (two_drawn) each of them is a colour of the picture. -> cen with them"""
+    at = np.flatnonzero(flat); Z = lab.reshape(-1, 3)[at]; a = nearest(Z, cen); Z = Z * TRUE; out = []
+    for c in range(len(cen)):
+        m = a == c; n = int(m.sum()); T = tones(Z[m], MIN_AREA_MM2 * ppm ** 2 / max(n, 1)) if n > 2 * MIN_AREA_MM2 * ppm ** 2 else []; kept = T[:1]
+        for t in T[1:]:
+            if min(float(np.linalg.norm(t - k)) for k in kept) >= R('tone_apart_de') and any(two_drawn(Z[m], at[m], k, t, flat.shape, ppm) for k in kept): kept.append(t)
+        out += [k / TRUE for k in kept] if len(kept) > 1 else [cen[c]]
+    return np.array(out, np.float32)
+
+def pairs_drawn(bgr, fg, cen, ppm):
+    """-> {(i, j)}: the pairs of close colours that are two tones of the drawing (two_drawn); one_shade must not make one of them"""
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); flat, _ = flat_mask(lab, fg, PPM); out = set()
+    if flat.sum() < 0.15 * fg.sum(): return out
+    at = np.flatnonzero(flat); Z = lab.reshape(-1, 3)[at]; a = nearest(Z, cen); Z = Z * TRUE
+    for i in range(len(cen)):
+        for j in range(i):
+            if np.linalg.norm(cen[i] - cen[j]) < R('shade_merge_max_de') and (a == i).any() and (a == j).any():
+                m = (a == i) | (a == j); T = [tones(Z[a == c], 0.3) for c in (i, j)]
+                if T[0] and T[1] and two_drawn(Z[m], at[m], T[0][0], T[1][0], flat.shape, ppm): out.add((j, i))
+    return out
 
 def unmixed(bgr, fg, cen, ppm, paper=None, most=4):
     """Colours that are there but have no flat place (the golden knobs of a flower, each of them shaded): the pixels that no blend of two colours of the picture explains. Where such pixels make up things wide enough
@@ -137,18 +188,18 @@ def tidy(lbl, n):
 
 def hexlab(c): return '#%02x%02x%02x' % tuple(int(v) for v in cv2.cvtColor(np.asarray(c, np.float32)[None, None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0, 0])
 
-def one_shade(lbl, cen):
+def one_shade(lbl, cen, drawn=()):
     """Two shades that are one colour of the drawing: close to each other, and together far fewer pieces than apart - each lies
     in fragments along the shapes of the other (uneven ink, a soft gradient, a scan). The smaller goes into the larger and the
     colour becomes their mix by area. Two colours that are merely close keep their own shapes and stay apart: closeness alone
-    (MERGE_DE) cannot tell one thread from two, the shapes can.
+    (MERGE_DE) cannot tell one thread from two, the shapes can. (drawn: pairs that are two even tones side by side, pairs_drawn: highlights lie in fragments too, and are drawn all the same.)
     -> lbl, cen, [(the colour that went, the colour it went into)] as hex"""
     st = np.ones((3, 3), bool); cen = cen.copy(); joined = []
     while True:
         live = [c for c in range(len(cen)) if (lbl == c).any()]; hit = None
         for x, i in enumerate(live):
             for j in live[x + 1:]:
-                if float(np.linalg.norm(cen[i] - cen[j])) >= R('shade_merge_max_de'): continue
+                if (i, j) in drawn or float(np.linalg.norm(cen[i] - cen[j])) >= R('shade_merge_max_de'): continue
                 Mi, Mj = lbl == i, lbl == j; ni, nj, nu = ndi.label(Mi, st)[1], ndi.label(Mj, st)[1], ndi.label(Mi | Mj, st)[1]
                 if ni + nj >= R('shade_merge_min_pieces') and nu <= R('shade_merge_join_share') * (ni + nj): hit = (i, j) if Mi.sum() >= Mj.sum() else (j, i); break
             if hit: break
@@ -159,22 +210,40 @@ def one_shade(lbl, cen):
 def no_edge(bgr, lbl, cen, src_ppm):
     """Where two colours of the map meet, the picture has an edge: across it the tone steps by the difference of the two colours, within a pixel or two of the source. A patch of one colour that meets a bigger
     one of another without such a step - all round it, or along a part of its rim: the end of a letter - is no thing of its own: the tone of one area drifts there and has come a little nearer to the other colour
-    (the lighter end of a cream letter, read as white: white thread on the letter). It belongs to the area it goes over into.
-    -> lbl, [(the colour it had, the colour it got, mm2, (x, y) in px)]"""
-    if len(cen) < 2: return lbl, []
-    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); one = max(PPM / src_ppm, 1.0); r = int(np.ceil(3 * one)) + 2; out = lbl.copy(); gone = []; k3 = np.ones((3, 3), np.uint8); comp = np.zeros(lbl.shape, np.int32); col = [-1]
+    (the lighter end of a cream letter, read as white: white thread on the letter). It belongs to the area it goes over into. So do the bands a soft gradient falls into (a face that is yellow in the middle and darker
+    towards its rim): bands that go over into each other are one area, and its colour is what they have in the mean - as long as they are not too far apart to be sewn in one thread (drift_max_de).
+    -> lbl, cen, [(the colour it had, the colour it got, mm2, (x, y) in px)]"""
+    if len(cen) < 2: return lbl, cen, []
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); one = max(PPM / src_ppm, 1.0); r = int(np.ceil(3 * one)) + 2; gone = []; k3 = np.ones((3, 3), np.uint8); comp = np.zeros(lbl.shape, np.int32); col = [-1]
     for c in range(len(cen)): cc, k = ndi.label(lbl == c, k3); comp = np.where(cc > 0, cc + len(col) - 1, comp); col += [c] * k
-    size = np.bincount(comp.ravel(), minlength=len(col))
-    for i, sl in enumerate(ndi.find_objects(comp), 1):
+    size = np.bincount(comp.ravel(), minlength=len(col)); boxes = ndi.find_objects(comp); goes = []
+    for i, sl in enumerate(boxes, 1):
         b = tuple(slice(max(v.start - r, 0), v.stop + r) for v in sl); w = comp[b]; q = w == i; rim = (cv2.dilate(q.astype(np.uint8), k3) > 0) & ~q; at = w[rim]; far = ndi.distance_transform_edt(~q); least = None
         for j, m in zip(*np.unique(at[at > 0], return_counts=True)):
             if m < 0.2 * len(at) or size[j] < size[i]: continue
             d = cen[col[i]] - cen[col[j]]; t = ((lab[b] - cen[col[j]]) @ d) / float(d @ d); to = ndi.distance_transform_edt(~(rim & (w == j)))
             mine = t[q & (to <= 3 * one + 1)]; its = t[(w == j) & (far > one) & (far <= 3 * one) & (to <= 3 * one + 1)]
             if len(mine) >= 4 and len(its) >= 4: least = min(least or (9.0, j), (float(np.percentile(mine, 90) - np.percentile(its, 25)), j))
-        if least is None or least[0] >= R('edge_step_min'): continue
-        y = col[least[1]]; out[b][q] = y; ys, xs = np.nonzero(q); gone.append((hexlab(cen[col[i]]), hexlab(cen[y]), round(float(q.sum()) / PPM ** 2, 1), (int(xs.mean()) + b[1].start, int(ys.mean()) + b[0].start)))
-    return out, gone
+        if least is not None and least[0] < R('edge_step_min'): goes.append((i, int(least[1])))
+    if not goes: return lbl, cen, []
+    tot = size.astype(float); mean = np.stack([np.bincount(comp.ravel(), weights=lab[:, :, k].ravel(), minlength=len(col)) for k in range(3)], 1) / np.maximum(tot, 1)[:, None] * TRUE; up = np.arange(len(col)); crumb = R('drift_small_mm2') * PPM ** 2
+    while goes:                                                    # the nearest two first; what has been joined counts with its mean from then on
+        g = np.array(goes); g = np.stack([up[g[:, 0]], up[g[:, 1]]], 1); g = g[g[:, 0] != g[:, 1]]
+        if not len(g): break
+        d = np.linalg.norm(mean[g[:, 0]] - mean[g[:, 1]], axis=1); ok = (d <= R('drift_max_de')) | (np.minimum(tot[g[:, 0]], tot[g[:, 1]]) <= crumb)
+        if not ok.any(): break
+        i, j = g[np.argmin(np.where(ok, d, 1e9))]; i, j = (i, j) if tot[i] <= tot[j] else (j, i); mean[j] = (mean[i] * tot[i] + mean[j] * tot[j]) / (tot[i] + tot[j]); tot[j] += tot[i]; up[up == i] = j; goes = [tuple(v) for v in g]
+    new = np.array(col); cen = [np.asarray(c, np.float32) for c in cen]
+    for k in np.unique(up[1:]):
+        ids = np.flatnonzero(up == k); ids = ids[ids > 0]
+        if len(ids) < 2 or len({col[i] for i in ids}) < 2: continue
+        by = np.bincount([col[i] for i in ids], weights=size[ids], minlength=len(cen)); y = int(np.argmax(by))
+        if by[y] < R('drift_own_share') * by.sum():                # no colour of the map is the area's own: it gets the mean of its bands
+            near = [float(np.linalg.norm(c * TRUE - mean[k])) for c in cen]; y = int(np.argmin(near))
+            if near[y] > 1.5 * R('tone_even_de') and tot[k] >= R('drift_new_mm2') * PPM ** 2: cen.append((mean[k] / TRUE).astype(np.float32)); y = len(cen) - 1
+        for i in ids:
+            if new[i] != y: ys, xs = np.nonzero(comp[boxes[i - 1]] == i); gone.append((hexlab(cen[col[i]]), hexlab(cen[y]), round(float(size[i]) / PPM ** 2, 1), (int(xs.mean()) + boxes[i - 1][1].start, int(ys.mean()) + boxes[i - 1][0].start))); new[i] = y
+    out = np.where(comp > 0, new[comp], lbl); live = np.unique(out[out >= 0]); back = np.full(len(cen) + 1, -1); back[live] = np.arange(len(live)); return back[out].astype(lbl.dtype), np.array([cen[c] for c in live], np.float32), gone
 
 def halfway(bgr, lbl, cen, src_ppm):
     """A small patch that has none of the drawing's colours: where one of its neighbours fades into the other (a stripe of a tiger that runs out softly), the tones on the way come near a third colour, and a red speck
@@ -273,7 +342,7 @@ def analyse(path, mm=100, colors=10, inside=None):
         elif closed.any() and inside != 'open': enclosed = ('sewn as a colour', closed); cen = palette(b0, f0, colors, ppm0, bg); lbl = quantize(bgr, fg, cen, src_ppm)
         else: lbl = quantize(bgr, strict, cen, src_ppm); enclosed = ('left open', closed) if closed.any() else None
     else: cen = palette(b0, f0, colors, ppm0); lbl = quantize(bgr, fg, cen, src_ppm)
-    lbl = tidy(lbl, len(cen)); lbl, cen, shades = one_shade(lbl, cen); rim = 0.0; lbl, drifts = no_edge(bgr, lbl, cen, src_ppm) if inside_col is None else (lbl, [])
+    lbl = tidy(lbl, len(cen)); lbl, cen, shades = one_shade(lbl, cen, pairs_drawn(b0, f0, cen, ppm0) if inside_col is None else ()); rim = 0.0; lbl, cen, drifts = no_edge(bgr, lbl, cen, src_ppm) if inside_col is None else (lbl, cen, [])
     if inside_col is None: lbl, ways = halfway(bgr, lbl, cen, src_ppm); drifts = drifts + ways
     if paper is not None and len(cen) > 1: lbl, rim = paper_rim(lbl, cen, bg, src_ppm)
     fine = {}
