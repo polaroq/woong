@@ -970,20 +970,22 @@ def as_drawn(nets, measure):
     return cut
 
 def beside_bolder(nets, bold):
-    """A hairline that runs right along a bolder line of another colour - the dark edge of a cream contour - cannot be sewn as a line of its own: one thread beside three or four is pushed away or covered, here and there it would show. The
-    bolder line speaks for both. (A hairline with that colour on both its sides lies on it: it stays.) nets: run drawings with o['threads']; bold: mask of the bolder lines of all other colours -> (the nets without them, mm left out)"""
-    H, W = bold.shape; out = []; gone = 0.0
+    """A line that runs right along a bolder one of another colour - the dark edge of a cream contour - cannot be sewn as a line of its own: one thread beside three, or three beside four, half a millimetre apart, are pushed aside or covered,
+    and here and there one of them shows. The bolder line speaks for both. (A line with that colour on both its sides lies on it: it stays.) nets: run drawings with o['threads']; bold: [mask of the lines of all other colours that are bolder
+    than a hairline, mask of those that are bolder than a thin line] -> (the nets without them, mm left out)"""
+    H, W = bold[0].shape; out = []; gone = 0.0
     for o in nets:
         T = o.get('threads')
-        if not T or 0 not in T: out.append(o); continue
+        if not T or min(T) > 1: out.append(o); continue
         keep = []
         for k, (a, b, p) in enumerate(o['edges']):
+            if T[k] > 1: keep.append(k); continue
             q = np.asarray(p, float); d = np.gradient(q, axis=0) if len(q) > 1 else np.zeros((1, 2)); n = np.stack([-d[:, 1], d[:, 0]], 1) / (np.hypot(*d.T)[:, None] + 1e-9); on = []
             for s_ in (1, -1):
                 hit = np.zeros(len(q), bool)
-                for far in (1.5, 3.0): v = (q + s_ * n * (o['wide'][k] * PPM / 2 + far)).round().astype(int); hit |= bold[v[:, 1].clip(0, H - 1), v[:, 0].clip(0, W - 1)]
+                for far in (1.5, 3.0): v = (q + s_ * n * (o['wide'][k] * PPM / 2 + far)).round().astype(int); hit |= bold[T[k]][v[:, 1].clip(0, H - 1), v[:, 0].clip(0, W - 1)]
                 on.append(float(hit.mean()))
-            if T[k] == 0 and max(on) >= R('hairline_beside_share') and min(on) < R('hairline_beside_share') / 2: gone += float(np.hypot(*np.diff(q, axis=0).T).sum()) / PPM
+            if max(on) >= R('hairline_beside_share') and min(on) < R('hairline_beside_share') / 2: gone += float(np.hypot(*np.diff(q, axis=0).T).sum()) / PPM
             else: keep.append(k)
         if len(keep) == len(o['edges']): out.append(o); continue
         if not keep: continue

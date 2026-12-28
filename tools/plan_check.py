@@ -254,7 +254,7 @@ def check(pieces, plan, where=None):
         if w.get('shadow') is False and len(there_) > len(letters): look(n, f'shadow: false, but the program saw one there ({", ".join(r["colour"] for r in there_ if r.get("sure") == "shadow")})')
         if colour(w.get('colour')) and pieces.get('colours') and min(apart(w['colour'], c['colour']) for c in pieces['colours']) > 60: look(n, f'colour {w["colour"]}: no such colour was read in the picture ({", ".join(c["colour"] for c in pieces["colours"])})')
         elif colour(w.get('colour')) and letters and min(apart(w['colour'], r['colour']) for r in letters) > 60: look(n, f'colour {w["colour"]}: the letters read there are {", ".join(sorted({r["colour"] for r in letters}))}')
-        for r in letters:
+        for r in [r for r in letters if plain(r['text']) == plain(w.get('text'))] or letters:      # (a large word may have smaller ones inside its box)
             small = [t for t, v, least in ((f'{r.get("height_mm")} mm high (satin letters need about 5)', r.get('height_mm'), 5.0), (f'an opening of only {r.get("narrowest_opening_mm")} mm (below 0.8 it closes up)', r.get('narrowest_opening_mm'), 0.8)) if v and v < least]
             if small and not plan.get('questions'): look(n, f'{" and ".join(small)}: something to ask the customer (questions)')
     if isinstance(plan.get('lettering'), list):
@@ -286,6 +286,7 @@ def load(d):
     z = np.load(f); return pieces, dict(pc=z['pc'], lbl=z['lbl'], frame=[float(v) for v in z['frame']], broad=z['broad'] if 'broad' in z else None, ink=int(z['ink']) if int(z['ink']) >= 0 else None)
 
 if __name__ == '__main__':
+    if len(sys.argv) == 2 and os.path.exists(sys.argv[1]) and '"objects"' in open(sys.argv[1]).read(): print('ERROR | an object plan is checked against its pieces: plan_check.py <dir with pieces.json> <object_plan.json>'); sys.exit(1)
     if len(sys.argv) == 2:
         try: res = first(json.load(open(sys.argv[1])))
         except ValueError as e: print(f'ERROR | first look | no valid JSON: {e}'); sys.exit(1)

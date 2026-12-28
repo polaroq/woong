@@ -42,9 +42,12 @@ def left_out(lbl, at, frame):
         if rim.any(): v, n_ = np.unique(lbl[b][rim], return_counts=True); out[b][m] = v[int(n_.argmax())]
     return out
 
-def worn(lbl):
-    """The colour map of a drawing that is made to look worn (picture: {"worn": "clean"}): scratches and holes narrower than a gap that stays open in thread (`letter_opening_min_mm`) are closed, crumbs that are smaller than the smallest thing one can sew go"""
-    art = lbl >= 0; w = R('worn_gap_mm'); k = geom.ell(w); c = np.pad(art.astype(np.uint8), 40); c = cv2.morphologyEx(c, cv2.MORPH_CLOSE, k)[40:-40, 40:-40] > 0; ix = ndi.distance_transform_edt(~art, return_distances=False, return_indices=True); out = np.where(c, lbl[ix[0], ix[1]], -1)
+def worn(lbl, words=(), frame=None):
+    """The colour map of a drawing that is made to look worn (picture: {"worn": "clean"}): scratches and holes narrower than a gap that stays open in thread (`letter_opening_min_mm`) are closed, crumbs that are smaller than the smallest thing one can sew go.
+    words: boxes (shares of the picture) of what is written: there only holes are closed, for the narrow gaps between and round letters are what they are read by"""
+    art = lbl >= 0; w = R('worn_gap_mm'); k = geom.ell(w); c = np.pad(art.astype(np.uint8), 40); c = cv2.morphologyEx(c, cv2.MORPH_CLOSE, k)[40:-40, 40:-40] > 0
+    for q in words: (r0, c0), (r1, c1) = _at(q[:2], *lbl.shape, frame), _at(q[2:], *lbl.shape, frame); b = (slice(r0, r1 + 1), slice(c0, c1 + 1)); c[b] = art[b]
+    ix = ndi.distance_transform_edt(~art, return_distances=False, return_indices=True); out = np.where(c, lbl[ix[0], ix[1]], -1)
     hl, n = ndi.label(~(out >= 0)); small = np.bincount(hl.ravel(), minlength=n + 1) < R('worn_hole_mm2') * PPM ** 2; small[0] = False; small[np.unique(np.r_[hl[0], hl[-1], hl[:, 0], hl[:, -1]])] = False; out = np.where(small[hl], lbl[ix[0], ix[1]], out)      # (holes the scratches left)
     al, n = ndi.label(out >= 0, _K3); ln = np.bincount(al.ravel(), minlength=n + 1); ln[0] = 0; out[(ln < R('worn_crumb_mm2') * PPM ** 2)[al] & (al > 0)] = -1; return out
 

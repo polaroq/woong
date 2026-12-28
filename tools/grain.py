@@ -404,8 +404,8 @@ def flow(pcs, ways=None, src=None, cloth=None, bow=None):
         if i in ways: w = ways[i]; out[i][1] = w if float(w @ out[i][1]) >= 0 else -w
     return out
 
-def parted(reg, col, line, gap_mm, fl):
-    """reg: the pieces, col: thread of every piece, fl: flow. The lines go to the piece next to them, half to each side. Between two pieces of one thread a gap is left, unless they grow `grain_no_gap_deg` apart or more. Two that lie side by
+def parted(reg, col, line, gap_mm, fl, top=None):
+    """reg: the pieces, col: thread of every piece, fl: flow, top: which of them have the drawn lines sewn on top (between two of these no gap is needed: the line parts them, and where none is drawn nothing is to be parted). The lines go to the piece next to them, half to each side. Between two pieces of one thread a gap is left, unless they grow `grain_no_gap_deg` apart or more. Two that lie side by
     side (two feathers) meet at their feet, and the gap opens towards the tips; where the tip of one ends on the next one (scales) it is a gap all along. Where three of one thread meet, the gap runs out to nothing, as a drawn line does at
     the corner of a scale: no hole in the cloth's colour, and the thread goes from one to the next there without being cut. Two that stand apart less than the gap (just before two tips part) are cut back to it.
     -> piece of every pixel (0: cloth)"""
@@ -413,6 +413,7 @@ def parted(reg, col, line, gap_mm, fl):
     g3 = [near[:H - 1, :W - 1], near[1:, :W - 1], near[:H - 1, 1:], near[1:, 1:]]; node = np.zeros((H, W), bool); same = np.all([(v > 0) & (col[v] == col[g3[0]]) for v in g3], 0); q = np.sort(np.stack(g3), 0); node[:H - 1, :W - 1] = same & (((q[1:] != q[:-1]).sum(0)) >= 2); dn = np.minimum(edt(~node) / (R('grain_node_mm') * PPM), 1) if node.any() else np.ones((H, W))
     def rule(i, j):
         """-> None (no gap), or whether the gap opens from the feet on"""
+        if top is not None and top[i] and top[j]: return None
         a, b = fl.get(i), fl.get(j)
         if a is None or b is None: return False
         c = float(a[1] @ b[1])
@@ -435,17 +436,17 @@ def parted(reg, col, line, gap_mm, fl):
     if seam.any(): d, ix = edt(~seam, return_indices=True); out[d < half[ix[0], ix[1]]] = 0
     return out
 
-def closed_up(reg, pcs, col, line, gap_mm, fl):
+def closed_up(reg, pcs, col, line, gap_mm, fl, top=None):
     """Where a piece runs out between two others of its thread - the foot of a feather between its neighbours, a ray of a fin near its root - what is left of it between the two gaps is soon narrower than a satin. It ends there, and the two
     beside it close up. Of several such ends side by side every other one goes first: the rays of a fan become fewer towards the middle. A tip that stands out into the cloth stays as it is; a sliver between others goes altogether.
     -> (reg, line, pcs) after that, number of ends that were given up"""
-    H, W = reg.shape; r = R('grain_least_mm') * PPM / 2; half = gap_mm * PPM / 2; gone = 0; reg, line = reg.copy(), line.copy(); zone = (reg > 0) | line; dc = edt(zone); look = None
+    H, W = reg.shape; r = R('grain_least_mm') * PPM / 2; half = gap_mm * PPM / 2; gone = 0; reg, line = reg.copy(), line.copy(); zone = (reg > 0) | line; dc = edt(zone); look = None; halves_ = np.where(top, 0, half) if top is not None else np.full(len(col), half)
     for _ in range(6):
         ix = edt(reg == 0, return_distances=False, return_indices=True); own = np.where(zone, reg[ix[0], ix[1]], 0); got = []
         for i, sl in enumerate(ndi.find_objects(own), 1):
             if sl is None or (look is not None and i not in look): continue
             b = tuple(slice(max(v.start - 4, 0), min(v.stop + 4, n)) for v, n in zip(sl, (H, W))); t = own[b] == i; q = pcs[b] == i; core = edt(np.pad(q, 1))[1:-1, 1:-1] >= r
-            thin = t & (edt(~core) > r + half + 1.5) if core.any() else t; lab, k = ndi.label(thin, _K3)
+            thin = t & (edt(~core) > r + halves_[i] + 1.5) if core.any() else t; lab, k = ndi.label(thin, _K3)
             for j in range(1, k + 1):
                 m = lab == j; a = int(m.sum()); ys, xs = np.nonzero(m); ln = max(float(np.hypot(np.ptp(xs), np.ptp(ys))), 1.0)
                 if core.any() and ln < 0.6 * PPM or (dc[b][m] <= 0.8 * PPM).mean() > 0.35: continue
@@ -458,7 +459,7 @@ def closed_up(reg, pcs, col, line, gap_mm, fl):
             look |= nb | {i}
             if any(np.hypot(at[0] - o[0], at[1] - o[1]) < 0.5 * (ln + l2) and (i in n2 or j2 in nb) for o, l2, j2, n2 in took): continue      # (its neighbour goes in this round; the next round shows whether this one has room now)
             took.append((at, ln, i, nb)); reg[b][m] = 0; line[b][m] = True
-        gone += len(took); pcs = parted(reg, col, line, gap_mm, fl)
+        gone += len(took); pcs = parted(reg, col, line, gap_mm, fl, top)
     return reg, line, pcs, gone
 
 def apart(pcs, col):
@@ -566,11 +567,12 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None,
     sz = np.bincount(r2.ravel(), minlength=len(col)); crumbs = sz < R('blob_min_mm2') * PPM ** 2; crumbs[0] = False; r2[crumbs[r2]] = 0; out |= (r2 == 0) & go
     old = pinched(r2, [int(i) for i in np.unique(r2) if i and i not in ways and src.get(int(told[i])) is not None], len(col) - 1)
     if old: col, word, told = (np.concatenate([v, v[old]]) for v in (col, word, told))
-    bow = bows(G, len(col)); from_ = lambda: {i: src.get(int(told[i])) for i in np.unique(r2) if i}; fl = flow(r2, ways, from_(), ~art, bow); pc = parted(r2, col, out, gap_mm, fl); r2, out, pc, shut = closed_up(r2, pc, col, out, gap_mm, fl)
+    tops = lambda: np.array([bool(i) and (all_top or t in on_top) for i, t in enumerate(told)]) if on_top or all_top else None      # (the pieces whose lines are sewn on top)
+    bow = bows(G, len(col)); from_ = lambda: {i: src.get(int(told[i])) for i in np.unique(r2) if i}; fl = flow(r2, ways, from_(), ~art, bow); pc = parted(r2, col, out, gap_mm, fl, tops()); r2, out, pc, shut = closed_up(r2, pc, col, out, gap_mm, fl, tops())
     # what the gaps have parted is two; and a piece with several tips is divided at the notches between them (once more after that: the gaps between the new pieces change the shape of the others)
     split = 0
     for _ in range(3):
-        n = len(col) - 1; more = []
+        n = len(col) - 1; more = []; wide_ = broad([int(i) for i in np.unique(pc) if i], told, from_(), fl, pc, set(ways))      # (a broad petal whose stitches run out from the middle of the flower is never one column: it needs no cut for that)
         for i, sl in enumerate(ndi.find_objects(pc), 1):
             if sl is None: continue
             b = tuple(slice(max(v.start - 8, 0), min(v.stop + 8, m)) for v, m in zip(sl, (H, W))); q = pc[b] == i; lab, k = ndi.label(q, _K3); big = [1]
@@ -578,7 +580,7 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None,
                 sz = np.bincount(lab.ravel(), minlength=k + 1); sz[0] = 0; big = [int(j) for j in np.argsort(-sz)[:k] if sz[j] >= R('grain_cell_min_mm2') * PPM ** 2] or [int(sz.argmax())]; ix = edt(~np.isin(lab, big), return_distances=False, return_indices=True); near = lab[ix[0], ix[1]]; mine = r2[b] == i
                 for j in big[1:]: n += 1; more.append(i); r2[b][mine & (near == j)] = n
             for num, m in [(int(np.bincount(r2[b][lab == j]).argmax()), lab == j) for j in big]:
-                if fits is None or word[i] != 1 or i in ways or m.sum() < R('grain_cell_min_mm2') * PPM ** 2 or fits(m): continue
+                if fits is None or word[i] != 1 or i in ways or i in wide_ or m.sum() < R('grain_cell_min_mm2') * PPM ** 2 or fits(m): continue
                 t = tips(m, fits)
                 if t is None: continue
                 split += 1; cut = cv2.dilate(t[0].astype(np.uint8), _K3) > 0; left, k2 = ndi.label(m & ~cut, _K4); sz = np.bincount(left.ravel(), minlength=k2 + 1); sz[0] = 0; big2 = [int(j) for j in np.argsort(-sz)[:k2] if sz[j] >= R('blob_min_mm2') * PPM ** 2]
@@ -586,10 +588,10 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None,
                 for j in big2[1:]: n += 1; more.append(i); r2[b][mine & (near == j)] = n
                 r2[b][mine & cut] = 0; out[b] |= mine & cut
         if not more: break
-        old = np.array(more); col, word, told = (np.concatenate([v, v[old]]) for v in (col, word, told)); ways = {**ways, **{len(col) - len(old) + k: ways[o] for k, o in enumerate(old) if o in ways}}; bow = np.vstack([bow, np.zeros((len(old), 2))]); fl = flow(r2, ways, from_(), ~art, bow); pc = parted(r2, col, out, gap_mm, fl)
+        old = np.array(more); col, word, told = (np.concatenate([v, v[old]]) for v in (col, word, told)); ways = {**ways, **{len(col) - len(old) + k: ways[o] for k, o in enumerate(old) if o in ways}}; bow = np.vstack([bow, np.zeros((len(old), 2))]); fl = flow(r2, ways, from_(), ~art, bow); pc = parted(r2, col, out, gap_mm, fl, tops())
     ids = [int(i) for i in np.unique(pc) if i]; back = np.zeros((H, W), bool)
     if drawn.any() and (on_top or all_top):                         # lines that are to be seen: they lie on top of the pieces they part, or of the grain they are, as they are drawn. (A piece reaches under them, like every surface under its outline; what has grown together over a line is one piece all the same)
-        top_ = np.array([all_top or t in on_top for t in told]); top_[0] = False; ix = edt(~top_[pc], return_distances=False, return_indices=True) if top_[pc].any() else None
+        top_ = tops(); ix = edt(~top_[pc], return_distances=False, return_indices=True) if top_[pc].any() else None
         if ix is not None: d_ = np.hypot(ix[0] - np.arange(H)[:, None], ix[1] - np.arange(W)[None]); back = drawn & (d_ <= wide); pc = np.where(back, 0, pc)
     return dict(fan=broad(ids, told, from_(), fl, pc, set(ways)), shut=shut, split=split, piece=pc, col=col, flow=fl, line=out, num=apart(pc, col), told={k: [i for i in ids if told[i] == k + 1] for k in {int(told[i]) - 1 for i in ids} if k >= 0}, veined=set(ways), pieces=len(ids), cuts=len(cuts), ends=ends, veins=round(sum(G.ln[i] for i in G.done) / PPM, 1), gone=(out | go) & (pc == 0) & ~back)
 

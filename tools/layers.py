@@ -497,7 +497,7 @@ def fan_objs(shape, bx, fan, angle, H, W):
             best, off, said, side = FN.middle(marks, C)
             if C is None and off <= R('fan_marks_plain_deg') or C is not None and said > off + R('fan_marks_against_deg'): C = best
         f = FN.lay(o['m'], C, None, marks) if C is not None else None
-        if f is not None: o['fan'] = {k: v + d if k in ('path', 'first', 'last') else v for k, v in f.items()}
+        if f is not None: o['fan'] = {k: v + d if k in ('path', 'back', 'first', 'last') else v for k, v in f.items()}
     return out, lost
 
 def edge_run(q, open_):
@@ -687,7 +687,7 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
     if gaps_ or flaws_: op = dict(op, objects=[o for o in op['objects'] if not (isinstance(o, dict) and o.get('type') in ('open', 'leave_out'))])
     while True:
         if isinstance(asked_pic.get('cloth'), str): a = dict(a, lbl=RT.cloth(a['lbl'], nearest_colour(asked_pic['cloth'], [tuple(int(v) for v in x) for x in a['rgb']], [c for c, _, _ in a['order']], 90)))
-        if asked_pic.get('worn') == 'clean': a = dict(a, lbl=RT.worn(a['lbl']))
+        if asked_pic.get('worn') == 'clean': a = dict(a, lbl=RT.worn(a['lbl'], [q['box'] for q in (op.get('lettering') or []) if isinstance(q, dict) and isinstance(q.get('box'), (list, tuple)) and len(q['box']) == 4 and q.get('text')], frame))
         if flaws_: a = dict(a, lbl=RT.left_out(a['lbl'], flaws_, frame))
         if gaps_: a = dict(a, lbl=RT.shown(a['lbl'], gaps_, frame))
         lbl = a['lbl']; rgb = [tuple(int(v) for v in x) for x in a['rgb']]; colors = [c for c, _, _ in a['order'] if (lbl == c).any()]; art = lbl >= 0; M = {c: lbl == c for c in colors}
@@ -1438,20 +1438,20 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
         for o in t.get('objs') or []:
             if o['kind'] == 'net' and o.get('wide'): nets_.setdefault(t['col'], []).append(o)
     for c, v in nets_.items():
-        ST.as_drawn(v, lambda ls, c=c: FL.drawn_widths(path, frame, H, W, ls, rgb[c])); m_ = np.zeros((H, W), np.uint8)
+        ST.as_drawn(v, lambda ls, c=c: FL.drawn_widths(path, frame, H, W, ls, rgb[c])); m_ = np.zeros((2, H, W), np.uint8)
         for o in v:
             for (_, _, p_), w_, k_ in zip(o['edges'], o['wide'], o.get('threads') or ()):
-                if k_: cv2.polylines(m_, [np.asarray(p_, float).round().astype(np.int32).reshape(-1, 1, 2)], False, 1, max(int(round(w_ * PPM)), 1))
-        bold_[c] = m_ > 0
+                for q_ in m_[:k_]: cv2.polylines(q_, [np.asarray(p_, float).round().astype(np.int32).reshape(-1, 1, 2)], False, 1, max(int(round(w_ * PPM)), 1))
+        bold_[c] = m_ > 0                                           # (bolder than a hairline; bolder than a thin line)
     for w_ in {t['letter']['word'] for t in things[1:] if t.get('letter')}:      # (the letters of a word are sewn alike)
         v = [(k_, o) for t in things[1:] if t.get('letter') and t['letter']['word'] == w_ for o in t['objs'] if o['kind'] == 'net' and o.get('threads') for k_ in o['threads']]
         if v: k_ = sorted(k for k, _ in v)[len(v) // 2]; [o.update(threads=[k_] * len(o['edges'])) for _, o in v]
     for t in things[1:]:
-        v = [o for o in t.get('objs') or [] if o['kind'] == 'net' and 0 in (o.get('threads') or ())]; others = [m_ for c, m_ in bold_.items() if thread.get(c, c) != thread.get(t['col'], t['col'])]
+        v = [o for o in t.get('objs') or [] if o['kind'] == 'net' and min(o.get('threads') or (2,)) < 2]; others = [m_ for c, m_ in bold_.items() if thread.get(c, c) != thread.get(t['col'], t['col'])]
         if not v or not others or t.get('letter'): continue
         left_, mm_ = ST.beside_bolder(v, np.any(others, axis=0)); beside_mm += mm_
-        if mm_: ids_ = {id(o) for o in v}; t['objs'] = [o for o in t['objs'] if id(o) not in ids_] + left_
-        if not t['objs']: t.update(recipe='none', why='a hairline right along a bolder line: that one is sewn for both')
+        if mm_: ids_ = {id(o) for o in v}; t['objs'] = [o for o in t['objs'] if id(o) not in ids_] + [o if 'bpts' in o else P.finish(o, H, W) for o in left_]
+        if not t['objs']: t.update(recipe='none', why='a thin line right along a bolder one: that one is sewn for both')
     for t in things[1:]: t['col'] = thread.get(t['col'], t['col'])   # (from here on a colour is a thread)
     if edge:
         t = add(kind='border', col=edge['col'], pieces=[], recipe='satin', name='edge of the patch', name_ko='와펜 가장자리', why=edge['why'], area=poly_mm2(edge['obj'])); ys, xs = np.nonzero(edge['zone']); t['bx'] = (slice(int(ys.min()), int(ys.max()) + 1), slice(int(xs.min()), int(xs.max()) + 1))

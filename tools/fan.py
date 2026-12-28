@@ -7,7 +7,7 @@ And they are laid in one sweep, from one flank of the petal to the other (as swe
   rows(q, C, s)      the pairs, cut to the shape
   route(...)         the order they are sewn in
   lay(q, C)          -> dict(path: every needle point, first, last: the two rows at the flanks, where the thread may come in and leave), or None"""
-import numpy as np
+import numpy as np, cv2
 from scipy import ndimage as ndi
 import geom
 from strokes import R, PPM
@@ -143,8 +143,9 @@ def parts(rw, s):
             if strip[i] != strip[j]: links.setdefault((strip[i], 1), set()).add(strip[j]); links.setdefault((strip[j], 0), set()).add(strip[i])
     return [[rw[i] for i in v] for v in out], links
 
-def route(strips, links):
-    """The order the strips are sewn in, from the flank of the first row to that of the last one: [(strip, does it go forward, does the thread first run through it to its far end)]. And [(strip, a strip that touches nothing, but lies near it)]"""
+def route(strips, links, turn=False):
+    """The order the strips are sewn in, from the flank of the first row to that of the last one (turn: from the last to the first): [(strip, does it go forward, does the thread first run through it to its far end)]. And [(strip, a strip that
+    touches nothing, but lies near it)]"""
     n = len(strips); size = [sum(len(v[1]) for v in s) for s in strips]; big = [i for i in range(n) if size[i] >= 0.1 * max(size)]; near = {i: {x for e in (0, 1) for x in links.get((i, e), ())} for i in range(n)}
     main = max(range(n), key=lambda i: size[i]); group = {main}; todo = [main]
     for i in todo:
@@ -158,7 +159,7 @@ def route(strips, links):
             if c < cost.get(x, 1e9): cost[x] = c; back[x] = i; open_.add(x)
     way = []; i = last
     while i is not None: way.append(i); i = back[i]
-    way = way[::-1]; done = set(way); out = []
+    way = way if turn else way[::-1]; done = set(way); out = []
     def into(x, e):                                                 # x is touched at its end e, and nothing goes on behind it: through it to the far end, what hangs there, and back
         done.add(x)
         def hang(end):
@@ -166,7 +167,7 @@ def route(strips, links):
                 if y not in done: into(y, 1 - end)
         hang(1 - e); out.append((x, e == 1, True)); hang(e)
     for n_, i in enumerate(way):
-        nxt = way[n_ + 1] if n_ + 1 < len(way) else None; fwd = nxt in links.get((i, 1), ()) if nxt is not None else (way[n_ - 1] in links.get((i, 0), ()) if n_ else True)
+        nxt = way[n_ + 1] if n_ + 1 < len(way) else None; fwd = nxt in links.get((i, 1), ()) if nxt is not None else (way[n_ - 1] in links.get((i, 0), ()) if n_ else not turn)
         for y in sorted(links.get((i, 0 if fwd else 1), ())):
             if y not in done: into(y, 1 if fwd else 0)
         out.append((i, fwd, False))
@@ -178,17 +179,54 @@ def route(strips, links):
     return out, alone
 
 def lay(q, C, s=None, marks=None):
-    """The needle points of the whole shape. C: the place it grows from (px, in the coordinates of q)"""
+    """The needle points of the whole shape, from one of its flanks to the other, and those of the way back (what runs under rows that are sewn later has to run there both ways: the one is not the other turned round).
+    C: the place it grows from (px, in the coordinates of q)"""
     s = R('fill_row_spacing_mm') * PPM if s is None else s; L = R('fill_max_stitch_mm') * PPM; rw = rows(q, C, s, marks)
     if not rw: return None
     def needle(v):                                                  # where the needle goes in along a row: at distances of its own for every row, so that nothing lines up; closer where the row bends, so that no stitch cuts the corner by more than a little
         k, g, P, tip = v; f = (k * 0.381966) % 1.0; d = np.hypot(*np.diff(P, axis=0).T); t = np.arctan2(*np.gradient(P, axis=0).T[::-1]) if len(P) > 1 else np.zeros(1); bend = np.abs(ndi.uniform_filter1d(np.gradient(ndi.uniform_filter1d(np.unwrap(t), 9, mode='nearest')), 15, mode='nearest')) if len(P) > 1 else t
         long_ = np.clip(np.sqrt(8 * R('fan_bend_off_mm') * PPM / np.maximum(bend, 1e-6)), 0.45 * L, L); run = np.concatenate([[0.0], np.cumsum(d / long_[1:])]) if len(P) > 1 else np.zeros(1)
         at = np.arange(np.ceil(0.3 - f), np.floor(run[-1] - 0.3 - f) + 1) + f; return P[np.unique(np.concatenate([[0], np.searchsorted(run, at).clip(0, len(g) - 1), [len(g) - 1]]).astype(int))]
-    strips, links = parts(rw, s); order, alone = route(strips, links); path = []; ends = {}; prev = [None]; room = ndi.binary_dilation(np.pad(q, 6), iterations=2)
+    strips, links = parts(rw, s); room = ndi.binary_dilation(np.pad(q, 6), iterations=2); there, back = (_sewn(strips, *route(strips, links, turn), needle, room, L) for turn in (False, True))
+    return dict(path=there[0], back=back[0], first=back[1], last=there[1], strips=len(strips), rows=len(rw)) if len(there[0]) > 2 and len(back[0]) > 2 else None
+
+class Ground:
+    """What the thread passes over inside the shape: rows that are sewn later hide it, rows that are sewn already show it unless it runs along them"""
+    G = 5                                                           # px of a cell
+    def __init__(self, strips, room):
+        from scipy.spatial import cKDTree
+        g = self.G; self.no = {}; P = []; T = []; I = []
+        for S in strips:
+            for v in S:
+                i = self.no[id(v)] = len(self.no); p = v[2][::3]; d = np.gradient(v[2], axis=0)[::3] if len(v[2]) > 1 else np.ones((len(p), 2)); P.append(p); T.append(d); I.append(np.full(len(p), i))
+        P, T, I = np.vstack(P), np.vstack(T), np.concatenate(I); q = ndi.binary_erosion(room, iterations=4); q = q if q.any() else room; self.ok = q[g // 2::g, g // 2::g]; ys, xs = np.nonzero(self.ok)      # (a little inside the edge)
+        c = np.stack([xs * g + g // 2 - 6, ys * g + g // 2 - 6], 1).astype(float); _, k = cKDTree(P).query(c) if len(c) else (None, np.zeros(0, int)); self.xy, self.row, t = c, I[k], T[k]; self.t = t / np.maximum(np.hypot(*t.T), 1e-9)[:, None]
+        self.at = np.full(self.ok.shape, -1); self.at[ys, xs] = np.arange(len(ys)); self.tree = cKDTree(c) if len(c) else None; self.done = np.zeros(len(self.no), bool); e = []
+        for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1), (1, 2), (2, 1), (1, -2), (2, -1)):
+            h, w = self.at.shape; A, B = self.at[max(0, -dy):h - dy, max(0, -dx):w - max(dx, 0)], self.at[dy:, max(0, dx):w + min(dx, 0)]; k = (A >= 0) & (B >= 0); e.append(np.stack([A[k], B[k]], 1))
+        self.e = np.vstack(e); v = self.xy[self.e[:, 1]] - self.xy[self.e[:, 0]]; self.len = np.hypot(*v.T); u = v / np.maximum(self.len, 1e-9)[:, None]; self.sin = np.stack([np.abs(u[:, 0] * self.t[self.e[:, k], 1] - u[:, 1] * self.t[self.e[:, k], 0]) for k in (0, 1)], 1)
+    def shows(self, a, b):
+        """How much of the straight way from a to b lies across rows that are sewn already (px)"""
+        d = b - a; l = float(np.hypot(*d)); n = max(int(l / 3), 1); p = a + d * ((np.arange(n) + 0.5) / n)[:, None]; _, k = self.tree.query(p); u = d / max(l, 1e-9); s = np.abs(u[0] * self.t[k, 1] - u[1] * self.t[k, 0]); return float((self.done[self.row[k]] & (s > 0.42)).sum()) * l / n
+    def way(self, a, b):
+        """The way from a to b that shows least: under rows that are sewn later, else along the rows. -> its corners"""
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import dijkstra
+        _, i = self.tree.query(a); _, j = self.tree.query(b)
+        if i == j: return np.stack([a, b])
+        s = np.where(self.done[self.row[self.e]], 1.6 + 14 * np.maximum(self.sin - 0.17, 0), 1.0).mean(1) * self.len; n = len(self.xy); D, pre = dijkstra(coo_matrix((s, (self.e[:, 0], self.e[:, 1])), (n, n)).tocsr(), directed=False, indices=int(i), return_predecessors=True)
+        if not np.isfinite(D[j]): return None
+        w = [int(j)]
+        while w[-1] != i: w.append(int(pre[w[-1]]))
+        w = self.xy[w[::-1]]; w = cv2.approxPolyDP(w.astype(np.float32)[:, None], 2.0, False)[:, 0].astype(float); return np.vstack([a[None], w[1:-1], b[None]])
+
+def _sewn(strips, order, alone, needle, room, L):
+    """-> (the needle points of the strips in this order, those of the last row)"""
+    path = []; ends = {}; prev = [None]; land = Ground(strips, room)
     def to(p, most=None, hop=False):                                # a move from where the thread is, in stitches no longer than one of a row. hop: from one row to another - round a notch of the shape, not across it
         if path:
             w = None if not hop or np.hypot(*(p - path[-1])) < 1.5 * PPM else geom.inside(room, path[-1], p, -6, -6)
+            if w is not None and land.tree is not None and sum(land.shows(x, y) for x, y in zip(w, w[1:])) > R('fan_across_most_mm') * PPM: z = land.way(path[-1], p); w = w if z is None or sum(land.shows(x, y) for x, y in zip(z, z[1:])) >= sum(land.shows(x, y) for x, y in zip(w, w[1:])) else z
             for p in [p] if w is None else w[1:]:
                 a = path[-1]; d = float(np.hypot(*(p - a))); m = int(np.ceil(d / (most or L)))
                 if d < R('fill_min_stitch_mm') * PPM: continue
@@ -203,14 +241,14 @@ def lay(q, C, s=None, marks=None):
                 for p in prev[0][::-1][1:]: to(p, hop=True)
             if v[3] and not inward and i and S[i - 1][3] and S[i - 1][0] // 2 == v[0] // 2: pts = pts[1:]      # (both rows of a pair turn round at one point)
             for n_, p in enumerate(pts): to(p, hop=n_ == 0)
-            ends.setdefault('first', pts); ends['last'] = pts; prev[0] = pts
+            ends['last'] = pts; prev[0] = pts; land.done[land.no[id(v)]] = True
     for x, fwd, thro in order:
         S = strips[x] if fwd else strips[x][::-1]
         if thro and len(S) > 2: through(S[::-1]); prev[0] = None    # to its far end under what is sewn next (the row before is no longer where the thread is)
         for y in [b for a, b in alone if a == x]:                   # what touches nothing, but lies near it: there and back under it, before it is sewn
-            c = np.vstack([v[2] for v in strips[y]]).mean(0); k = int(np.argmin([np.hypot(*(v[2] - c).T).min() for v in S])); first_ = dict(ends); through(S[:k + 1]); sew(strips[y], True); through(S[:k + 1][::-1]); ends.clear(); ends.update(first_); prev[0] = None
+            c = np.vstack([v[2] for v in strips[y]]).mean(0); k = int(np.argmin([np.hypot(*(v[2] - c).T).min() for v in S])); through(S[:k + 1]); sew(strips[y], True); through(S[:k + 1][::-1]); prev[0] = None
         sew(S, fwd)
-    return dict(path=np.array(path), first=np.asarray(ends['first']), last=np.asarray(ends['last']), strips=len(strips), rows=len(rw)) if len(path) > 2 else None
+    return np.array(path), np.asarray(ends.get('last', path))
 
 def ends(f):
     """Where the thread may leave it: anywhere along the two rows at its flanks (it goes back along that row in the same holes)"""
@@ -218,9 +256,7 @@ def ends(f):
 
 def path(f, leave=None):
     """Its needle points in the order they are sewn, so that the thread ends at `leave` (one of `ends`)"""
-    p = f['path']
-    if leave is None: return p
-    leave = np.asarray(leave, float); a, b = (np.hypot(*(v - leave).T) for v in (f['first'], f['last'])); back = a.min() < b.min()
-    if back: p = p[::-1]
-    row = f['first'] if back else f['last'][::-1]; j = int(np.argmin(np.hypot(*(row - leave).T))); i = int(np.argmin(np.hypot(*(row - p[-1]).T)))      # (from where it ended back along the row)
+    if leave is None: return f['path']
+    leave = np.asarray(leave, float); a, b = (float(np.hypot(*(v - leave).T).min()) for v in (f['first'], f['last'])); p, row = (f['back'], f['first']) if a < b else (f['path'], f['last'])
+    j = int(np.argmin(np.hypot(*(row - leave).T))); i = int(np.argmin(np.hypot(*(row - p[-1]).T)))      # (from where it ended back along the row)
     return np.vstack([p, row[i + 1:j + 1] if j > i else row[j:i][::-1]]) if i != j else p

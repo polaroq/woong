@@ -439,6 +439,16 @@ def merge(E, F):
     class N: pass
     n = N(); n.k = len(keep); n.nb = [M.nb[k] for k in keep]; n.closed = [M.closed[k] for k in keep]; n.cor = [M.cor[k] for k in keep]; n.of = keep; return dict(F, M=n)
 
+def lying(E, cols, over=1.3):
+    """The share of the stitching that lies along a stroke instead of across it (the spine of an S filled from its left bow to its right one): stitches longer than `over` times the stroke is wide where their middle lies"""
+    D = cv2.distanceTransform(np.pad(E.m.astype(np.uint8), 1), cv2.DIST_L2, 5)[1:-1, 1:-1]; tot = bad = 0.0
+    for c in cols:
+        A, B = c['PL'], c['PR']; C = (A + B) / 2; s = _cum(C)
+        if s[-1] < 4: continue
+        n = max(int(s[-1] / 2), 3); at = np.linspace(0, s[-1], n); a, b = (np.stack([np.interp(at, s, X[:, k]) for k in (0, 1)], 1) for X in (A, B)); m = np.round((a + b) / 2).astype(int); w = 2 * D[m[:, 1].clip(0, E.H - 1), m[:, 0].clip(0, E.W - 1)]
+        r = max(int(0.35 * float(np.median(w))), 1); w = np.array([w[max(i - r, 0):i + r + 1].max() for i in range(n)]); l = np.hypot(*(a - b).T); tot += float(l.sum()); bad += float(l[(l > over * w) & (l > 4)].sum())      # (r: near a square end the stroke is no narrower)
+    return bad / max(tot, 1e-6)
+
 def measure(E, cols, slack=0.0):
     """-> (share of the ink left bare, share laid beside it, where it is bare). slack: gaps up to so wide beside a column count as covered (a thread is wider than its line, and
     a free end stops a little before the drawn end on purpose)"""

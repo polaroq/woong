@@ -1683,6 +1683,16 @@
  "hairline_beside_share": {
   "value": 0.6,
   "source": "own limit",
-  "note": "strokes.beside_bolder: a line drawn thinner than run_fine_below_mm that runs right along a bolder line of another colour for this share of its length, on one side only, is not sewn: the bolder line speaks for both (two threads side by side are 0.8 mm; what is drawn closer than that closes up)"
+  "note": "strokes.beside_bolder: a line that runs right along a bolder one (hairline < thin line < bold line: run_fine_below_mm, run_bold_from_mm) of another colour for this share of its length, on one side only, is not sewn: the bolder line speaks for both (two threads side by side are 0.8 mm; what is drawn closer than that closes up)"
+ },
+ "patch_ring_least_mm": {
+  "value": 0.5,
+  "source": "own limit (a badge whose black ring was 0.75 mm wide got its border outside that ring, with a white seam between the two)",
+  "note": "patchedge.find: a ring of one width all round the edge of a badge is its border as drawn, from this width on; what it lacks to patch_edge_mm it gets outside. Thinner ones may be the blended edge of a cut-out picture"
+ },
+ "fan_across_most_mm": {
+  "value": 0.8,
+  "source": "own limit (a thread 11 mm long lay across the rows of a finished petal)",
+  "note": "fan.py: so much of a move between two rows may lie across rows that are sewn already (at more than 25 degrees to them); more than that, and the thread takes the way under rows that are sewn later, or along the rows"
  }
 }

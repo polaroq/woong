@@ -23,6 +23,18 @@ TRUE = np.array([100 / 255, 1, 1], np.float32)      # OpenCV writes the lightnes
 RULES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules.json')))
 def R(k): return RULES[k]['value']
 
+def seam(c, out, px_mm=0.0):
+    """A drawing that was cut out of white paper keeps a seam of that paper, a pixel or two wide, round everything that ends at the cut (white, or what lies between white and the colour beside it). It is no line of the
+    drawing: it gets the colour that lies inside it. c: the picture; out: 0 where it is solid (else the distance to that); px_mm: size of a pixel in mm. A white line or a white ground that really is drawn there is
+    wider, or goes on inside"""
+    deep = cv2.distanceTransform(np.pad(out == 0, 1).astype(np.uint8), cv2.DIST_L2, 5)[1:-1, 1:-1]; n = 2.5 if px_mm <= 0 else min(2.5, max(1.0, 0.3 / px_mm)); rim = (deep > 0) & (deep <= n); core = deep > n
+    if not rim.any() or not core.any(): return c
+    far, (iy, ix) = ndi.distance_transform_edt(~core, return_indices=True); ys, xs = np.nonzero(rim & (far <= n + 1.5)); lab = cv2.cvtColor(c, cv2.COLOR_BGR2LAB).astype(np.float32); X, I = lab[ys, xs], lab[iy[ys, xs], ix[ys, xs]]
+    W = np.array([255, 128, 128], np.float32) - I; L2 = np.maximum((W ** 2).sum(1), 1e-6); t = ((X - I) * W).sum(1) / L2; off = np.linalg.norm(X - I - t[:, None] * W, axis=1); far_ = L2 > 40 ** 2
+    light = far_ & (deep[ys, xs] <= 1.5) & (t > 0.7); paper = light & (off < 6)      # (a light line that is drawn along the edge - cream, gold - has a colour of its own; paper is plain white)
+    if paper.sum() < max(20, 0.01 * len(ys)) or paper.sum() < 0.8 * light.sum(): return c
+    k = far_ & (t > 0.15) & (off < 12); c = c.copy(); c[ys[k], xs[k]] = c[iy[ys[k], xs[k]], ix[ys[k], xs[k]]]; return c
+
 def load(path, mm=None):
     """-> picture at 10 px/mm, art mask, how many source pixels one millimetre had, and (pictures without transparency only)
     the art mask with enclosed background-coloured areas taken out. mm None: the picture as it came (at most READ_PX px long)"""
@@ -30,8 +42,12 @@ def load(path, mm=None):
     if im.ndim == 2: im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
     # Transparent places are cloth, however small they are next to the picture (the rounded corners of a square badge); a stray transparent pixel or two at the rim do not make a picture transparent. What colour a
     # transparent pixel would have is chance (mostly black): it gets that of the drawing next to it, or enlarging the picture would mix it into the drawing's edge
-    clear = im[:, :, 3] < 128 if im.shape[2] == 4 else None; cut = clear is not None and bool(cv2.erode(clear.astype(np.uint8), np.ones((5, 5), np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=1).any())
-    if cut and not clear.all(): iy, ix = ndi.distance_transform_edt(im[:, :, 3] < 8, return_distances=False, return_indices=True); im = np.dstack([im[iy, ix, :3], im[:, :, 3]])
+    clear = im[:, :, 3] < 128 if im.shape[2] == 4 else None; cut = clear is not None and bool(cv2.erode(clear.astype(np.uint8), np.ones((5, 5), np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=1).any()) and int((im[:, :, 3] < 8).sum()) >= 25      # (nothing in it is really clear: only the noise of a badly saved picture)
+    # (and what colour a half transparent one has is that of the ground the drawing was once cut out of, white mostly: a white seam round a black ring. It gets that of the full pixel next to it)
+    if cut and not clear.all():
+        A = im[:, :, 3]; c = im[:, :, :3].copy(); d, (jy, jx) = ndi.distance_transform_edt(A < 0.8 * np.median(A[~clear]), return_indices=True); soft = (A >= 8) & (d > 0) & (d <= 3) & (ndi.distance_transform_edt(A >= 8) <= 3)      # (at the cut only: glass and shine inside the drawing are half transparent too)
+        c[soft] = im[jy[soft], jx[soft], :3]
+        c = seam(c, d, mm / max(im.shape[:2]) if mm else 0.0); iy, ix = ndi.distance_transform_edt(A < 8, return_distances=False, return_indices=True); im = np.dstack([c[iy, ix], A])
     s = mm * PPM / max(im.shape[:2]) if mm else min(1.0, READ_PX / max(im.shape[:2]))
     if s != 1:
         big = cv2.resize(im, None, fx=s, fy=s, interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
