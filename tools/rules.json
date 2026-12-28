@@ -495,6 +495,21 @@
   "source": "guess",
   "note": "layers.off_edges: at most this share of the visible edge of a fill (or 5 mm) may be met so flat; else the rows are turned by as little as is needed, for all parts of one grain together, and the note says so (plan: \"direction_fixed\": true keeps the angle a person asked for)"
  },
+ "fill_edge_run_inset_mm": {
+  "value": 0.45,
+  "source": "page + measured: an edge-run underlay for every fill with a visible edge and no border (FB13: Ink/Stitch, Wilcom, itonoho, Embroidery Legacy, Hatch); in 170 machine files whose tatami has a bare edge 102 have it, median 0.71 mm inside the edge of the thread, i.e. about 0.45 mm inside the row ends",
+  "note": "rim.rings: how far inside the drawn edge the run lies"
+ },
+ "fill_edge_run_stitch_mm": {
+  "value": 2.0,
+  "source": "measured: 1.3/1.6/1.9/2.0/3.0 mm at 10/25/50/75/90 % of 208 pieces of tatami in real files",
+  "note": "punch.Doc.rim: stitch length of that run"
+ },
+ "fill_edge_run_least_mm": {
+  "value": 8.0,
+  "source": "own",
+  "note": "rim.rings: a ring of the edge gets a run if at least so much of it stays visible"
+ },
  "stroke_stub_max_share": {
   "value": 0.2,
   "source": "guess",
@@ -1489,5 +1504,105 @@
   "value": 3.0,
   "source": "rule from pages, number own",
   "note": "sweep.seam, punch.connect: a tatami is left at an end of its rows, so that it is laid in one sweep. Left in its middle, two halves meet there: 'it's either a line or a gap if you don't edit your start and your stop positions' (Ricoma, automatic beside manual digitizing, https://www.youtube.com/watch?v=3E4_dl6cZV0); 'start and finish points on opposite sides of the shape' (Embroideres r150); 'opposite each other on the boundary', the rows across the line between them (Wilcom help, free-form shapes). The number: how much more of such a row may lie open than at the best place, less than one stitch of a tatami (3.5 mm)"
+ },
+ "fan_middle_out_mm": {
+  "value": 3.0,
+  "source": "rule from pages, number: own",
+  "note": "wide petals: the rows run out from the middle of the flower, and that place lies outside the petal, at least this far from it: a middle nearer than 2 to 3 mm to the edge makes stitches too short (plants_water_smoke.md F10)"
+ },
+ "fan_widest_deg": {
+  "value": 150.0,
+  "source": "own",
+  "note": "wide petals: the rows of one petal spread over no more than this; the place they run out from is moved back until it is so"
+ },
+ "fan_blend_mm": {
+  "value": 8.0,
+  "source": "own",
+  "note": "wide petals: a new pair of rows takes its full room within this distance; the rows beside it make way for it that slowly"
+ },
+ "fan_pair_least_mm": {
+  "value": 1.6,
+  "source": "own",
+  "note": "wide petals: the shortest pair of rows at the outer edge"
+ },
+ "fan_marks_edge_mm": {
+  "value": 0.9,
+  "source": "own",
+  "note": "wide petals: the picture is asked which way its veins run no nearer than this to the edge of the petal (the line round it runs along the edge)"
+ },
+ "fan_marks_least": {
+  "value": 1.2,
+  "source": "own",
+  "note": "wide petals: a place where the colours of the picture change by less than this (Lab units per picture point) says nothing about a direction"
+ },
+ "fan_marks_even_mm": {
+  "value": 1.5,
+  "source": "own",
+  "note": "wide petals: the directions of the drawn veins are evened out over about this distance"
+ },
+ "fan_flank_deg": {
+  "value": 35.0,
+  "source": "rule from pages, number: own",
+  "note": "wide petals: an edge that runs within this of the way out from the middle is a flank, and the rows beside it go along it (direction from the two side lines: 결로 표현하는 자수 규칙집, 5)"
+ },
+ "fan_keep_share": {
+  "value": 0.2,
+  "source": "own",
+  "note": "wide petals: how much the rows keep to running straight out from the middle, against the veins that are drawn"
+ },
+ "fan_open_ratio": {
+  "value": 1.12,
+  "source": "own",
+  "note": "wide petals whose veins draw together again towards the edge: the rows may lie this many times as far apart as they should before a further pair begins"
+ },
+ "fan_bend_off_mm": {
+  "value": 0.08,
+  "source": "own",
+  "note": "wide petals: where a row bends its stitches are made shorter, so that none cuts the corner by more than this (straight stitches along a bent row would leave gaps between the rows)"
+ },
+ "grain_halves_apart_deg": {
+  "value": 25.0,
+  "source": "rule from pages, number: own",
+  "note": "a leaf or a feather is divided at its midrib or shaft if the veins on its two sides stand at least this far apart (strands that run side by side with a line between them are no two halves)"
+ },
+ "fan_marks_plain_deg": {
+  "value": 28.0,
+  "source": "own",
+  "note": "things that grow: if nobody says where the rows of a broad piece run out from, they follow the grain drawn on it, if that is plain: the drawn marks run towards one place, off by no more than this in the mean (marks that run any way: 45)"
+ },
+ "fan_marks_against_deg": {
+  "value": 12.0,
+  "source": "own",
+  "note": "wide petals: the place the judge names for the middle of the flower is given up for the one the drawn veins point at if they lie this much further off it"
+ },
+ "shade_mm2": {
+  "value": 30.0,
+  "source": "own",
+  "note": "A small patch of a near tone (stray_de) without an edge towards a bigger one beside it is a shade on that, up to this size. Camellia: 23 dark patches of 1-17 mm2 on the leaves beside the petals; the 28 mm2 patch of real black has its own tone. In 593 open pictures one patch is touched by it."
+ },
+ "shade_step_share": {
+  "value": 0.85,
+  "source": "own",
+  "note": "A border is an edge if at least this share of the difference of the two tones happens within 1.5 px of the picture on both sides of it. Drawn edges of the open pictures 0.9-1.0, the shades of the camellia 0.48-0.82."
+ },
+ "patch_nearer_share": {
+  "value": 0.65,
+  "source": "own",
+  "note": "A patch belongs to the neighbour if its own tone is that much nearer to the neighbour's thread than to its own. Pink camellia: dark streaks at the feet of the petals 11-14 from the pink, 28-30 from the red they had been read as (0.41-0.49)."
+ },
+ "worn_gap_mm": {
+  "value": 0.9,
+  "source": "own, between two page values: openings under 0.8 - 1 mm close up in thread; printers of embroidery ask for lines of at least 1.27 mm (Printful, search excerpt)",
+  "note": "retouch.worn: scratches narrower than this are closed when the judge says that a drawing is made to look worn (picture: {\"worn\": \"clean\"}). Worn texture does not come out in thread and is taken away before digitizing (Printful, Eagle Digitizing: search excerpts)"
+ },
+ "worn_hole_mm2": {
+  "value": 3.0,
+  "source": "own",
+  "note": "retouch.worn: what is left of a scratch as a hole smaller than this is closed too"
+ },
+ "worn_crumb_mm2": {
+  "value": 2.0,
+  "source": "own",
+  "note": "retouch.worn: crumbs smaller than this go"
  }
 }

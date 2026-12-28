@@ -84,6 +84,7 @@ def own_width(m, W0, dark, calm=1.25):
     for j in range(1, k + 1):
         i = np.flatnonzero(lab == j)
         if not len(i) or (float(w[i].max()) < swell * base and not dark[i].any()): continue
+        if len(i) == n: out[:] = True; break                         # a ring that is broad all round (the plate of a shield, seen as the ring round what lies on it) has no calm place to go back to
         g = np.zeros(n, bool); g[i] = True                           # back to where the line is calm (no further than 8 widths)
         for x, st in ((i[0] if not (m['closed'] and lab[0] == j and lab[-1] == j) else np.flatnonzero(lab != j)[-1] + 1, -1), (i[-1] if not (m['closed'] and lab[0] == j and lab[-1] == j) else np.flatnonzero(lab != j)[0] - 1, 1)):
             for _ in range(int(8 * base / ST.STEP)):

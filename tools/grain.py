@@ -13,6 +13,7 @@ is a judgement (plan: picture "version": "grain", or "lines": "part" | "grain" |
 import numpy as np, cv2
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
+from scipy.spatial import cKDTree
 import geom, strokes as ST, inkparts as IP
 from punch import R
 PPM = 10
@@ -261,15 +262,74 @@ def veins(G, which):
         if not more: break
 
 def combed(G, group):
-    """The things whose lines the judge calls grain (group: number of the thing per piece, 0: none): veins, barbs, strands. Their inner lines part nothing. Only the line that many of them leave - the midrib, the shaft - stays: it is the
-    border of two halves"""
-    mine = [int(group[a]) if G.same[i] and group[a] == group[b] else 0 for i, (a, b) in enumerate(G.sd)]
-    for g in sorted(set(mine) - {0}):
-        idx = [i for i, v in enumerate(mine) if v == g]; top = G.chains(idx); rows = {}; best = None; [rows.setdefault(top[i], []).append(i) for i in idx]
-        for m in rows.values():
-            on = {j for i in m for n in (G.br[i]['a'], G.br[i]['b']) for j, _ in G.at[n] if j in top and j not in m and G.ln[j] >= R('grain_vein_min_mm') * PPM}; s = (len(on), sum(G.ln[i] for i in m))
-            if s[0] >= R('grain_veins_least') and (best is None or s > best[0]): best = (s, set(m))
-        [G.take(i) for i in idx if not best or i not in best[1]]
+    """The things whose lines the judge calls grain (group: number of the thing per piece, 0: none): veins, barbs, strands. Their inner lines part nothing (but the midrib of a leaf, the shaft of a feather: `midribs`)"""
+    [G.take(i) for i, (a, b) in enumerate(G.sd) if G.same[i] and group[a] and group[a] == group[b]]
+
+def necks(reg, claims):
+    """Two things of one colour that touch (a leaf that lies over the end of a belt, both black) are one area of the picture. Where the places that somebody named in it belong to different things, it is parted at the necks between
+    them: every place belongs to the thing that it hangs together with by the wider way (watershed on the distance from the edge). claims: {area: [(thing, x, y)]}. -> reg with the parts cut off numbered on, [(number, area it was cut
+    from or is, thing)] of every part"""
+    from skimage.segmentation import watershed
+    reg = reg.copy(); n = int(reg.max()); parts = []; box = ndi.find_objects(reg)
+    for i, v in claims.items():
+        ks = sorted({k for k, _, _ in v})
+        if len(ks) < 2: continue
+        sl = box[i - 1]; q = reg[sl] == i; d = edt(np.pad(q, 1))[1:-1, 1:-1]; mark = np.zeros(q.shape, np.int32)
+        for k, x, y in v:                                           # (each place named: the widest spot within 2 mm of it)
+            yy, xx = int(y) - sl[0].start, int(x) - sl[1].start; r = int(2 * PPM); b = (slice(max(yy - r, 0), max(yy + r + 1, 1)), slice(max(xx - r, 0), max(xx + r + 1, 1))); t = np.where(q[b], d[b], -1)
+            if t.size and t.max() > 0: m = np.unravel_index(int(t.argmax()), t.shape); mark[m[0] + b[0].start, m[1] + b[1].start] = ks.index(k) + 1
+        got = watershed(-ndi.gaussian_filter(d, 1.0), mark, mask=q); here = [j for j in range(1, len(ks) + 1) if (got == j).any()]
+        for j in here:
+            if j == here[0]: parts.append((i, i, ks[j - 1])); continue
+            n += 1; reg[sl][got == j] = n; parts.append((n, i, ks[j - 1]))
+    return reg, parts
+
+def midrib(q, ln):
+    """The line that goes through a thing from one of its ends to the other: the midrib of a leaf, the shaft of a feather. q: the thing with the lines in it, ln: those lines (crops). -> its points (px), or None if no drawn line goes that way"""
+    from skimage.graph import MCP_Geometric
+    k = 3; small = lambda m: cv2.resize(m.astype(np.float32), (max(m.shape[1] // k, 4), max(m.shape[0] // k, 4)), interpolation=cv2.INTER_AREA); Q = np.pad(small(q) > 0.5, 2); lab, n = ndi.label(Q, _K3)
+    if n > 1: Q = lab == 1 + int(np.argmax(ndi.sum(Q, lab, range(1, n + 1))))
+    if Q.sum() < 30: return None
+    L = np.pad(small(ln) > 0.2, 2) & Q; d = edt(Q); go = lambda c, p: (lambda m: (m.find_costs([p])[0], m))(MCP_Geometric(np.where(Q, c, -1.0)))
+    far = lambda c: np.unravel_index(int(np.where(Q & np.isfinite(c), c, -1).argmax()), Q.shape); p0 = far(go(1.0, tuple(np.unravel_index(int(d.argmax()), d.shape)))[0]); p1 = far(go(1.0, p0)[0])
+    way = np.array(go(np.where(L, 1.0, 5.0 + 6.0 / np.maximum(d, 1.0)), p0)[1].traceback(p1)); on = np.flatnonzero(edt(~L)[way[:, 0], way[:, 1]] <= 1) if L.any() else np.zeros(0, int)
+    if len(on) < 5: return None
+    way = way[on[0]:on[-1] + 1]
+    if (edt(~L)[way[:, 0], way[:, 1]] <= 1).mean() < 0.6 or len(way) < 0.4 * len(on) or np.hypot(*(way[-1] - way[0])) * k < 0.45 * np.hypot(*(np.subtract(p1, p0))) * k: return None
+    p = ((way[:, ::-1] - 2) * k + (k - 1) / 2).astype(float); m = max(int(1.0 * PPM / k), 1); p = np.stack([ndi.uniform_filter1d(p[:, c], 2 * m + 1, mode='nearest') for c in (0, 1)], 1); out = [p]      # (its two ends run straight on to the edge of the thing)
+    for e in (0, -1):
+        t = _unit(p[e] - p[min(int(3 * PPM / k), len(p) - 1) if e == 0 else max(-1 - int(3 * PPM / k), -len(p))]); z = p[e] + t[None] * np.arange(1, 400, 2)[:, None]; z = z[(z[:, 0] >= 0) & (z[:, 1] >= 0) & (z[:, 0] < q.shape[1]) & (z[:, 1] < q.shape[0])]; i = q[z[:, 1].astype(int), z[:, 0].astype(int)]
+        z = z[:int(np.argmin(i))] if len(i) and not i.all() else z; out = [z[::-1]] + out if e == 0 else out + [z]
+    return np.vstack(out)
+
+def midribs(G, r2, ways):
+    """A leaf, a feather with a shaft: two halves, one on each side of its midrib, each with the way of its own veins. -> [(piece, mask of the cut (whole canvas), mask of its second half, the way of the first, the way of the second)]"""
+    out = []; box = ndi.find_objects(r2)
+    for i in sorted(ways):
+        sl = box[i - 1] if i <= len(box) else None
+        if sl is None: continue
+        q = r2[sl] == i; o = np.array([sl[1].start, sl[0].start]); w = midrib(q, (G.vein[sl] > 0) & q)
+        if w is None: continue
+        cut = np.zeros(q.shape, np.uint8); cv2.polylines(cut, [w.round().astype(np.int32)], False, 1, 3); lab, n = ndi.label(q & (cut == 0), _K4)
+        if n < 2: continue
+        # which side of the line is every part of it on?
+        t = cKDTree(w); ys, xs = np.nonzero(lab); pick = np.arange(0, len(ys), max(len(ys) // 20000, 1)); P_ = np.stack([xs[pick], ys[pick]], 1); j = t.query(P_)[1]; k = np.clip(j, 1, len(w) - 2); u = w[k + 1] - w[k - 1]; v = P_ - w[j]; left = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0] > 0; l = lab[P_[:, 1], P_[:, 0]]
+        side = np.array([False] + [bool(left[l == x].mean() > 0.5) if (l == x).any() else False for x in range(1, n + 1)]); two = side[lab] & (lab > 0); share = two.sum() / max((lab > 0).sum(), 1)
+        if not 0.12 <= share <= 0.88: continue
+        # the veins on both sides of it, by their length
+        m = [0j, 0j]; near = cKDTree(w)
+        for b_ in G.done:
+            p = G.P[b_] - o; c = p[len(p) // 2].round().astype(int)
+            if G.root(G.sd[b_][0]) != i or not (0 <= c[0] < q.shape[1] and 0 <= c[1] < q.shape[0]) or np.median(near.query(p)[0]) <= 1.0 * PPM: continue
+            z = complex(*_unit(p[-1] - p[0])); m[int(two[c[1], c[0]])] += G.ln[b_] * z * z
+        axis = complex(*_unit(w[-1] - w[0])); axis = axis * axis
+        for a, b_ in ((0, 1), (1, 0)):
+            if abs(m[a]) < R('grain_vein_min_mm') * PPM: m[a] = axis * axis * np.conj(m[b_])      # (no vein is to be seen on that side: like the other one in a mirror)
+        if min(abs(m[0]), abs(m[1])) < 1e-6: continue
+        m = [z / abs(z) for z in m]
+        if np.degrees(np.arccos(np.clip((m[0] * np.conj(m[1])).real, -1, 1))) / 2 < R('grain_halves_apart_deg'): continue
+        full = np.zeros(r2.shape, bool); full[sl] = two; line = np.zeros(r2.shape, bool); line[sl] = (cut > 0) & q; h = [np.array([np.cos(np.angle(z) / 2), np.sin(np.angle(z) / 2)]) for z in m]; out.append((i, line, full, h[0], h[1]))
+    return out
 
 # ------------------------------------------------------------------ the way they grow, and what parts them
 def shape_of(q, cloth=None, off=(0, 0)):
@@ -401,22 +461,41 @@ def apart(pcs, col):
 WORDS = ('keep', 'part', 'grain')
 def words(op, W, H):
     """What a plan says about the lines of its things: "lines": "keep" (sewn as they are drawn), "part" (they go round pieces that lie on each other: feathers, petals, scales, strands), "grain" (they show how it grows: veins, barbs).
-    -> [(its number among the objects, word, its places in px, the place it grows from in px or None)], the word for everything nobody speaks about"""
+    "box" (x0, y0, x1, y1: shares): the word is about everything drawn in there; for things that are themselves nothing but lines (the stamens of a flower, whiskers): kept.
+    -> [(its number among the objects, word, its places in px, the place it grows from in px or None, box in px or None)], the word for everything nobody speaks about"""
     if not isinstance(op, dict): return [], None
     pic = op.get('picture') if isinstance(op.get('picture'), dict) else {}; every = 'part' if pic.get('version') == 'grain' else None; at = op.get('anchors') or {}; out = []
     for k, o in enumerate(op.get('objects') or []):
         if not isinstance(o, dict): continue
-        pts = [at[str(i)][:2] for i in o.get('pieces') or [] if str(i) in at] + [v[:2] for v in o.get('at') or []]; w = o.get('lines') if o.get('lines') in WORDS else every; f = o.get('grows_from')
-        if pts and w: out.append((k, w, [(x * W, y * H) for x, y in pts], (f[0] * W, f[1] * H) if isinstance(f, (list, tuple)) and len(f) == 2 else None))
+        pts = [at[str(i)][:2] for i in o.get('pieces') or [] if str(i) in at] + [v[:2] for v in o.get('at') or []]; w = o.get('lines') if o.get('lines') in WORDS else every; f = o.get('grows_from'); q = o.get('box')
+        q = tuple(int(round(v * m)) for v, m in zip(q, (W, H, W, H))) if isinstance(q, (list, tuple)) and len(q) == 4 else None
+        if (pts or q) and w: out.append((k, w, [(x * W, y * H) for x, y in pts], (f[0] * W, f[1] * H) if isinstance(f, (list, tuple)) and len(f) == 2 else None, q))
     return out, every
 
-def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None):
+def beside(reg, ids, line):
+    """The strips among the areas ids that run along the drawn lines: no wider than a line (`dark_line_max_mm`), at least four times as long as wide, and next to a line (0.3 mm) on at least `pen_line_edge_share` of their edge"""
+    box = ndi.find_objects(reg); near = cv2.dilate(line.astype(np.uint8), geom.ell(0.6)) > 0; out = []
+    for i in ids:
+        if i < 1 or i > len(box) or box[i - 1] is None: continue
+        b = tuple(slice(max(v.start - 2, 0), v.stop + 2) for v in box[i - 1]); q = reg[b] == i; w = 2 * float(edt(np.pad(q, 1)).max()) / PPM
+        if w > R('dark_line_max_mm') or q.sum() / PPM ** 2 < 4 * w * w: continue
+        rim = (cv2.dilate(q.astype(np.uint8), _K3) > 0) & ~q
+        if near[b][rim].mean() >= R('pen_line_edge_share'): out.append(int(i))
+    return out
+
+def within(sk, box):
+    """The middle lines that lie wholly in a box, from one of their ends or crossings to the next. -> mask of them"""
+    k = np.ones((3, 3), np.float32); cross = sk & (cv2.filter2D(sk.astype(np.uint8), cv2.CV_16S, k, borderType=cv2.BORDER_CONSTANT) > 3); arms, n = ndi.label(sk & ~(cv2.dilate(cross.astype(np.uint8), _K3) > 0), _K3); inside = np.ones(n + 1, bool); inside[0] = False
+    inside[np.unique(arms[~box])] = False; got = inside[arms]; return got | (sk & (arms == 0) & (cv2.dilate(got.astype(np.uint8), geom.ell(0.5)) > 0) & box)
+
+def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None, kin=()):
     """The places of the picture whose lines are left out, divided into the pieces that grow there.
     M: the colours of the picture; ink: the line colour; marks: colours that are nothing but drawn lines (layers: lit, pens); free: what may be divided at all (no lettering); op: the plan, its places in shares of this canvas; ground: the
-    colour of a patch's plate (it stays what it is unless somebody speaks about it); fits: mask of a piece -> can one column of satin be sewn over it?
+    colour of a patch's plate (it stays what it is unless somebody speaks about it); fits: mask of a piece -> can one column of satin be sewn over it?; kin: colours that draw lines somewhere in the picture (marks are numbers of their own for
+    their lines): where a strip of one runs along the lines, it is one of them, also where it was not told apart as a line before (the second line of a double contour, towards the cloth)
     -> None (nothing of the kind is asked for) or dict(piece (0: none), col (colour of every piece), flow, line (the lines left out), num (`apart`), told {number of the object: its pieces}, veined, pieces, cuts, ends, veins (mm))"""
     H, W = art.shape; said, every = words(op, W, H)
-    if not every and all(w == 'keep' for _, w, _, _ in said): return None
+    if not every and all(w == 'keep' for _, w, _, _, _ in said): return None
     line = np.zeros((H, W), bool); reg = np.zeros((H, W), np.int32); col = [-1]
     for c in marks: line |= M[c] & free
     for c in colors:
@@ -424,15 +503,26 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None)
         q = M[c] & free
         if c == ink: ar = areas_of(q); line |= q & ~ar; q = ar
         lab, k = ndi.label(q, _K4); reg[lab > 0] = lab[lab > 0] + len(col) - 1; col += [c] * k
+    for i in beside(reg, np.flatnonzero(np.isin(col, list(kin))), line): q = reg == i; line |= q; reg[q] = 0
     if ink is not None and line.any():
         for i in merged(reg, np.flatnonzero(np.array(col) == ink), line, ~art): q = reg == i; line |= q; reg[q] = 0
-    col = np.array(col); word = np.full(len(col), WORDS.index(every or 'keep')); told = np.zeros(len(col), int); src = {}
+    col = np.array(col); word = np.full(len(col), WORDS.index(every or 'keep')); told = np.zeros(len(col), int); src = {}; claims = {}
     if ground is not None: word[col == ground] = 0
     d, ix = edt(reg == 0, return_indices=True)
-    for k, w, pts, f in said:
+    for k, w, pts, f, _ in said:
         for x, y in pts:
             p = min(max(int(y), 0), H - 1), min(max(int(x), 0), W - 1); i = int(reg[ix[0][p], ix[1][p]])
-            if i and d[p] <= R('judge_point_reach_mm') * PPM: word[i] = WORDS.index(w); told[i] = k + 1; src[k + 1] = f
+            if i and d[p] <= R('judge_point_reach_mm') * PPM: word[i] = WORDS.index(w); told[i] = k + 1; src[k + 1] = f; claims.setdefault(i, []).append((k + 1, x, y))
+    hold = np.zeros((H, W), bool); every_ = np.bincount(reg.ravel(), minlength=len(col))
+    for k, w, _, _, q in said:                                      # (a word about everything drawn in a box: the areas that lie in it for the most part, and that nobody has named by a place of their own)
+        if q is None: continue
+        b = (slice(max(q[1], 0), max(q[3], 0)), slice(max(q[0], 0), max(q[2], 0))); n_in = np.bincount(reg[b].ravel(), minlength=len(col)); mine = np.flatnonzero((n_in > 0.5 * every_) & (told == 0)); mine = mine[mine > 0]; word[mine] = WORDS.index(w); told[mine] = k + 1; src[k + 1] = src.get(k + 1)
+        if w == 'keep': hold[b] = True
+    reg, parts = necks(reg, claims)
+    if parts:
+        cut = [i for n, i, _ in parts if n != i]; col, word, told = (np.concatenate([v, v[cut]]) if cut else v for v in (col, word, told))
+        for n, i, k in parts: told[n] = k; word[n] = WORDS.index(next(w for j, w, _, _, _ in said if j + 1 == k))
+        claims = {n: [(k, x, y) for k_, x, y in claims[i] if k_ == k] for n, i, k in parts}
     word[0] = 0
     if not word.any(): return None
     # a line is left out where a thing whose lines go lies on one side of it and no thing that keeps its lines on the other: the outline of what is kept stays whole
@@ -440,6 +530,7 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None)
     out = line & (edt(~go) <= wide)
     if stay.any(): out &= edt(~stay) > wide
     out = (cv2.morphologyEx(out.astype(np.uint8), cv2.MORPH_CLOSE, geom.ell(1.5)) > 0) & line
+    if hold.any() and jx is not None: out &= ~within(sk, hold)[jx[0], jx[1]]      # (the stamens of a flower: lines that begin and end in the box stay; one that only runs through it, the contour of a petal, does as elsewhere)
     lab, k = ndi.label(line & ~out, _K3)                            # and the point of a feather: where the lines on both sides of it have run into one, that is the feather's own tip
     if k:
         a = np.zeros(k + 1, bool); b = a.copy(); a[np.unique(lab[cv2.dilate(out.astype(np.uint8), geom.ell(0.5)) > 0])] = True; b[np.unique(lab[cv2.dilate(stay.astype(np.uint8), geom.ell(0.5)) > 0])] = True; tip = a & ~b; tip[0] = False
@@ -448,7 +539,14 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None)
     reg = np.where(go, reg, 0); n = len(col) - 1; r2, cuts, ends = cells(reg, out)
     if r2.max() > n:                                                # (a piece that was cut off has the colour, and the word, of the one it was cut from)
         old = np.array([reg[p] for p in ndi.minimum_position(np.zeros((H, W)), r2, range(n + 1, int(r2.max()) + 1))]); col, word, told = (np.concatenate([v, v[old]]) for v in (col, word, told))
+        for i, v in claims.items():                                 # (one area of the picture, and two things of it were spoken about: the petals of two flowers that run into each other. Each piece belongs to the one whose place lies in it, or nearest to it)
+            if len({k for k, _, _ in v}) < 2: continue
+            for j in [i] + [int(j) for j in np.flatnonzero(old == i) + n + 1]:
+                ys, xs = np.nonzero(r2 == j)
+                if len(ys): told[j] = min(v, key=lambda c: float(np.hypot(xs[::7] - c[1], ys[::7] - c[2]).min()))[0]; word[j] = WORDS.index(next(w for k, w, _, _, _ in said if k + 1 == told[j]))
     G = Net(r2, col, out, cuts); combed(G, np.where(word == 2, told + (told == 0) * (len(told) + 1), 0)); veins(G, (word == 1) & (told == 0)); r2, ways, vm = G.joined(); out &= ~vm
+    for i, ln_, two, h1, h2 in midribs(G, r2, ways):
+        col, word, told = (np.append(v, v[i]) for v in (col, word, told)); r2[two] = len(col) - 1; r2[ln_] = 0; out |= ln_; ways[i] = h1; ways[len(col) - 1] = h2
     sz = np.bincount(r2.ravel(), minlength=len(col)); crumbs = sz < R('blob_min_mm2') * PPM ** 2; crumbs[0] = False; r2[crumbs[r2]] = 0; out |= (r2 == 0) & go
     bow = bows(G, len(col)); from_ = lambda: {i: src.get(int(told[i])) for i in np.unique(r2) if i}; fl = flow(r2, ways, from_(), ~art, bow); pc = parted(r2, col, out, gap_mm, fl); r2, out, pc, shut = closed_up(r2, pc, col, out, gap_mm, fl)
     # what the gaps have parted is two; and a piece with several tips is divided at the notches between them (once more after that: the gaps between the new pieces change the shape of the others)
@@ -472,7 +570,7 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None)
         if not more: break
         old = np.array(more); col, word, told = (np.concatenate([v, v[old]]) for v in (col, word, told)); ways = {**ways, **{len(col) - len(old) + k: ways[o] for k, o in enumerate(old) if o in ways}}; bow = np.vstack([bow, np.zeros((len(old), 2))]); fl = flow(r2, ways, from_(), ~art, bow); pc = parted(r2, col, out, gap_mm, fl)
     ids = [int(i) for i in np.unique(pc) if i]
-    return dict(shut=shut, split=split, piece=pc, col=col, flow=fl, line=out, num=apart(pc, col), told={k: [i for i in ids if told[i] == k + 1] for k in {int(told[i]) - 1 for i in ids} if k >= 0}, veined=set(ways), pieces=len(ids), cuts=len(cuts), ends=ends, veins=round(sum(G.ln[i] for i in G.done) / PPM, 1), gone=(out | go) & (pc == 0))
+    return dict(fan=broad(ids, told, from_(), fl, pc, set(ways)), shut=shut, split=split, piece=pc, col=col, flow=fl, line=out, num=apart(pc, col), told={k: [i for i in ids if told[i] == k + 1] for k in {int(told[i]) - 1 for i in ids} if k >= 0}, veined=set(ways), pieces=len(ids), cuts=len(cuts), ends=ends, veins=round(sum(G.ln[i] for i in G.done) / PPM, 1), gone=(out | go) & (pc == 0))
 
 def points(pcs):
     """A point well inside every piece, in px -> {piece: (x, y)}"""
@@ -481,6 +579,19 @@ def points(pcs):
         if sl is None: continue
         d = edt(np.pad(pcs[sl] == i, 1))[1:-1, 1:-1]; y, x = np.unravel_index(int(d.argmax()), d.shape); out[i] = (x + sl[1].start + 0.5, y + sl[0].start + 0.5)
     return out
+
+def broad(ids, told, src, fl, pc, veined):
+    """The pieces whose stitches run out from the middle of their flower. One flower is sewn one way: a daisy, whose petals are long and no broader than a satin, with satin across each of them; a camellia, a peony or a rose with
+    stitches that run out from its middle, the narrow rims of petals behind others too. -> {piece: the place it grows from}"""
+    out = {}; sz = np.bincount(pc.ravel(), minlength=max(ids, default=0) + 1)
+    for k in sorted({int(told[i]) for i in ids if told[i]}):
+        v = [i for i in ids if told[i] == k and src.get(i) is not None and i in fl and i not in veined]; f = {i: _unit(fl[i][0] - np.asarray(src[i], float)) for i in v}
+        slim = sum(int(sz[i]) for i in v if fl[i][2] >= R('grain_long_ratio') and fl[i][4] <= R('satin_max_width_mm') * PPM and abs(float(shape_axis(pc, i) @ f[i])) > 0.7)
+        if v and slim < 0.5 * sum(int(sz[i]) for i in v): out.update({i: np.asarray(src[i], float) for i in v})
+    return out
+
+def shape_axis(pc, i):
+    ys, xs = np.nonzero(pc == i); return np.linalg.eigh(np.cov(np.stack([xs, ys]).astype(float)))[1][:, 1]
 
 # ------------------------------------------------------------------ how every piece is sewn
 def _at(P_, s, t): return np.stack([np.interp(t, s, P_[:, 0]), np.interp(t, s, P_[:, 1])], 1)
@@ -530,8 +641,15 @@ def _whole(q, one_column):
     if col is None: return None, why
     d = np.array([x0 - 4, y0 - 4], float); return dict(col, L=np.asarray(col['L'], float) + d, R=np.asarray(col['R'], float) + d), None
 
-def sew(q, way, one_column, SG, veined=False):
-    """The columns of one piece (crop q). way: the way it grows, foot to tip; veined: that is the way of its veins, and the stitches lie along them. -> list of satin objects or None (no satin goes there: a fill), why not"""
+def sew(q, way, one_column, SG, veined=False, middle=None):
+    """The columns of one piece (crop q). way: the way it grows, foot to tip; veined: that is the way of its veins, and the stitches lie along them; middle: the place its stitches run out from (`broad`): a satin only where its
+    stitches do so, on a narrow rim round the flower. -> list of satin objects or None (no satin goes there: a fill), why not"""
+    if middle is not None:
+        col, _ = _whole(q, one_column)
+        if col is not None:
+            L, Rr = np.asarray(col['L'], float), np.asarray(col['R'], float); v, m = L - Rr, (L + Rr) / 2 - np.asarray(middle, float); w = np.hypot(*v.T); c = np.abs((v * m).sum(1)) / np.maximum(w * np.hypot(*m.T), 1e-6)
+            if np.percentile(w, 90) <= R('satin_max_width_mm') * PPM and float((c * w).sum() / w.sum()) > 0.8: return [col], None
+        return None, 'its rows run out from the middle of the flower'
     _, _, r, _, _, _ = shape_of(q); way = np.asarray(way, float); deg = R('grain_slant_deg'); off = _off(q)
     if veined:
         col, why = one_column(q, axis=np.array([-way[1], way[0]]), off=off)

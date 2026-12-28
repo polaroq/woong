@@ -23,7 +23,7 @@ from scipy.spatial import cKDTree
 from skimage.graph import MCP_Geometric
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from skimage.morphology import skeletonize
-import vectorize as V, geom, sweep, thread as TH
+import vectorize as V, geom, sweep, fan as FN, rim as RM, thread as TH
 from geom import mm
 from lettering import sew as SW
 sys.setrecursionlimit(20000)
@@ -590,9 +590,10 @@ def connect(seq, lastidx, deny=(), tcol=None):
     H, W = lastidx.shape; m0, m1 = R('travel_min_margin_mm') * PPM, R('travel_margin_mm') * PPM; hop = R('no_trim_gap_mm') * PPM
     longest = R('seconds_per_trim') * R('machine_spm') / 60 * R('run_stitch_mm') * PPM       # beyond this a trim is quicker than the travel
     stats = dict(touch=0, travel=0, hop=0, trim=0, travel_mm=0.0); conns = []; ids = []; tc = None if tcol is None else np.asarray(tcol)
-    rows = np.array([float(o['angle']) if o['kind'] == 'fill' else np.nan for o in seq])
+    rows = np.array([float(o['angle']) if o['kind'] == 'fill' and not o.get('fan') else np.nan for o in seq])
     def ends_of(o, i):                                               # where the thread may leave: a tatami at an end of its rows, so that it is laid in one sweep and no two halves of it meet in the open
         if o['kind'] != 'fill': return o['bpts']
+        if o.get('fan'): return FN.ends(o['fan'])
         s_ = sweep.seam(o, lastidx[o['sl']] <= i); return o['bpts'][s_ <= s_.min() + R('fill_halves_meet_mm')]
     for i in range(len(seq) - 1):
         A, B = seq[i], seq[i + 1]
@@ -696,8 +697,24 @@ class Doc:
             self.out.append(f'<g><path id="{self.nid("k")}" d="M {x:.2f},{y:.2f} L {x + 0.6:.2f},{y + 0.6:.2f}" style="fill:none;stroke:#888888;stroke-width:0.05" '
                             f'inkscape:connection-start="#{u}" inkscape:connection-end="#{target}" inkscape:connector-type="polyline"/>'
                             f'<use id="{u}" xlink:href="#inkstitch_{sym}" x="{x:.2f}" y="{y:.2f}"/></g>')
+    def rim(self, o, color):
+        """The run under the edge of a tatami where that stays visible (rim.py): from where the thread comes in round the edge and back there"""
+        p = RM.way(o['rim'], o, o.get('entry')) if o.get('rim') else None
+        if p is None: return
+        if o.get('entry') is None: o['entry'] = p[-1].copy()
+        self.out.append(f'<path id="{self.nid("under")}" d="M {" L ".join(P(x, y) for x, y in p)}" style="fill:none;stroke:{color};stroke-width:0.2" inkstitch:stroke_method="running_stitch" inkstitch:running_stitch_length_mm="{R("fill_edge_run_stitch_mm")}" inkstitch:running_stitch_tolerance_mm="{R("run_tolerance_mm")}"/>')
+    def fan(self, o, color):
+        """Rows that run out from one place (fan.py): an open fill of Ink/Stitch across them as underlay, then their stitches, one by one as they were laid. Such stitches Ink/Stitch does not lock by itself: said where the thread is cut"""
+        self.rim(o, color); p = FN.path(o['fan'], o.get('exit'))
+        if o['underlay']:
+            i = self.nid('under')
+            self.out.append(f'<path id="{i}" d="{o["d"]}" style="fill:{color};fill-rule:evenodd;stroke:none" inkstitch:angle="{(o["angle"] + 90) % 180:.0f}" inkstitch:max_stitch_length_mm="{R("fill_max_stitch_mm")}" inkstitch:row_spacing_mm="{R("fill_underlay_spacing_mm")}" '
+                            f'inkstitch:expand_mm="-{o.get("inset", R("fill_underlay_inset_mm"))}" inkstitch:fill_underlay="false" inkstitch:min_stitch_length_mm="{R("fill_min_stitch_mm")}"/>'); self.cmds(i, dict(entry=o.get('entry'), exit=p[0]))
+        lock = ' inkstitch:force_lock_stitches="true"' if o['fan'].get('ties') or not o['underlay'] else ''
+        self.out.append(f'<path id="{self.nid("fan")}" d="M {" L ".join(P(x, y) for x, y in p)}" style="fill:none;stroke:{color};stroke-width:0.2" inkstitch:stroke_method="manual_stitch" inkstitch:min_stitch_length_mm="{R("fill_min_stitch_mm")}"{lock}/>')
     def fill(self, o, color):
-        i = self.nid('fill')
+        if o.get('fan'): return self.fan(o, color)
+        self.rim(o, color); i = self.nid('fill')
         self.out.append(f'<path id="{i}" d="{o["d"]}" style="fill:{color};fill-rule:evenodd;stroke:none" inkstitch:angle="{o["angle"]:.0f}" '
                         f'inkstitch:max_stitch_length_mm="{R("fill_max_stitch_mm")}" inkstitch:row_spacing_mm="{R("fill_row_spacing_mm")}" inkstitch:expand_mm="{R("fill_expand_mm")}" '
                         f'inkstitch:fill_underlay="{"true" if o["underlay"] else "false"}" inkstitch:fill_underlay_inset_mm="{o.get("inset", R("fill_underlay_inset_mm"))}" '
@@ -785,8 +802,9 @@ def plan_frame(op, fr, back=False):
     around the drawing (patchedge.lay) - its places as shares of the canvas; back: and the other way round. -> the plan"""
     x0, y0, w, h = fr; f = (lambda x, y: [round((x - x0) / w, 5), round((y - y0) / h, 5)]) if back else (lambda x, y: [x0 + x * w, y0 + y * h]); op = dict(op)
     if isinstance(op.get('anchors'), dict): op['anchors'] = {k: [*f(v[0], v[1]), *v[2:]] for k, v in op['anchors'].items()}
-    if isinstance(op.get('objects'), list): op['objects'] = [dict(o, **({'at': [f(*v) for v in o['at']]} if o.get('at') else {}), **({'grows_from': f(*o['grows_from'][:2])} if o.get('grows_from') else {})) if isinstance(o, dict) else o for o in op['objects']]
+    if isinstance(op.get('objects'), list): op['objects'] = [dict(o, **({'at': [f(*v) for v in o['at']]} if o.get('at') else {}), **({'grows_from': f(*o['grows_from'][:2])} if o.get('grows_from') else {}), **({'box': [*f(*o['box'][:2]), *f(*o['box'][2:4])]} if o.get('box') else {})) if isinstance(o, dict) else o for o in op['objects']]
     if isinstance(op.get('junctions'), list): op['junctions'] = [dict(o, at=f(*o['at'])) if isinstance(o, dict) and o.get('at') else o for o in op['junctions']]
+    if isinstance(op.get('cuts'), list): op['cuts'] = [[f(*v) for v in ln] for ln in op['cuts']]
     if isinstance(op.get('lettering'), list): op['lettering'] = [dict(o, box=[*f(*o['box'][:2]), *f(*o['box'][2:4])]) if isinstance(o, dict) and o.get('box') else o for o in op['lettering']]
     return op
 
@@ -1023,6 +1041,8 @@ def punch(path, out_dir, size_mm=100, do_sew=True, plan_path=None):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('image'); ap.add_argument('out_dir'); ap.add_argument('--mm', type=float, default=100); ap.add_argument('--no-sew', action='store_true')
     ap.add_argument('--plan', help='object plan (json) for this picture at this size; without it, object_plan.json in out_dir if there is one, else the defaults')
+    ap.add_argument('--maps', action='store_true', help='only the numbered maps for the judge, made with first_look.json in out_dir if there is one (judge_guide.md, step 1)')
     a = ap.parse_args()
+    if a.maps: import layers; layers.maps(a.image, os.path.abspath(a.out_dir), a.mm); sys.exit(0)
     r = punch(a.image, a.out_dir, a.mm, not a.no_sew, a.plan)
     print(json.dumps(dict(image=r['plan']['image'], objects=r['plan']['objects'], stops=r['plan']['color_stops'], route=r['plan']['route'], sew=r['sew'], score=r['score'])))
