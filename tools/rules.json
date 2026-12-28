@@ -730,6 +730,11 @@
   "source": "guess, checked on 1030 letters of 44 typefaces (bench): below it a third of the letters are not covered cleanly",
   "note": "how well the strokes of the character must explain the drawn shape (area both have / area either has); below it the letter is read like any other shape, unless it is covered cleanly all the same"
  },
+ "letter_free_gain": {
+  "value": 0.05,
+  "source": "own measurement on 86 letters of the letter bench whose usual strokes fit them worse than letter_fit_min (2026-12-28)",
+  "note": "A letter whose usual strokes explain it poorly is built along the strokes it is drawn with as well; that way is taken if it is sewn better by so much (three times the share left bare + the share beside it + half of the share of stitching that lies along a stroke + half of what is covered twice beyond 0.04). Of the 86 letters 18 change (K, E, T, S with curls and feet), in the others the two ways are about alike or the usual strokes are better (X, H, A, kana)."
+ },
  "letter_off_max_share": {
   "value": 0.03,
   "source": "guess (bench)",
@@ -889,6 +894,26 @@
   "value": 0.1,
   "source": "page",
   "note": "layers.word_sewing: the same for letters of letter_small_below_mm and less. Melco, small lettering: pull offset 1 or 2 pt (0.1-0.2 mm) depending on the height; the small versions of seven hand-punched fonts (letters of 4-10 mm, 60 wt thread) have 0.05-0.1 mm where the normal version has 0.2-0.3. With 0.2 on the uprights and 0.05 on the diagonal (by the width of each stroke) a 5.1 mm N looked like an H"
+ },
+ "letter_opening_mm": {
+  "value": 0.6,
+  "source": "measured: the openings of A B D E O P R S in the small satin typefaces of 인스 that were punched by hand, at their least size (letters 2.8-4.5 mm high) and with their compensation: 0.3-0.85 mm in an A, 0.47-0.8 in a B, 0.5-1.35 in an E; pages: an opening under 0.8-1.0 mm tends to close with 40 wt thread",
+  "note": "layers.word_sewing: the strokes of a word are widened no further, and if need be are sewn thinner than drawn, until its openings (the holes in its letters, the bays of an E, the gaps between two letters; the narrowest quarter of them) are left this wide"
+ },
+ "letter_stroke_least_mm": {
+  "value": 0.7,
+  "source": "measured: the same typefaces, letters of 4-4.5 mm: 0.69-0.94 mm from needle to needle, compensation included",
+  "note": "layers.word_sewing: no stroke of a word is sewn thinner than this for the sake of its openings"
+ },
+ "letter_least_mm": {
+  "value": 3.0,
+  "source": "measured + page: least height the hand-punched small typefaces are given: 2.8 and 3.0 mm (60 wt thread), 3.6 mm (40 wt); Madeira: 3 mm with No. 60, 6-7 mm with No. 40 thread",
+  "note": "layers.model: lettering lower than this cannot be read in thread. It is left out and said so, with the size at which it could be sewn; the judge can keep it (plan: \"lettering\": [{\"small\": \"keep\"}])"
+ },
+ "letter_fine_thread_below_mm": {
+  "value": 5.0,
+  "source": "page: 5 mm is the least height of satin letters in 40 wt thread (three authors); under it 60 wt thread and a 65/9 needle",
+  "note": "layers.model: for lettering lower than this the notes recommend the finer thread"
  },
  "letter_small_below_mm": {
   "value": 5.0,

@@ -748,7 +748,17 @@ class Doc:
         else: ul = f'inkstitch:contour_underlay="true" inkstitch:contour_underlay_inset_mm="{R("underlay_contour_inset_mm")}" inkstitch:zigzag_underlay="true" inkstitch:zigzag_underlay_max_stitch_length_mm="{R("satin_max_stitch_mm")}"'
         pc = sw['pull'] if 'pull' in sw else R('satin_pull_comp_thin_mm') if w < R('thin_satin_below_mm') else R('satin_pull_comp_wide_mm') if w >= R('wide_satin_from_mm') else R('satin_pull_comp_mm')
         if 'pull' not in sw: pc = round(max(pc, (R('satin_least_sewn_mm') - w) / 2), 3)      # a thin line is sewn as wide as a satin has to be to come out
-        d = 'M ' + ' L '.join(P(x, y) for x, y in o['L']) + ' M ' + ' L '.join(P(x, y) for x, y in o['R'])
+        L, Rr = np.asarray(o['L'], float), np.asarray(o['R'], float)
+        if o.get('give') is not None and len(L) == len(Rr):           # (every point of its edges has its own compensation: a stroke gives way to the opening beside it, layers.give_way)
+            pts, g = o['give']; g = [g[cKDTree(pts).query(v)[1]] * PPM for v in (L, Rr)]; u = L - Rr; u /= np.maximum(np.hypot(*u.T), 1e-6)[:, None]; L, Rr = L + g[0][:, None] * u, Rr - g[1][:, None] * u; pc = 0
+        elif o.get('thins') and len(L) == len(Rr) >= 3:                # it goes over into a run line there: sewn as narrow at that end as a satin ends in a point (measured in 2,037 ends of trade files: 0.7 mm), full again after 2 mm
+            v = L - Rr; wd = np.hypot(*v.T) / PPM; u = v / np.maximum(np.hypot(*v.T), 1e-6)[:, None]; c = (L + Rr) / 2; s_ = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))]) / PPM; g = np.full(len(L), float(pc))
+            for q in o['thins']:
+                e = min((0, -1), key=lambda k: float(np.hypot(*(c[k] - q))))
+                if np.hypot(*(c[e] - q)) > mm(1.5): continue
+                g = np.minimum(g, pc + (min((R('letter_stroke_least_mm') - wd[e]) / 2, pc) - pc) * np.clip(1 - np.abs(s_ - s_[e]) / 2.0, 0, 1))
+            L, Rr = L + (g * PPM)[:, None] * u, Rr - (g * PPM)[:, None] * u; pc = 0
+        d = 'M ' + ' L '.join(P(x, y) for x, y in L) + ' M ' + ' L '.join(P(x, y) for x, y in Rr)
         d += ''.join(f' M {P(*a)} L {P(*b)}' for a, b in o.get('rungs') or ())
         self.out.append(f'<path id="{i}" d="{d}" style="fill:none;stroke:{color};stroke-width:0.1" inkstitch:satin_column="true" '
                         f'inkstitch:zigzag_spacing_mm="{sw.get("spacing", R("satin_spacing_mm"))}" inkstitch:pull_compensation_mm="{pc}" '
@@ -951,6 +961,7 @@ def moved(o, dx, dy):
     else:
         for k in ('c', 'L', 'R'): o[k] = np.asarray(o[k], float) + d
         if o.get('rungs'): o['rungs'] = [(np.asarray(a, float) + d, np.asarray(b, float) + d) for a, b in o['rungs']]
+        if o.get('thins'): o['thins'] = [np.asarray(q, float) + d for q in o['thins']]
         o['poly'] = o['poly'] + np.array([dx, dy], np.int32)
     return o
 

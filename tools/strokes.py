@@ -618,7 +618,7 @@ def middle(seq, B, hubs, stop, inside, closed, ov, off_edge):
         wt = max(2 * float(b['h'][a]), 1.0); return run_out(tip, unit(tip - b['xy'][k if e == 0 else n - 1 - k]), inside, 3 * wt + 20), wt
     def gnd_out(i, e):                                               # an end on the ground: straight on by the overlap, as wide as it is there
         b = B[i]; n = len(b['xy']); a = 0 if e == 0 else n - 1; k = int(min(max(4, round(b['h'][a] + 2)), n - 1))
-        return run_out(b['xy'][a], unit(b['xy'][a] - b['xy'][k if e == 0 else n - 1 - k]), lambda q: True, ov), max(2 * float(b['h'][a]), 1.0)
+        return run_out(b['xy'][a], unit(b['xy'][a] - b['xy'][k if e == 0 else n - 1 - k]), lambda q: True, 0 if b.get('swell') else ov), max(2 * float(b['h'][a]), 1.0)      # (a satin that tapers down to a run line: the line begins under it)
     def hub_ray(i, e):
         b = B[i]; st = b['st'][e]; hub = hubs[b['ends'][e][1]]; sp = stop.get((i, e)); main = bool(sp and sp['main'])
         ext = run_out(st['p'], -st['t'], inside, b['zone'][e] + ((3 * hub['r'] + 30) if main else (hub['r'] + ov + 6)))
@@ -930,8 +930,39 @@ def pens(B, hubs):
         g = ks[i][0] + ks[j][0]; ks = [x for k, x in enumerate(ks) if k not in (i, j)] + [(g, mid(g))]
     for g, w in ks:
         for i in g: B[i]['pen'] = 'run' if w < lim else 'satin'
+    fine = max((w for _, w in ks if w < lim), default=0.0) * r      # The same pen draws the thin side of a triangle whose corner swells: with the corner it would be one satin, twice as thick as its like in the drawing beside it. So a line no thicker than such a pen, longer than any bolder part it runs into, is a line of it; the swelling is a satin of its own
+    size = lambda i: float(B[i]['s'][-1]) / PPM
+    for i in W_:
+        if B[i]['pen'] or not W_[i] < min(lim, fine) or L_[i] < R('band_min_aspect') * W_[i]: continue
+        bold = [j for k, h in B[i]['ends'] if k == 'hub' for j, b in enumerate(B) if j != i and b['runs'] and (b.get('fat') or j not in W_ or W_[j] >= lim) and ('hub', h) in [tuple(e) for e in b['ends']]]
+        if bold and L_[i] >= 1.5 * max(size(j) for j in bold): B[i]['pen'] = 'run'; B[i]['joins'] = True
     def at_(g, f): v = sorted((W_[i], L_[i]) for i in g); c = np.cumsum([l for _, l in v]); return v[int(np.searchsorted(c, c[-1] * f))][0]
     return [(w, at_(g, 0.1), at_(g, 0.9)) for g, w in ks]
+
+def swellings(B, hubs, tips, mask, near):
+    """A line of a run pen that swells where it comes to the bolder part it hangs on - the brow of an eagle that thins out into one long line, the corner of a triangle - is a run line only as far as it is thin. Where it grows bolder than
+    one (run_max_width_mm) the satin begins that tapers down to it: the branch is parted there, the run goes on under the end of the satin (tip_run_under_mm), and the satin ends on it as on a ground. A swelling that no column can be measured
+    in keeps the whole line a satin. -> the branches"""
+    lim, least, tuck = R('run_max_width_mm') * PPM, R('min_stroke_len_mm') * PPM, R('tip_run_under_mm') * PPM; out = []
+    def cut(b, i, j, ends):
+        q = dict(xy=b['xy'][i:j + 1].copy(), h=b['h'][i:j + 1].copy(), s=b['s'][i:j + 1] - b['s'][i], ends=ends, clean=np.asarray(b['clean'])[i:j + 1].copy(), cl=b['cl']); q['runs'] = runs_of(q['clean'], q['s'], q['h']); q['fat'] = float((2 * q['h'] >= R('thin_satin_below_mm') * PPM).mean()) >= 0.5; return q
+    def gnd(b, i): tips.append(b['xy'][i].copy()); return 'gnd', len(tips) - 1
+    for b in B:
+        if not b.get('joins'): out.append(b); continue
+        w = ndi.median_filter(2 * b['h'], 9, mode='nearest'); s_ = b['s']; n = len(w); at = [0, n - 1]; bold = []
+        for e in (0, 1):
+            if b['ends'][e][0] != 'hub': continue
+            v, far = (w, s_) if e == 0 else (w[::-1], s_[-1] - s_[::-1]); wide = np.flatnonzero(v >= lim); k = next((int(i) + 1 for i in wide if i + 1 < n and not (v[i + 1:][far[i + 1:] <= far[i] + 2 * least] >= lim).any()), None)      # from here on it stays thin
+            if k is None or far[k] - hubs[b['ends'][e][1]]['r'] < least: continue
+            i, j = (0, k) if e == 0 else (n - 1 - k, n - 1); q = cut(b, i, j, [b['ends'][0], None] if e == 0 else [None, b['ends'][1]]); q['pen'] = None; q['swell'] = True; back = int(np.searchsorted(far, far[k] - tuck)); at[e] = back if e == 0 else n - 1 - back; bold.append((e, k if e == 0 else n - 1 - k, q))
+        if not bold: out.append(b); continue
+        if at[1] - at[0] < least or s_[at[1]] - s_[at[0]] < R('band_min_aspect') * b['w'] or any(not q['runs'] or max(q['s'][z] - q['s'][a] for a, z in q['runs']) < least for _, _, q in bold): b['pen'] = None; b['joins'] = False; out.append(b); continue
+        ends = list(b['ends'])
+        for e, k, q in bold: q['ends'][1 - e] = gnd(b, k); ends[e] = gnd(b, at[e])
+        t = cut(b, at[0], at[1], ends); t['pen'] = 'run'; t['joins'] = True; new = [q for _, _, q in bold] + [t]; zones(new, hubs, mask)
+        if near is not None: side_labels(new, near, *mask.shape)
+        out += new
+    return out
 
 def weigh(nets, pens_):
     """How thick a drawing of run lines is drawn (mm): the middle width of its lines, or that of the pen (`pens`) in whose range it lies - what is drawn with one pen gets as many threads everywhere (punch.net_tour). Sets o['mm']"""
@@ -979,9 +1010,23 @@ def _free_ends(o):
     """The ends of a run drawing that touch nothing: [(which line, 0 its beginning | 1 its end, node)]"""
     deg = np.bincount([n for a, b, _ in o['edges'] for n in (a, b)], minlength=len(o['nodes'])); return [(k, e, n) for k, (a, b, p) in enumerate(o['edges']) for e, n in ((0, a), (1, b)) if deg[n] == 1 and len(p) > 1]
 
+def sharp(arms, w):
+    """The corner two arms make that run straight up to it: arms [(points, from the corner outwards; way along them)], w: the width of the line (px). Close to the corner their middle line bends towards the other arm (the ink is broader
+    there), so they are measured from 1.2 widths on. -> (where their straight parts meet, the outer point of the ink there, [the arms with straight ends up to there]) or None: an arm bends, or they hardly turn"""
+    e, q, cut = [], [], []
+    for p, s in arms:
+        i, j = int(np.searchsorted(s, 1.2 * w)), min(int(np.searchsorted(s, 1.2 * w + 3 * PPM)), len(p) - 1)
+        if j - i < 2 or s[j] - s[i] < PPM: return None
+        d = unit(p[j] - p[i]); off = p[i:j + 1] - p[i]
+        if np.abs(off[:, 0] * d[1] - off[:, 1] * d[0]).max() > 0.12 * PPM: return None
+        e.append(d); q.append(p[i]); cut.append(i)
+    half = angle(e[0], e[1]) / 2; det = e[0][0] * e[1][1] - e[0][1] * e[1][0]
+    if not 7 < half < 75 or abs(det) < 1e-6: return None
+    r = q[1] - q[0]; X = q[0] + e[0] * float((r[0] * e[1][1] - r[1] * e[1][0]) / det); return X, X - unit(e[0] + e[1]) * (w / 2 / math.sin(math.radians(half))), [np.vstack([X[None], p[i:]]) for (p, _), i in zip(arms, cut)]
+
 def corners(nets):
     """The point of a corner is no line: where a drawn line turns sharply its outline runs out in a point, and the middle line of the ink sends a spur into it. Two arms meet there, and the needle turns where they meet - the spur
-    (as long as such a point is: half the line's width over the sine of half the angle) is not sewn. -> how many"""
+    (as long as such a point is: half the line's width over the sine of half the angle) is not sewn. Arms that come straight meet where their straight parts meet (sharp). -> how many"""
     n_ = 0
     for o in nets:
         while True:
@@ -995,7 +1040,10 @@ def corners(nets):
                 for k, p in v:
                     a, b, _ = o['edges'][k]; far = b if a == n else a
                     if len(at.get(far, ())) != 1 or a == b or len({q for q, _ in v}) != 3: continue
-                    (d1, _), (d2, _) = (way[q] for q, _ in v if q != k); half = angle(d1, d2) / 2; out = -(d1 + d2)
+                    (d1, _), (d2, _) = (way[q] for q, _ in v if q != k); half = angle(d1, d2) / 2; out = -(d1 + d2); arms = [(z, x) for x, z in v if x != k]; t = sharp([(z, np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(z, axis=0).T))])) for z, _ in arms], max(w[x] for _, x in arms) * PPM)
+                    if t and np.hypot(*(t[0] - p[0])) <= 1.5 * max(w[x] for _, x in arms) * PPM and way[k][1] * PPM <= np.hypot(*(t[1] - p[0])) + 0.35 * PPM and angle(way[k][0], t[1] - t[0]) <= 30:
+                        for (_, x), z in zip(arms, t[2]): a_, b_, _ = o['edges'][x]; o['edges'][x] = (a_, b_, z if a_ == n else z[::-1])
+                        o['nodes'] = np.asarray(o['nodes'], float); o['nodes'][n] = t[0]; gone = (k, far); break
                     if half > 75 or np.hypot(*out) < 1e-6 or angle(way[k][0], out) > 30: continue
                     if way[k][1] <= 1.3 * max(w[q] for q, _ in v) / 2 / math.sin(math.radians(max(half, 8.0))) + 0.2: gone = (k, far); break
                 if gone: break
@@ -1159,9 +1207,9 @@ def first_reading(mask, dt, near, all_run, graph=None):
             if len(r) < 8: continue
             cut = list(range(0, len(r) - 5, 10)) if len(r) >= 25 else [0, len(r) // 2]; r2 = np.vstack([r, r[:1]]); cut2 = cut + [len(r)]
             rings.append(dict(kind='net', nodes=r[cut], edges=[(i, (i + 1) % len(cut), r2[cut2[i]:cut2[i + 1] + 1]) for i in range(len(cut))], thin=True, root=None, last=None))
-    widths = pens(B, hubs); mine = {h for b in B if b['pen'] == 'run' for k, h in b['ends'] if k == 'hub'}; keep = []; own = {}
+    widths = pens(B, hubs); B = swellings(B, hubs, tips, mask, near); mine = {h for b in B if b['pen'] == 'run' for k, h in b['ends'] if k == 'hub'}; keep = []; own = {}
     for b in B:                                                      # the short links in such a drawing are its own; so is a barb on it that reaches out as far as a stroke is long. (What is shorter is the way of the skeleton into the corners of a blunt end)
-        if b['pen'] or b['runs']: continue
+        if b['pen'] or b['runs'] or b.get('swell'): continue
         at = [h for k, h in b['ends'] if k == 'hub']
         if at and all(h in mine for h in at): b['pen'] = 'run' if len(at) == 2 or float(b['s'][-1]) - hubs[at[0]]['r'] >= R('min_stroke_len_mm') * PPM else 'spur'
     for b in B:
@@ -1188,7 +1236,7 @@ def first_reading(mask, dt, near, all_run, graph=None):
     meet = {h for b in keep if b['runs'] for k, h in b['ends'] if k == 'hub'}
     for b in gone:                                                   # ... unless a satin goes past there: its side is open where the line comes to it, and it must know (else its edge goes round what the lines close in, the white of an eye)
         at = [k == 'hub' and h in meet for k, h in b['ends']]
-        if b['mouth'] and b['runs'] and any(at): b['ends'] = [v if at[e] else ('tip', -1) for e, v in enumerate(b['ends'])]; keep.append(b)
+        if b['mouth'] and b['runs'] and (any(at) or any(k == 'gnd' for k, _ in b['ends'])): b['ends'] = [v if at[e] else ('tip', -1) for e, v in enumerate(b['ends'])]; keep.append(b)
     B = keep
     return B, hubs, tips, bean, small, claimed, run_edges, rings, widths
 
@@ -1602,7 +1650,9 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
         if not OWN: PL, PR = untangle(C, PL.copy(), PR.copy())
         n = len(C); idx = SW.thin(PL, PR, 0.8 * PPM, 0.035 * PPM) if OWN else nodes_of(PL, PR)
         nb = min(p['body'] or n, n); poly = np.vstack([PL[:nb], PR[:nb][::-1]]).round().astype(np.int32)
-        o = dict(kind='satin', c=C[idx], L=no_stall(C[idx], PL[idx]), R=no_stall(C[idx], PR[idx]), width=width, length=length, chain=p['chain'], poly=poly, ends=list(p['kinds']), piece=n_)
+        o = dict(kind='satin', c=C[idx], L=no_stall(C[idx], PL[idx]), R=no_stall(C[idx], PR[idx]), width=width, length=length, chain=p['chain'], poly=poly, ends=list(p['kinds']), piece=n_); sq = chains[p['chain']]
+        thin_ = [np.asarray(C[k_], float) for k_, (i_, e_), kd in ((0, sq[0], p['kinds'][0]), (-1, (sq[-1][0], 1 - sq[-1][1]), p['kinds'][1])) if kd == 'gnd' and B[i_].get('swell') and B[i_]['ends'][e_][0] == 'gnd']
+        if thin_: o['thins'] = thin_                                 # (there it goes over into a run line, and is sewn down to that)
         if near is not None:
             b0 = [B[i] for i, _ in chains[p['chain']]]; o['outline'] = sum(b['s'][-1] for b in b0 if b['outline']) >= 0.5 * sum(b['s'][-1] for b in b0)
             lab = [b['sides'] for b in b0 if b['outline'] == o['outline']]; o['sides'] = max(set(lab), key=lab.count) if lab else (0, 0)

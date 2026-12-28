@@ -68,7 +68,7 @@ def along(q, C, closed=False):
     E = RL.edge_of(np.pad(q, PAD)); C = np.asarray(C, float) + PAD
     if not E.ok or len(C) < 3: return None
     L = float(LW._cum(C)[-1]); C = RL._resample_n(C, max(int(round(L / LW.STEP)), 4) + 1); d = np.maximum(E.tree.query(C)[0], 1.0)
-    X = LW.Lines(E, [dict(xy=C, h=d, s=LW._cum(C), rel=(0, len(C) - 1))], [[(0, 0)]], {0: dict(C=C, w=2 * d, closed=False)})
+    X = LW.Lines(E, [dict(xy=C, h=d, w=2 * float(np.median(d)), s=LW._cum(C), rel=(0, len(C) - 1))], [[(0, 0)]], {0: dict(C=C, w=2 * d, closed=False)})
     A, B = X.column(0, 0, len(C) - 1, ('free', 'free'), R('satin_end_short_mm') * PPM, R('tip_draw_mm') * PPM / 2, R('line_end_under_share'))
     return (A - PAD, B - PAD) if len(A) >= 3 else None
 

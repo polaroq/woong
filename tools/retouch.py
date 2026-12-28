@@ -29,14 +29,18 @@ def cloth(lbl, c):
 
 def left_out(lbl, at, frame):
     """The colour map as if these places had not been drawn: each takes the colour that lies along most of its edge (it may be the cloth). Places beside each other are left out together"""
-    H, W = lbl.shape; out = lbl.copy(); q = np.zeros((H, W), bool); num = {}
+    H, W = lbl.shape; q = np.zeros((H, W), bool); num = {}
     for p in at:
         r, c = _at(p, H, W, frame)
         if lbl[r, c] < 0: continue
         k = num.setdefault(int(lbl[r, c]), None)
         if k is None: k = num[int(lbl[r, c])] = ndi.label(lbl == lbl[r, c], _K3)[0]
         q |= k == k[r, c]
-    lab, n = ndi.label(q, _K3)
+    return gone(lbl, q)
+
+def gone(lbl, q):
+    """The colour map without what is drawn at q (mask): each connected part of it takes the colour that lies along most of its edge"""
+    out = lbl.copy(); lab, n = ndi.label(q, _K3)
     for j, sl in enumerate(ndi.find_objects(lab), 1):
         b = tuple(slice(max(s.start - 2, 0), s.stop + 2) for s in sl); m = lab[b] == j; rim = ndi.binary_dilation(m, _K3) & ~m & (lab[b] == 0)
         if rim.any(): v, n_ = np.unique(lbl[b][rim], return_counts=True); out[b][m] = v[int(n_.argmax())]

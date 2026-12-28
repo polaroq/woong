@@ -11,7 +11,7 @@ LINES = ('keep', 'over', 'part', 'grain')
 FIELDS = dict(plan={'picture', 'objects', 'lettering', 'line_work', 'questions', 'notes', 'unsure', 'anchors', 'size_mm', 'judge', 'dropped', 'exceptions', 'junctions', 'cuts'},
               picture={'kind', 'texture', 'inside', 'line_colour', 'edge', 'edge_colour', 'what', 'why', 'unsure', 'version', 'worn', 'cloth'},
               object={'lines', 'grows_from', 'box', 'colour', 'name', 'name_ko', 'pieces', 'at', 'type', 'direction', 'direction_fixed', 'layer', 'depth', 'group', 'of', 'out_of', 'on', 'base', 'why', 'unsure', 'rule', 'kind'},
-              lettering={'text', 'box', 'colour', 'shadow', 'lettering', 'why', 'unsure'},
+              lettering={'text', 'box', 'colour', 'shadow', 'lettering', 'small', 'why', 'unsure'},
               junction={'at', 'edge_of', 'why', 'unsure'})
 PICTURE = (('kind', ('figure', 'illustration')), ('texture', ('fill', 'satin')), ('inside', ('sewn', 'open')), ('edge', ('patch', 'none')), ('version', ('lines', 'both', 'grain')), ('worn', ('clean',)))
 num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)

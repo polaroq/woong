@@ -598,17 +598,44 @@ def letter_columns(t, shape, bx, split):
     """The columns of a letter: how it is built is known, its edges are the drawing's (lettering/sew.py). -> done"""
     l = t['letter']; objs, info = LT.sew.columns(shape, l['ch'], l['turn'], PPM, least=R('satin_min_draw_mm'), short=R('satin_end_short_mm'), depth=R('overlap_small_mm'), oblique=R('overlap_oblique_mm'), lap=R('letter_lap_mm'), good=R('letter_fit_min'), clean=R('letter_off_max_share'), show=R('letter_stroke_shows_min'))
     if objs is not None and max(o['width'] for o in objs) > split: objs = None; info['why'] = 'a stroke of it is wider than a split satin goes'
+    if objs is not None and info['fit'] < R('letter_fit_min'):       # (its usual strokes explain it poorly - a T with a foot, an S with a curl: built along the strokes it is drawn with as well, and that way is taken if it is clearly sewn better)
+        size = geom.H, geom.W; geom.init(*shape.shape)
+        try:
+            with ST.said(run_max_width_mm=R('satin_min_draw_mm')): free = [o for o in ST.decompose(shape)[0] if o['kind'] == 'satin']
+        finally: geom.init(*size)
+        a, b = (LT.sew.worth(shape, v, PPM) for v in (objs, free))
+        if free and a - b > R('letter_free_gain') and max(o['width'] for o in free) <= split: objs = None; info['why'] = f'its usual strokes explain it poorly (fit {info["fit"]:.2f}), and along the strokes it is drawn with it is sewn better ({a:.3f} against {b:.3f})'
     l['read'] = {k: v for k, v in info.items() if k in ('fit', 'bare', 'spill', 'strokes')}
     if objs is None: t['why_not_letter'] = info['why']; return False
     for o in objs: o['dep_objs'] = [objs[j] for j in o['deps']]
     t.update(recipe='strokes', objs=[P.moved(o, bx[1].start, bx[0].start) for o in objs], why=f'the letter {l["ch"]} of "{l["text"]}": one satin column along each of its strokes, the way the letter is written, its edges as drawn'); l['by_strokes'] = True; return True
 
+def give_way(objs, ink, x0, y0, sewing):
+    """Thread closes an opening that is narrower than `letter_opening_mm`: the holes of a B, the bays of an E, the gap between two letters. Where the strokes of a word lie closer to each other than that they give way to each other,
+    each by half of what is missing, on that side and in that place only - the side that looks out into the open keeps its compensation, and no stroke gets thinner than `letter_stroke_least_mm`. (So people punch small letters, and
+    so type is cut for small print.) objs: the columns of the word; ink: its letters (mask, its corner at x0, y0) -> o['give'] = (points of the rails, how far each is moved outwards in mm), for the columns that give way"""
+    most, k = sewing['most'], sewing['k']; H, W = ink.shape; reach = 2.0 * PPM; ds = 0.5
+    for o in objs:
+        if o.get('kind') != 'satin' or o.get('spot') or len(o['L']) != len(o['R']) or len(o['L']) < 2: continue
+        L, Rr = np.asarray(o['L'], float), np.asarray(o['R'], float); v = L - Rr; wide = np.hypot(*v.T); u = v / np.maximum(wide, 1e-6)[:, None]; pull = []; gaps = []
+        for q, n in ((L, u), (Rr, -u)):
+            t = np.arange(1.5, reach, ds); g = q[:, None] + t[None, :, None] * n[:, None]; x, y = (g[..., 0] - x0).round().astype(int), (g[..., 1] - y0).round().astype(int); in_ = (x >= 0) & (x < W) & (y >= 0) & (y < H); hit = np.zeros(in_.shape, bool); hit[in_] = ink[y[in_], x[in_]]
+            gap = np.where(hit.any(1), t[hit.argmax(1)], np.inf) / PPM; shut = hit[:, 0]; open_ = (gap - R('letter_opening_mm')) / 2; p = np.where(np.isfinite(gap), k * (most + np.minimum(open_, 0.0)) + (1 - k) * np.minimum(most, open_), most)
+            if shut.any(): p = np.interp(np.arange(len(p)), np.flatnonzero(~shut), p[~shut]) if (~shut).any() else np.full(len(p), most)      # (the side of a stroke that runs into another one has no edge there)
+            pull.append(p); gaps.append(np.where(shut, 0.0, gap))
+        a, b = pull; lack = R('letter_stroke_least_mm') - (wide / PPM + a + b); first = gaps[0] >= gaps[1]      # (what is missing to the least width comes back on the side that has more room)
+        for turn in (first, ~first): d = np.clip(np.minimum(lack, most - a), 0, None) * turn; a = a + d; lack = lack - d; d = np.clip(np.minimum(lack, most - b), 0, None) * ~turn; b = b + d; lack = lack - d
+        s_ = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff((L + Rr) / 2, axis=0).T))]); at = np.arange(0.0, s_[-1] + 1, 1.0); m = np.ones(5) / 5
+        a, b = (np.interp(s_, at, np.convolve(np.pad(np.interp(at, s_, z), 2, mode='edge'), m, 'valid')) for z in (a, b))
+        if min(a.min(), b.min()) < most - 0.01: o['give'] = (np.vstack([L, Rr]), np.concatenate([a, b]).round(3))
+
 def word_sewing(w):
-    """How the columns of a word are sewn: every stroke of it alike, by the height of its letters - the smaller they are the less they are widened (their openings would close), the lighter they lie, and one
-    run down the middle is all that goes under them. -> dict(height, pull, spacing, under)"""
+    """How the columns of a word are sewn: every stroke of it alike, by the height of its letters - the smaller they are the less they are widened, the lighter they lie, and one run down the middle is all that goes under them.
+    (Where its openings are narrow they give way: give_way.) k: 0 small lettering ... 1 large. -> dict(height, pull, most, k, spacing, under)"""
     h = [float(np.ptp(LT.find.uv(np.stack([q['xs'], q['ys']], 1), w['line'])[1]) + 1) / PPM for q in w['cells'] if len(q['xs'])]; h = float(np.median([v for v in h if v >= 0.5 * max(h)])) if h else R('letter_full_from_mm')
     k = min(max((h - R('letter_small_below_mm')) / (R('letter_full_from_mm') - R('letter_small_below_mm')), 0.0), 1.0); small = h < R('letter_center_run_below_mm')
-    return dict(height=round(h, 1), pull=round(R('letter_pull_small_mm') + k * (R('letter_pull_mm') - R('letter_pull_small_mm')), 3), spacing=R('letter_small_spacing_mm') if small else R('satin_spacing_mm'), under='center' if small else None)
+    pull = round(R('letter_pull_small_mm') + k * (R('letter_pull_mm') - R('letter_pull_small_mm')), 3)
+    return dict(height=round(h, 1), pull=pull, most=pull, k=round(k, 3), spacing=R('letter_small_spacing_mm') if small else R('satin_spacing_mm'), under='center' if small else None)
 
 def shadow_columns(t, letters):
     """The shadow of lettering as satin columns (lettering/shadow.py): drawn out - along the edge of the letters; moved - the letters' own columns, moved. -> done"""
@@ -732,7 +759,26 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
     # ---- 1. lettering before anything else: a letter is not a shape. Every letter is one thing, whatever pieces it is drawn in, and goes to the part of the engine that knows how letters are built
     #      The judge who looks at the picture may say which words stand where, or that a place is no lettering (plan: "lettering"): that is taken as said, whether the program can read them or not
     told = op.get('lettering') if isinstance(op, dict) and isinstance(op.get('lettering'), list) else None; read_ = words_in(path, size_mm, M, art, told, rgb)
-    words = [w for w in read_ if w['state'] in ('told', 'sure', 'likely')]; safe = lambda w: (('likely', 'sure', 'told').index(w['state']), len(w['cells']) * w['p'])
+    words = [w for w in read_ if w['state'] in ('told', 'sure', 'likely')]
+    #      What is written lower than `letter_least_mm` is a blot in thread, however it is sewn: it is left out, and that is said, with the size at which it could be sewn. (The judge can keep it: "small": "keep")
+    too_low = [(w, h_) for w in words if w['state'] in ('told', 'sure') and (w.get('say') or {}).get('small') != 'keep' for h_ in [word_sewing(w)['height']] if h_ < R('letter_least_mm')]; blots = []
+    if too_low and not fig:
+        q = np.zeros((H, W), bool)
+        for w, h_ in too_low:
+            m_ = np.zeros((H, W), bool); ys, xs = np.concatenate([c['ys'] for c in w['cells']]), np.concatenate([c['xs'] for c in w['cells']]); m_[ys, xs] = True; d_ = int(0.6 * h_ * PPM) + 1; b_ = crop((slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1)), d_, H, W); lab, n_ = ndi.label(M[w['colour']][b_], np.ones((3, 3)))
+            for j, sl in enumerate(ndi.find_objects(lab), 1):      # (and the stops, dashes and colons between its letters)
+                if max(sl[0].stop - sl[0].start, sl[1].stop - sl[1].start) <= 1.3 * h_ * PPM and sl[0].start > 0 and sl[1].start > 0 and sl[0].stop < lab.shape[0] and sl[1].stop < lab.shape[1]: m_[b_][sl] |= lab[sl] == j
+            q |= m_; blots.append(dict(text=w['text'], sure=w['state'], colour=rgb[w['colour']], height_mm=h_, m=m_, too_small=f'left out: {h_} mm high; from a finished size of {math.ceil(size_mm * R("letter_least_mm") / h_ / 5) * 5} mm it could be sewn'))
+        words = [w for w in words if not any(w is t_ for t_, _ in too_low)]; lbl = RT.gone(lbl, q); drawn = RT.gone(drawn, q); art = lbl >= 0; colors = [c for c in colors if (lbl == c).any()]; M = {c: lbl == c for c in colors}; drawing = art | edge['zone'] if edge else art
+        if isinstance(op, dict) and op.get('anchors'):              # (what the judge said about a piece that was such a letter speaks about nothing now)
+            off_ = {i for i, v in op['anchors'].items() if v and q[min(max(int(v[1] * H), 0), H - 1), min(max(int(v[0] * W), 0), W - 1)]}
+            if off_: op = dict(op, anchors={i: v for i, v in op['anchors'].items() if i not in off_}, objects=[o for o in (dict(o, pieces=[i for i in o['pieces'] if str(i) not in off_]) if isinstance(o, dict) and o.get('pieces') else o for o in op.get('objects') or []) if not isinstance(o, dict) or o.get('pieces') or o.get('at') or 'pieces' not in o])
+    #      Now that it is known which shapes are letters they are looked at once more in the picture itself: their holes and bays are narrower than what cleaning the colours leaves (lettering/closer.py)
+    if words and asked_pic.get('worn') != 'clean' and not os.environ.get('NO_CLOSER'):
+        new_, words, closer_ = LT.closer.look(FL.picture(path), frame, lbl, words, PPM)
+        if closer_: ch_ = new_ != lbl; drawn = np.where(ch_, new_, drawn); lbl = new_; art = lbl >= 0; M = {c: lbl == c for c in colors}; drawing = art | edge['zone'] if edge else art
+        if os.environ.get('LIT_DEBUG') and closer_: print('looked at closer (word, holes opened, mm2 changed):', closer_, flush=True)
+    safe = lambda w: (('likely', 'sure', 'told').index(w['state']), len(w['cells']) * w['p'])
     while True:
         LL = np.zeros((H, W), np.int32); cells = []
         for w_, w in enumerate(words):
@@ -834,7 +880,7 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
     if first and apart: PI = take_apart(PI, S, None, [], colors, ink, dotp, H, W, joined, ic is not None, lit, pens); S = structure(PI, H, W)
     pc, kinds = PM.table(PI, M[ink] if figure else None) if first or figure else (comp0, ['colour'] * n0)
     if numbers is True: return dict(pc=pc, kinds=kinds, dark=M[ink] if ink is not None else np.zeros((H, W), bool), frame=frame)
-    if first: PM.write(out_dir, lbl, rgb, pc, kinds, ink, PI.get('roles'), [dict(text=w['text'], sure=w['state'], colour=rgb[w['colour']], height_mm=word_sewing(w)['height'], m=np.isin(LL, [k_ for k_, q in enumerate(cells, 1) if q[0] == i])) for i, w in enumerate(words)] + [dict(text='shadow of ' + ' '.join(words[i]['text'] for i in sh['words']), sure='shadow', colour=rgb[sh['colour']], m=sh['S']) for sh in shadows], frame, hexof, edge=edge, shades=a.get('shades_joined') or [], taken_for='outline drawing in one colour; what its lines go round is sewn too, as one ground in ' + hexof(rgb[ic]) if ic is not None else picture['kind'], cloth=a['paper_color'])
+    if first: PM.write(out_dir, lbl, rgb, pc, kinds, ink, PI.get('roles'), [dict(text=w['text'], sure=w['state'], colour=rgb[w['colour']], height_mm=word_sewing(w)['height'], m=np.isin(LL, [k_ for k_, q in enumerate(cells, 1) if q[0] == i])) for i, w in enumerate(words)] + blots + [dict(text='shadow of ' + ' '.join(words[i]['text'] for i in sh['words']), sure='shadow', colour=rgb[sh['colour']], m=sh['S']) for sh in shadows], frame, hexof, edge=edge, shades=a.get('shades_joined') or [], taken_for='outline drawing in one colour; what its lines go round is sewn too, as one ground in ' + hexof(rgb[ic]) if ic is not None else picture['kind'], cloth=a['paper_color'])
     if numbers: return None
     if not first:
         op, plan_lost = P.plan_at(op, pc, n0, M[ink] if ink is not None else None, changed=isinstance(asked_pic.get('line_colour'), str) or plate is not None)
@@ -852,6 +898,9 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
     notes = []; things = [None]; times = {}
     def add(**kw): kw.update(id=len(things), deps=set(), objs=[], on=0); things.append(kw); return kw
     def note(name, field, why): notes.append(dict(object=name, field=field, why=why))
+    for b_ in blots: note(f'lettering "{b_["text"]}"', 'too small', b_['too_small'])
+    for w in words:
+        if w['state'] in ('told', 'sure') and word_sewing(w)['height'] < R('letter_fine_thread_below_mm'): note(f'lettering "{w["text"]}"', 'thread', f'its letters are {word_sewing(w)["height"]} mm high: 60 wt thread and a 65/9 needle for them (40 wt thread: from {R("letter_fine_thread_below_mm"):g} mm)')
     for nm, why in cut_lost + plan_lost: note(nm, 'pieces', why)
     for nm, why in (RO or {}).get('unheard', ()): note(nm, 'type', f'asked for a fill: {why}')
     # ---- 2. things. The judge's grouping first, then what is left: pieces of one colour joined through their own line work, or through what lies on them
@@ -1372,6 +1421,10 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
             if 'sewing' not in words[t['letter']['word']]: words[t['letter']['word']]['sewing'] = word_sewing(words[t['letter']['word']])
             for j, o in enumerate(t['objs']): o['word'] = (t['letter']['word'], t['letter']['nth'], j); o['sew'] = words[t['letter']['word']]['sewing']
         elif t.get('shadow') and t['objs'] and all(o.get('shadow') for o in t['objs']): letter_by_letter(t, [things[x] for x in t['carries']])
+    for w_, w in enumerate(words):                                  # (the strokes of a word give way to its openings)
+        if 'sewing' not in w: continue
+        xs, ys = np.concatenate([q['xs'] for q in w['cells']]), np.concatenate([q['ys'] for q in w['cells']]); m_ = np.zeros((int(np.ptp(ys)) + 1, int(np.ptp(xs)) + 1), bool); m_[ys - ys.min(), xs - xs.min()] = True
+        give_way([o for t in things[1:] if t.get('letter') and t['letter']['word'] == w_ for o in t['objs']], m_, int(xs.min()), int(ys.min()), w['sewing'])
     sol = []
     for t in things[1:]:
         if t['kind'] != 'solid': continue
@@ -1453,6 +1506,10 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
     for t in fills:
         bx = crop(tsl[t['id'] - 1], 4, H, W); o = own_id[bx]; q = o == t['id']; rk = rank[t['id']]
         if q.any(): bare = ~net[bx] & (mark_id[bx] == 0) & (~edge['zone'][bx] if edge else True) & ((o == 0) | (isf[o] & (rank[o] < rk))); seen.setdefault(kin(t), []).extend(edge_run(q, lambda p, bare=bare: bare[p[:, 1].round().astype(int).clip(0, bare.shape[0] - 1), p[:, 0].round().astype(int).clip(0, bare.shape[1] - 1)]))
+    def shows_through(u, t):
+        """A piece in the colour of the fill t that lies in what is sewn on that fill: the fill shows there, nothing is sewn on it. From here on it is that fill: what is sewn later beside it does not go under it"""
+        if 'bx' in u: run_area[u['bx']] &= ~(own_id[u['bx']] == u['id'])
+        u.update(alone=dict(sewn_as=u['recipe'], why=u['why']), recipe='none', objs=[], why=f'the fill around it ({t.get("name") or "thing " + str(t["id"])}) is its colour and is sewn through under what lies between them: that fill shows here, nothing is sewn on it'); rank[u['id']] = rank[t['id']]; isf[u['id']] = True
     for t in fills:
         rk = rank[t['id']]; bx = crop(tsl[t['id'] - 1], int(lap + tuck) + 6, H, W); tb = terr[bx]; tr = tb == t['id']; bc = sep[bx]; across = oth[bx] == t['id']
         base = tr & (~bc | thin[bx] | (dside[bx] <= lap))           # all of a stroke that lies on it; its side of a stroke that borders it, at most lap_under_stroke_max_mm in
@@ -1471,10 +1528,16 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
                 shape |= hm
                 for x in inside:
                     u = things[x]
-                    if u['col'] == t['col'] and u['kind'] in ('paint', 'alone') and u.get('objs'):      # its own colour inside that hole (the counter of a letter on it): the fill shows there, nothing is sewn on it
-                        if 'bx' in u: run_area[u['bx']] &= ~(own_id[u['bx']] == x)
-                        u.update(alone=dict(sewn_as=u['recipe'], why=u['why']), recipe='none', objs=[], why=f'the fill around it ({t.get("name") or "thing " + str(t["id"])}) is its colour and is sewn through under what lies between them: that fill shows here, nothing is sewn on it'); rank[x] = rk; isf[x] = True      # (from here on it is that fill: what is sewn later beside it does not go under it)
+                    if u['col'] == t['col'] and u['kind'] in ('paint', 'alone') and u.get('objs'): shows_through(u, t)      # its own colour inside that hole (the counter of a letter on it)
                     else: u['deps'].add(t['id']); u['on'] = t['id']
+        for x in [int(x) for x in np.unique(o[shape]) if x and x != t['id']]:      # ... and where the hole was too small to be one, or the strokes beside it so thin that the fill goes on under all of them (the counters of small letters)
+            u = things[x]
+            if u['col'] != t['col'] or u['kind'] not in ('paint', 'alone') or not u.get('objs') or u.get('recipe') == 'fill' or u.get('letter') or u.get('shadow') or u.get('name') or 'bx' not in u: continue
+            q = o == x; near_ = [things[int(y)] for y in np.unique(o[cv2.dilate(q.astype(np.uint8), geom.ell(3.0)) > 0]) if y and y != x and y != t['id'] and rank[y] > rk and not isf[y]]; over = np.zeros(o.shape, np.uint8)
+            for v in near_:
+                for c_ in v.get('objs') or []:
+                    if c_.get('kind') == 'satin': cv2.fillPoly(over, [np.asarray(c_['poly']) - [bx[1].start, bx[0].start]], 1)
+            if near_ and (shape & q).sum() >= 0.95 * (own_id[u['bx']] == x).sum() and (all(v.get('letter') for v in near_) or (cv2.erode(over, np.ones((3, 3), np.uint8))[q] > 0).mean() <= 0.3): shows_through(u, t)      # (a pupil on the white of an eye is no hole in it: the white goes on under it)
         if num(d_):
             ang = float(d_) % 180
             if min(ang, 180 - ang) < R('fill_off_horizontal_deg'): note(t.get('name'), 'direction', f'{d_} degrees is within {R("fill_off_horizontal_deg")} degrees of horizontal (M11): sewn as asked')
@@ -1539,6 +1602,15 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
         uof[t['id']] = len(units); units.append(dict(tid=t['id'], col=t['col'], cls=cls, area=t.get('area', 0.0), objs=t['objs'], ink=t['id'] in drawn_))
     for u in units:
         t = things[u['tid']]; d = set(t['deps']) | ({t['on']} if t['on'] else set()) | ({t['host']} if t.get('host') else set()); u['deps'] = {uof[x] for x in d if x in uof}
+    # A dark mark lies on more than the thing it is counted to: the colours beside it are tucked under it too. It waits for all of them, or the one that is sewn after it lies over its edge (half a nose was grey)
+    waits = lambda i, j, seen_: j in units[i]['deps'] or any(k not in seen_ and waits(k, j, seen_.add(k) or seen_) for k in units[i]['deps'])
+    for i, u in enumerate(units):
+        t = things[u['tid']]
+        if t['kind'] != 'mark' or 'bx' not in t: continue
+        q = np.zeros((H, W), bool); q[t['bx']] = t['shape']
+        for j, v in enumerate(units):
+            if j == i or v['col'] == u['col'] or j in u['deps'] or things[v['tid']].get('above') or things[v['tid']]['kind'] == 'border': continue
+            if sum(int((q[o['sl']] & o['m']).sum()) for o in v['objs'] if o['kind'] != 'net') >= R('order_overlap_min_mm2') * PPM ** 2 and not waits(j, i, set()): u['deps'].add(j)
     memo = {i: True for i, u in enumerate(units) if things[u['tid']].get('above') or things[u['tid']]['kind'] == 'border'}
     def on_ink(i):                                                  # a thing of another colour that lies on the line colour, or waits for one that does
         if i not in memo: memo[i] = False; memo[i] = any(on_ink(j) or (not units[i]['ink'] and units[j]['ink']) for j in units[i]['deps'])
@@ -1556,7 +1628,9 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
         meets = lambda i: sum(int((om[o['sl']] & o['m']).sum()) for o in units[i]['objs'] if o['kind'] != 'net') >= R('order_overlap_min_mm2') * PPM ** 2
         units[uo]['deps'] = {i for i in range(len(units)) if i not in after and (not on_ink(i) or (things[units[i]['tid']]['kind'] != 'border' and meets(i)))}
     for i, u in enumerate(units):
-        if things[u['tid']]['kind'] == 'border': u['deps'] = {j for j in range(len(units)) if j != i}      # the edge of a patch comes last of all
+        if things[u['tid']]['kind'] != 'border': continue            # the edge of a patch comes last of all - of all that comes near it. A light in an eye, sewn on top of the drawing in the middle of the patch, can come after it: else its thread and the border's would be put in once more
+        near_ = geom.grow(edge['zone'], R('patch_clear_mm')); at_ = lambda o: near_[o['bpts'][:, 1].round().astype(int).clip(0, H - 1), o['bpts'][:, 0].round().astype(int).clip(0, W - 1)] if o['kind'] == 'net' else near_[o['sl']] & o['m']
+        u['deps'] = {j for j, v in enumerate(units) if j != i and (not things[v['tid']].get('above') or v['col'] == u['col'] or any(at_(o).any() for o in v['objs']))}
     stops, broken = schedule(units, None if ink in thread else ink)
     # ---- booking: what covers what
     fillm = np.zeros((H, W), np.int16) - 1; satm = np.zeros((H, W), np.int16) - 1; layers = np.zeros((H, W), np.uint8); cov = np.zeros((H, W), bool); cov_id = np.zeros((H, W), np.int32); n_obj = 0
@@ -1587,6 +1661,13 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
         for j in range(1, pn + 1):
             if a_[j] >= R('blob_min_mm2') * PPM ** 2 and u_[j] > R('piece_hidden_max_share') * a_[j]:
                 gone.append(float(u_[j]) / PPM ** 2); y_, x_ = (float(v.mean()) for v in np.nonzero(pl == j)); note(t.get('name') or f'thing {t["id"]}', 'hidden', f'{u_[j] / a_[j]:.0%} of its {a_[j] / PPM ** 2:.1f} mm2 at ({(x_ + bx[1].start) / PPM:.0f}, {(y_ + bx[0].start) / PPM:.0f}) mm are under what is sewn later in another colour')
+    # The same for every place, whatever it was counted to (a nose half under the grey beside it was in no list): the last thread that is laid there has the colour that is drawn there
+    as_drawn = np.where(edge['hides'], drawn, np.where(edge['zone'], edge['col'], lbl)) if edge else lbl; one_ = np.array([thread.get(c, c) for c in range(len(rgb))] + [-1]); wrong = []
+    q = cv2.morphologyEx((art & (topc >= 0) & ~run_area & (as_drawn >= 0) & (one_[topc] != one_[as_drawn])).astype(np.uint8), cv2.MORPH_OPEN, geom.ell(R('satin_min_draw_mm'))); lab, k = ndi.label(q)
+    for j, sl in enumerate(ndi.find_objects(lab), 1):
+        hm = lab[sl] == j; a_ = float(hm.sum()) / PPM ** 2
+        if a_ >= R('blob_min_mm2'): ys_, xs_ = np.nonzero(hm); wrong.append((a_, hexof(rgb[int(np.bincount(as_drawn[sl][hm]).argmax())]), hexof(rgb[int(np.bincount(topc[sl][hm]).argmax())]), round((float(xs_.mean()) + sl[1].start) / PPM, 1), round((float(ys_.mean()) + sl[0].start) / PPM, 1)))
+    for a_, h_, by_, x_, y_ in sorted(wrong, reverse=True)[:12]: note(f'{h_} at ({x_:.0f}, {y_:.0f}) mm', 'wrong colour on top', f'{a_:.1f} mm2 drawn in {h_} are under {by_}')
     mixed = []
     for t in things[1:]:                                           # one thing, one texture: of what is seen of a thing in its own colour, the share in its own technique
         if t['kind'] not in ('paint', 'alone') or t.get('recipe') in (None, 'none') or 'bx' not in t: continue
@@ -1644,11 +1725,11 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
                   marks=sum(t['kind'] == 'mark' for t in things[1:]), marks_as_fill=count('fill', ('mark',)), lie_on_a_fill=sum(1 for t in things[1:] if t['on']),
                   parts_checked=len(mixed), mixed_worst=round(min(mixed)[0], 2) if mixed else None, mixed_below_0_95=sum(m < 0.95 for m, _ in mixed), mixed_parts=[i for m, i in sorted(mixed) if m < 0.95][:12],
                   outline_left_mm2=round(outline.get('left', 0.0), 1) if outline else 0.0, outline_left_pieces=left_out.get(outline['id'], 0) if outline else 0,
-                  fill_parts_too_small_mm2=round(lost_mm2, 1), design_uncovered_mm2=round(float(bare.sum()) / PPM ** 2, 1), own_colour_missing_mm2=round(sum(v[0] for v in not_own), 1), own_colour_missing=len(not_own), left_over_filled=sum(g for _, g in bare_left), left_over_bare_mm2=round(sum(a_ for a_, g in bare_left if not g), 1), circles_broken=broken, holes=holes_left, made_again=dict(force), letters_hidden=len(hid), letters_hidden_mm2=round(sum(m_ for m_, _, _ in hid), 1), pieces_hidden=len(gone), pieces_hidden_mm2=round(sum(gone), 1),
+                  fill_parts_too_small_mm2=round(lost_mm2, 1), design_uncovered_mm2=round(float(bare.sum()) / PPM ** 2, 1), own_colour_missing_mm2=round(sum(v[0] for v in not_own), 1), own_colour_missing=len(not_own), left_over_filled=sum(g for _, g in bare_left), left_over_bare_mm2=round(sum(a_ for a_, g in bare_left if not g), 1), circles_broken=broken, holes=holes_left, made_again=dict(force), letters_hidden=len(hid), letters_hidden_mm2=round(sum(m_ for m_, _, _ in hid), 1), pieces_hidden=len(gone), pieces_hidden_mm2=round(sum(gone), 1), wrong_colour_on_top=len(wrong), wrong_colour_on_top_mm2=round(sum(v[0] for v in wrong), 1),
                   dots_laid_across_the_grain=relaid, rows_turned_off_a_bare_edge=turned, columns_ink_stitch_would_refuse=unsewable, curved_fills=sum(1 for u in units for o in u['objs'] if o.get('curved')), polygon_fills=sum(1 for u in units for o in u['objs'] if o['kind'] == 'fill' and not o.get('curved')),
                   satin_objects=sum(o['kind'] == 'satin' for u in units for o in u['objs']), fill_objects=sum(o['kind'] == 'fill' for u in units for o in u['objs']), run_drawings=sum(o['kind'] == 'net' for u in units for o in u['objs']))
     ys, xs = np.nonzero(art)
-    lettering = [dict(text=w['text'], script=w['script'], sure=w['state'], p=round(w['p'], 3), second=w['others'], colour=hexof(rgb[w['colour']]), line=w['line']['type'], letters=len(w['cells']),
+    lettering = [dict(text=b_['text'], sure=b_['sure'], colour=hexof(b_['colour']), height_mm=b_['height_mm'], sewn=False, why=b_['too_small']) for b_ in blots] + [dict(text=w['text'], script=w['script'], sure=w['state'], p=round(w['p'], 3), second=w['others'], colour=hexof(rgb[w['colour']]), line=w['line']['type'], letters=len(w['cells']),
                       by_strokes=sum(1 for t in things[1:] if t.get('letter') and t['letter']['word'] == i and by_strokes(t)), **{'shadow': dict(colour=hexof(rgb[sh['colour']]), right_mm=round(sh['v'][0] / PPM, 1), down_mm=round(sh['v'][1] / PPM, 1), moved=sh['moved'], fit=sh['fit'], columns=len(things[of_shadow[j]]['objs']), sewn_as=things[of_shadow[j]].get('why')) for j, sh in enumerate(shadows, 1) if i in sh['words']}, otherwise=[dict(ch=t['letter']['ch'], sewn_as=t.get('recipe'), why=t.get('why_not_letter') or ('no letter with strokes' if not t['letter']['known'] else None), **t['letter'].get('read', {})) for t in things[1:] if t.get('letter') and t['letter']['word'] == i and not by_strokes(t)]) for i, w in enumerate(words)]
     lettering += [dict(text=w['text'], script=w['script'], sure='ask', p=round(w['p'], 3), second=w['others'], colour=hexof(rgb[w['colour']]), at=[int(w['cells'][0]['xs'].mean()), int(w['cells'][0]['ys'].mean())] if w['cells'] else None) for w in read_ if w['state'] == 'ask']
     lettering += [dict(text=w['text'], sure='not found', why='the judge says this stands in the picture, but no shapes of it were found: is its place (box) or its colour right?') for w in read_ if w['state'] == 'not found']

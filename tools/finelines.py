@@ -74,13 +74,17 @@ def amount(X, L, A, B, two, C, papers):
         none = (v2 < 0) | bad; v[i] = np.where(none, 0, np.where(inside, v2, np.where(r1 <= r3, v1, s))); rest[i] = np.where(none, r0, np.where(inside, r2, np.minimum(r1, r3))); left[i] = np.where(inside & ~bad, r2, np.minimum(np.minimum(r1, r3), r0))
     return v, rest, left
 
+def picture(path):
+    """The picture as it came, in the numbers its soft edges are mixed in (mixed)"""
+    import vectorize as V
+    b, _, _, paper = V.load(path); al = cv2.imread(path, cv2.IMREAD_UNCHANGED) if paper is None else None
+    return mixed(b, None if al is None or al.ndim < 3 or al.shape[2] < 4 else cv2.resize(al[:, :, 3], (b.shape[1], b.shape[0]), interpolation=cv2.INTER_AREA))
+
 def drawn_widths(path, frame, H, W, lines, colour):
     """How wide lines are drawn (mm), measured in the picture itself: how much of their colour lies across them. (The lines as they were read are no measure: one that is thinner than a pixel or two of the picture was laid into the reading as
     wide as that, `lay`, and a vein would be as thick as the contour.) A line broad enough to be seen as broad (its half height is wider than the picture's blur) is as wide as that, whatever its shade.
     lines: [(points (n, 2) in px of the canvas, width as read in mm)]; frame: where the picture lies in the canvas; colour: (r, g, b) of their thread -> [mm, None where the line is too short to tell]"""
-    import vectorize as V
-    b, _, _, paper = V.load(path); al = cv2.imread(path, cv2.IMREAD_UNCHANGED) if paper is None else None; h, w = b.shape[:2]; fx, fy, fw, fh = frame or (0.0, 0.0, 1.0, 1.0); ppm = w / (fw * W / PPM)
-    X = mixed(b, None if al is None or al.ndim < 3 or al.shape[2] < 4 else cv2.resize(al[:, :, 3], (w, h), interpolation=cv2.INTER_AREA)); C = np.array([*colour[::-1], 255], np.float32); out = []; step = 0.5
+    X = picture(path); h, w = X.shape[:2]; fx, fy, fw, fh = frame or (0.0, 0.0, 1.0, 1.0); ppm = w / (fw * W / PPM); C = np.array([*colour[::-1], 255], np.float32); out = []; step = 0.5
     for pts, wide in lines:
         P = np.asarray(pts, float); s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]) if len(P) > 1 else np.zeros(1)
         if s[-1] < 0.8 * PPM: out.append(None); continue

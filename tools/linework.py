@@ -35,15 +35,25 @@ def owners(E, B, k_near=32):
         ask = np.concatenate(more) if more else ask[:0]; k = min(4 * k, len(P))
     return np.where(best <= 0.8 * h[at] + 4, b[at], -1), i[at]
 
-def in_notch(E, cid, cut, lab, C_of, n, least=25.0):
+def in_notch(E, cid, cut, lab, C_of, n, loose, least=25.0, close=0.75):
     """Where the outline passes from the edge of one stroke to that of another it turns outwards: the notch between them. The circles say in which corner that is, the outline
-    says where exactly: every such place is moved into its notch, if there is one within a stroke's width"""
-    m = len(cut); new = cut.copy()
+    says where exactly: every such place is moved into its notch, if there is one within a stroke's width. A notch close by (close: in widths of the thinner stroke) is the corner
+    itself. Farther away only what lies round the junction can change hands (loose: a point that a circle beside the measured part of its stroke touches, or one wider than the
+    stroke is), and the notch must lie near the stroke that is to have what lies between: what a stroke touches where it runs by itself is its own edge, also where that has a
+    bay (the hollow behind the ball of a serif)"""
+    m = len(cut); new = cut.copy(); P = E.curves[cid]['p']
     for x in range(m):
         a, b = lab[(cut[x] - 1) % n], lab[cut[x]]
         if a < 0 or b < 0 or a // 2 == b // 2: continue
-        wa, wb = (2 * float(np.median(C_of[int(v // 2)]['H'])) for v in (a, b)); far = int(1.3 * max(wa, wb)) + 3; lo_ = min(far, (cut[x] - cut[x - 1]) % n // 2 if m > 1 else far); hi_ = min(far, (cut[(x + 1) % m] - cut[x]) % n // 2 if m > 1 else far)
-        r = np.arange(cut[x] - lo_, cut[x] + hi_ + 1); v = E.notch(cid, max(3.0, 0.3 * min(wa, wb)))[r % n]; k = int(np.argmax(v - 0.15 * np.abs(r - cut[x])))
+        wa, wb = (2 * float(np.median(C_of[int(v // 2)]['H'])) for v in (a, b)); far = int(1.3 * max(wa, wb)) + 3; by = close * min(wa, wb)
+        lo_ = min(far, (cut[x] - cut[x - 1]) % n // 2 if m > 1 else far); hi_ = min(far, (cut[(x + 1) % m] - cut[x]) % n // 2 if m > 1 else far)
+        r = np.arange(cut[x] - lo_, cut[x] + hi_ + 1); d = r - cut[x]; ok = np.ones(len(r), bool); free = loose[r % n]
+        for way, v in ((-1, b), (1, a)):                             # (what lies between goes to the stroke behind the notch: b before the place, a after it)
+            k = np.flatnonzero(d * way > 0); k = k[np.argsort(np.abs(d[k]))]
+            if not len(k): continue
+            c = C_of[int(v // 2)]; own_ = np.logical_and.accumulate(free[k - (way > 0)]) & ((np.hypot(*(c['C'][None] - P[r[k] % n][:, None]).transpose(2, 0, 1)) - c['H']).min(1) <= 1.6 * float(np.median(c['H'])))
+            ok[k] = own_ | (np.abs(d[k]) <= by)
+        v = np.where(ok, E.notch(cid, max(3.0, 0.3 * min(wa, wb)))[r % n], 0.0); k = int(np.argmax(v - 0.15 * np.abs(d)))
         if v[k] >= least: new[x] = r[k] % n
     return np.sort(new) if m > 1 and len(set(new.tolist())) == m else cut
 
@@ -60,6 +70,8 @@ def runs(E, B, own, at, chains, C_of, keep=6):
         g = own == b; S[g] = C_of[k]['at'][b][at[g]]
     for k in np.unique(K[K >= 0]):
         c = C_of[k]; g = np.flatnonzero(K == k); s = S[g]; d = E.P[g] - c['C'][s]; T = c['T'][s]; side[g] = np.where(T[:, 0] * d[:, 1] - T[:, 1] * d[:, 0] > 0, 1, -1)      # 1: the side of (-T[1], T[0])
+    loose = np.ones(len(own), bool)                                  # (a stroke is measured by itself from rel[0] to rel[1], away from the junctions)
+    for b in np.unique(own[own >= 0]): g = own == b; x = B[b]; j = at[g]; loose[g] = (j < x['rel'][0]) | (j > x['rel'][1]) | (x['h'][j] > 1.15 * x['w'] / 2)
     out = []; base = 0
     for cv in E.curves:
         n = cv['n']; g = np.arange(base, base + n); base += n; here = len(out); lab = np.where(K[g] >= 0, K[g] * 2 + (side[g] > 0), -1); cut = np.flatnonzero(lab != np.roll(lab, 1))
@@ -70,7 +82,7 @@ def runs(E, B, own, at, chains, C_of, keep=6):
                 for x in a: lab[np.arange(cut[x], cut[x] + ln[x]) % n] = lab[(cut[x] - 1) % n] if ln[(x - 1) % len(ln)] >= ln[(x + 1) % len(ln)] else lab[(cut[x] + ln[x]) % n]
                 cut = np.flatnonzero(lab != np.roll(lab, 1))
                 if not len(cut): break
-        whole = not len(cut); cut = np.array([0]) if whole else in_notch(E, int(E.cid[g[0]]), cut, lab, C_of, n)
+        whole = not len(cut); cut = np.array([0]) if whole else in_notch(E, int(E.cid[g[0]]), cut, lab, C_of, n, loose[g])
         for x, y in zip(cut, np.append(cut[1:], cut[0] + n)):
             r = np.arange(x, y) % n; l = int(np.bincount(lab[r] + 1).argmax()) - 1
             if l < 0 or len(r) < 3: continue
@@ -95,7 +107,8 @@ def _give(E, C_of, q, late, m, to=None):
     has no edge of its own there yet gets a run of its own, which is returned)"""
     m = int(min(m, len(q['i']))); z = q['nb'][1 if late else 0]
     if m < 1: return None
-    mv = q['i'][-m:] if late else q['i'][:m]; q['i'], q['s'] = (q['i'][:-m], q['s'][:-m]) if late else (q['i'][m:], q['s'][m:])
+    mv = q['i'][-m:] if late else q['i'][:m]; to = [t for t in to or [] if float(cKDTree(C_of[t]['C']).query(E.P[mv])[0].min()) <= 1.6 * float(np.median(C_of[t]['H'])) + 4]      # (only a stroke that comes by there)
+    q['i'], q['s'] = (q['i'][:-m], q['s'][:-m]) if late else (q['i'][m:], q['s'][m:])
     if to and (z is None or z['k'] not in to):
         P = E.P[mv]; d, k = min((float(cKDTree(C_of[t]['C']).query(P)[0].mean()), t) for t in to); c = C_of[k]; at = cKDTree(c['C']).query(P)[1].astype(int); T = c['T'][at]; v = P - c['C'][at]; way = 1 if float((E.D[mv] * T).sum()) >= 0 else -1
         new = dict(k=k, way=way, i=mv, s=np.maximum.accumulate(at) if way > 0 else np.minimum.accumulate(at), turn=(False, False), sd=1 if float((T[:, 0] * v[:, 1] - T[:, 1] * v[:, 0]).sum()) > 0 else -1, whole=False, nb=(q, z) if late else (z, q)); q['nb'] = (q['nb'][0], new) if late else (new, q['nb'][1])
@@ -115,8 +128,9 @@ def handover(E, segs, C_of):
             g = q['i'][-1 if late else 0]; h = z['i'][0 if late else -1]
             if E.cid[g] != E.cid[h] or np.hypot(*(E.P[g] - E.P[h])) >= 4: continue
             n = E.curves[E.cid[g]]['n']; w = 2 * float(np.median(C_of[q['k']]['H'])); nt = E.notch(int(E.cid[g]), max(3.0, 0.3 * w))
-            if (nt[(E.idx[g] + np.arange(-4, 5)) % n] >= 25).any(): continue
-            m = int(min(3 * w, len(q['i']))); i, sm = (q['i'][-m:][::-1], q['s'][-m:][::-1]) if late else (q['i'][:m], q['s'][:m]); own = np.abs((E.D[i] * C_of[q['k']]['T'][sm]).sum(1)); its = np.abs(E.D[i] @ C_of[z['k']]['T'][int(z['s'][0 if late else -1])]); bad = its > own + 0.05
+            turn = float(nt[(E.idx[g] + np.arange(-4, 5)) % n].max())
+            if turn >= 45: continue                                  # (a corner: there it changes hands. In a round bay only the flank that clearly goes the other one's way is handed over)
+            m = int(min(3 * w, len(q['i']))); i, sm = (q['i'][-m:][::-1], q['s'][-m:][::-1]) if late else (q['i'][:m], q['s'][:m]); own = np.abs((E.D[i] * C_of[q['k']]['T'][sm]).sum(1)); its = np.abs(E.D[i] @ C_of[z['k']]['T'][int(z['s'][0 if late else -1])]); bad = its > own + (0.2 if turn >= 25 else 0.05)
             k = m if bad.all() else int(np.argmin(bad))
             if k: _give(E, C_of, q, late, k)
 

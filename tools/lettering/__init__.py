@@ -5,6 +5,7 @@ here, because a letter is not sewn like a shape: a puncher knows how an R or a í
 
   find.py       shapes of one colour that stand on one line; the line rolled out straight; which shape is which character
   read.py       what it says and how sure that is
+  closer.py     its shapes read again from the picture, now that they are known for letters: the holes and bays that were too narrow for a drawing
   sew.py        a character and its drawn shape -> satin columns: how it is built comes from the character, every edge from the picture
     strokefit.py  the strokes of the character laid on the shape
     walk.py       the outline walked round: which stroke does each part of it belong to
@@ -15,7 +16,7 @@ here, because a letter is not sewn like a shape: a puncher knows how an R or a í
   data.py       what is fetched once and kept outside the project (KanjiVG, a small reader)"""
 import difflib, unicodedata, numpy as np
 import rails as RL
-from . import find, read, sew, shadow, strokefit as SF
+from . import closer, find, read, sew, shadow, strokefit as SF
 
 def _worth(text, p):
     """What a reading is worth against another one of the same shapes: every character counts, a doubtful one little"""
@@ -190,9 +191,13 @@ def words(M, ppm, art, told=None, most=60, rgb=None):
     told: what the judge says stands there (handed_over): that is lettering, whoever can read it; dict(box, lettering=False): what lies there is none, whatever it reads like. A judge who has
     looked and names nothing here is believed more than one reader: then `likely` is asked too, and an empty list means that there is no lettering at all"""
     disc = find.disc_of(art); reader = read.first(); got = []; out = []; H, W = art.shape
-    for it in told or ():
-        if not isinstance(it, dict) or it.get('lettering') is False: continue
-        b = handed_over(it, M, rgb, ppm, disc); out.append(dict(_finish(b, read.script(b['text']), [], 'told'), say=it) if b is not None else dict(text=str(it.get('text', '')), state='not found', cells=[], p=0.0, others=[], script=read.script(str(it.get('text', ''))), colour=next(iter(M)), line=dict(type='line', th=0.0), shapes=frozenset(), lb=None))
+    said = [it for it in told or () if isinstance(it, dict) and it.get('lettering') is not False]; size_ = lambda it: (it['box'][2] - it['box'][0]) * (it['box'][3] - it['box'][1]) if it.get('box') else 9.0; found = {}
+    for it in sorted(said, key=size_):                              # (the box of a large word can hold a small one that stands under it: what the small one is made of is not the large one's)
+        rest = M
+        for b in [b for o, b in found.values() if b is not None and it.get('box') and o.get('box') and min(o['box'][2], it['box'][2]) > max(o['box'][0], it['box'][0]) and min(o['box'][3], it['box'][3]) > max(o['box'][1], it['box'][1])]: rest = {c: m & ~np.isin(b['lb'], list(b['shapes'])) if c == b['colour'] else m for c, m in rest.items()}
+        found[id(it)] = (it, handed_over(it, rest, rgb, ppm, disc))
+    for it in said:
+        b = found[id(it)][1]; out.append(dict(_finish(b, read.script(b['text']), [], 'told'), say=it) if b is not None else dict(text=str(it.get('text', '')), state='not found', cells=[], p=0.0, others=[], script=read.script(str(it.get('text', ''))), colour=next(iter(M)), line=dict(type='line', th=0.0), shapes=frozenset(), lb=None))
     none = [it['box'] for it in told or () if isinstance(it, dict) and it.get('lettering') is False and it.get('box')]; mine = np.zeros((H, W), bool)
     for w in out:
         for q in w['cells']: mine[q['ys'], q['xs']] = True

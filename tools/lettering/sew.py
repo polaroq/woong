@@ -72,6 +72,11 @@ def lay(E, v, make, most=0.03, less=0.08):
         if low <= 0.5 * most: break
     return best
 
+def worth(shape, objs, ppm):
+    """How badly a letter is sewn by these columns, however they were found: three times the share left bare, the share beside it, half of the share of the stitching that lies along a stroke, half of what is covered twice"""
+    if not objs: return 9.0
+    E = RL.Edge(shape); c = [dict(PL=np.asarray(o['L'], float), PR=np.asarray(o['R'], float), closed=bool(o.get('ring'))) for o in objs]; b, p, _ = CO.measure(E, c, 0.17 * ppm); return 3 * b + p + 0.5 * CO.lying(E, c) + 0.5 * max(CO.doubled(E, c) - 0.04, 0.0)
+
 def columns(shape, ch, turn=0.0, ppm=10.0, least=0.6, short=0.17, depth=0.3, oblique=0.6, lap=0.4, tol=0.035, good=0.8, clean=0.03, show=0.5, hole=0.3):
     """shape: bool mask of one letter (all its pieces), ch: which character it is, turn: how far it leans clockwise (degrees). Lengths in mm:
     least: a satin is never made narrower; short: a free end stops so far before the drawn end; depth, oblique: how far a stroke runs in under the one

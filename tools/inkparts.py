@@ -222,6 +222,21 @@ def _run(m):
     """The longest connected stretch of a thin mask (mm)"""
     lab, k = ndi.label(m, _K3); return float(np.bincount(lab.ravel())[1:].max()) / PPM if k else 0.0
 
+def _middles(r):
+    """The points on the middles of all contours, and which way the line goes there: (tree, directions)"""
+    v = [(m['C'][m['con']], np.gradient(m['C'], axis=0)[m['con']]) for m in r['mids'].values() if len(m['C']) > 1 and m['con'].any()]
+    if not v: return None
+    C, T = (np.vstack(x) for x in zip(*v)); return cKDTree(C), T / np.maximum(np.hypot(*T.T), 1e-6)[:, None]
+
+def _comes_past(z, bx, mids):
+    """Where a part meets a line on the longest stretch of its edge: does that line run along the edge there (True: the part stands on it with its foot), or does it come in end on - the part is the line itself, grown thicker?
+    mids: (tree of the points on the middles of all lines, their directions)"""
+    lab, k = ndi.label(z, _K3)
+    if not k or mids is None: return True
+    y, x = np.nonzero(lab == 1 + int(np.bincount(lab.ravel())[1:].argmax())); P = np.stack([x + bx[1].start, y + bx[0].start], 1).astype(float); c = P.mean(0)
+    if len(P) < 3: return True
+    return abs(float(np.linalg.svd(P - c, full_matrices=False)[2][0] @ mids[1][mids[0].query(c)[1]])) >= np.cos(np.radians(45))
+
 def sewn(o, shape, off=(0, 0)):
     """What the stitches of a satin really go over: from rung to rung, not the outline of its two rails (a rail that hooks round something has the same outline whether its rungs cross that thing or not). off: the corner (x, y) of the picture part"""
     m = np.zeros(shape, np.uint8); A, B = np.asarray(o['L'], float) - off, np.asarray(o['R'], float) - off
@@ -423,7 +438,7 @@ def line_like(comp, W0):
         ln = float(skeletonize(np.pad(comp[sl] == i, 1)).sum()); w = area[i] / max(ln, 1.0); out[i] = w <= 1.7 * W0 and ln >= 8 * w
     return out
 
-def judge(L, k, ink, Z, PA, PB, near, W0, asked, alike, gnd, alone, strokes_of, one_column, comp=None, on_it=None):
+def judge(L, k, ink, Z, PA, PB, near, W0, asked, alike, gnd, alone, strokes_of, one_column, comp=None, on_it=None, mids=None):
     """3b. Every part as one piece: what it lies on, what it is, how it is sewn.
     asked: [dict(x, y, wish 'fill' | 'satin' | None, name, on [labels], ground)] - what the judge said about the dark place at a point; that comes first.
     alike: {label: what it is alike with}.  gnd: the number of the declared ground whose piece is nearest, per pixel (0: none).
@@ -440,7 +455,8 @@ def judge(L, k, ink, Z, PA, PB, near, W0, asked, alike, gnd, alone, strokes_of, 
         ('if the band is wider use a fill', jagged_edges_points_and_tips.md) - folds and tufts that branch from one root hardly overlap
       columns along it would be wider than a plain satin goes, and `body_min_share` of it is: a body, an area (the same as for a thing of colour). Folds that meet in a wide place have narrow columns: they are strokes
       else a satin: with the line work if it hangs on it like one more line; by itself, laid first and the contour over its foot, if it lies along a contour, reaches the cloth, or meets a contour in a foot
-        `foot_own_ratio` times as wide as that is (a stripe on a tail: 'pattern stripes that reach the silhouette are pointed satins; the outline runs over their base', outline_cases_seen.md)
+        `foot_own_ratio` times as wide as that is (a stripe on a tail: 'pattern stripes that reach the silhouette are pointed satins; the outline runs over their base', outline_cases_seen.md) - a contour that runs past
+        it. One that comes in end on is the same line: it swells there, and the thick part goes with the line work (three corners drawn alike were sewn in two ways, by a tenth of a millimetre)
       like parts of like things are sewn alike: the way of the greater part of them - those at least `fill_min_width_mm` wide, below that a satin is right whatever is beside it
     -> [dict(id, bx, read, on, as, why ...)]"""
     H, W = ink.shape; out = []; plain, narrow, least, wide = R('satin_max_width_mm'), R('fill_narrow_part_mm'), R('fill_min_width_mm'), R('wide_dark_mm'); w0 = (W0 or 0.0) / PPM; said = spoken_of(L, asked)
@@ -477,7 +493,7 @@ def judge(L, k, ink, Z, PA, PB, near, W0, asked, alike, gnd, alone, strokes_of, 
             if not p['can'] and p['widest'] < least:
                 c = one_column(p['read'])[0]; p['one'] = c is not None and covers([c], p['bx'], ink, True) <= R('cover_max_mm2')
     for p in out:
-        core = float(_opened(p['read'], plain).sum()) / PPM ** 2 if p['widest'] >= plain else 0.0; p['body'] = core / max(p['area'], 0.01); foot = w0 > 0 and p['along'] >= R('foot_own_ratio') * w0; own = p['beside'] or foot or (p['cloth'] * PPM >= 0.5 * (W0 or 1e9) and p['widest'] >= w0 + narrow); tot = p['widest'] + (w0 if p['beside'] else 0.0); p['fixed'] = True; sat = 'satin' if own else 'line'
+        core = float(_opened(p['read'], plain).sum()) / PPM ** 2 if p['widest'] >= plain else 0.0; p['body'] = core / max(p['area'], 0.01); foot = w0 > 0 and p['along'] >= R('foot_own_ratio') * w0 and _comes_past(cv2.dilate(p['read'].astype(np.uint8), _K3).astype(bool) & ~p['read'] & Z[p['bx']], p['bx'], mids); own = p['beside'] or foot or (p['cloth'] * PPM >= 0.5 * (W0 or 1e9) and p['widest'] >= w0 + narrow); tot = p['widest'] + (w0 if p['beside'] else 0.0); p['fixed'] = True; sat = 'satin' if own else 'line'
         if p['ground']: p['as'], p['why'] = 'area', 'the judge named it a ground' if p['asked'] is not None else 'it lies between things that lie on a ground the judge named: part of that ground'
         elif p.get('tight') and (p['can'] or p['one']): p['as'], p['why'] = 'satin', f'the judge asked for a fill, but nothing lies on it and it is {p["widest"]:.1f} mm at its widest: between its contours there is no room for a tatami, so it is a satin'
         elif p['said'] == 'fill' and p['widest'] >= narrow: p['as'], p['why'] = 'area', 'the judge asked for a fill'
@@ -607,7 +623,7 @@ def split(ink, near, comp, grounds=(), front=None, asked=(), alike=None, whole=N
         v = np.where(np.isin(comp, up), comp, 0)
         for i in up: c = np.bincount(L[v == i], minlength=k + 1); j = int(c[1:].argmax()) + 1 if k else 0; on_it.setdefault(j, []).append(i) if j and c[j] else None
     if k and W0 is not None: join(L, Z, PA, PB, asked, W0)
-    got = judge(L, k, ink, Z, PA, PB, near, W0, list(asked), alike, gnd, on_a_ground, strokes_of, one_column, comp, on_it) if k else []; ng = len(grounds); n = ng
+    got = judge(L, k, ink, Z, PA, PB, near, W0, list(asked), alike, gnd, on_a_ground, strokes_of, one_column, comp, on_it, None if r is None else _middles(r)) if k else []; ng = len(grounds); n = ng
     for i, g in enumerate(grounds, 1): num[(G == i) & ~Z] = i; info[i] = dict(on=list(g['on']), kind='ground', name=g.get('name'), ground=i, asked=None, **{'as': 'area'})
     for p in got:
         rows.append(dict(what='a part of the line colour', at_mm=[round((p['bx'][1].start + p['bx'][1].stop) / 2 / PPM, 1), round((p['bx'][0].start + p['bx'][0].stop) / 2 / PPM, 1)], on=p['on'], kind=p['kind'], area_mm2=round(p['area'], 1), widest_mm=round(p['widest'], 1), body_share=round(p['body'], 2), column_mm=round(float(p['wcol']), 1), along_a_contour_mm=round(p['along'], 1), on_cloth_mm=round(p['cloth'], 1), read_as=p['as'], name=p['name'], judge=p['said'], like=bool(p.get('like')), why=p['why']))

@@ -47,12 +47,16 @@ def _runs(E, pc, step, tips):
             while z and over(z[-1]) and z[-1]['L'] < q['L']: z.pop()
             if z and over(z[-1]): continue
             z.append(q)
-        if not pc.closed and len(z) > 1:                             # beyond the mouth of another stroke only a bit of the round end: that is the end, not the side - the side runs straight on to it
+        if not pc.closed and len(z) > 1:                             # beyond the mouth of another stroke only a bit of the round end: that is the end, not the side - the side runs straight on to it (where it does: the side of a foot that bends beyond the mouth is that bit)
             cap = lambda q: (q['s'][-1] - q['s'][0]) * step < 0.5 * pc.w
-            if z[-1]['tip'][1] and cap(z[-1]) and (z[-1]['s'][0] - z[-2]['s'][-1]) * step > 0.25 * pc.w: z.pop()
-            if len(z) > 1 and z[0]['tip'][0] and cap(z[0]) and (z[1]['s'][0] - z[0]['s'][-1]) * step > 0.25 * pc.w: z.pop(0)
+            if z[-1]['tip'][1] and cap(z[-1]) and (z[-1]['s'][0] - z[-2]['s'][-1]) * step > 0.25 * pc.w and _beside(E, pc, z[-2], 1, z[-1]) < 0.5 * pc.w: z.pop()
+            if len(z) > 1 and z[0]['tip'][0] and cap(z[0]) and (z[1]['s'][0] - z[0]['s'][-1]) * step > 0.25 * pc.w and _beside(E, pc, z[1], 0, z[0]) < 0.5 * pc.w: z.pop(0)
         out[sd] = z
     return out
+
+def _beside(E, pc, q, end, o):
+    """How far beside the straight way on from the end (1) or the start (0) of the run q the run o begins"""
+    c = _trim(E, pc, q, end); p = E.P[q['i'][:len(q['i']) - c] if end else q['i'][c:][::-1]]; d = _u(p[-1] - p[max(len(p) - 1 - max(3, int(0.4 * pc.w)), 0)]); return abs(float(_cross(d, E.P[o['i'][0 if end else -1]] - p[-1])))
 
 def _trim(E, pc, q, end, outer=False):
     """An edge that turns off into the mouth of another stroke (a rounded inner corner) is left where it begins to turn: the points of run q from
