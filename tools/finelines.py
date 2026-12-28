@@ -133,6 +133,16 @@ def tinted(br, a, b, two, cen):
         if edge.mean() < R('fine_line_edge_share') or np.median(q['m']) > R('fine_line_edge_px'): out.append(q)
     return out
 
+def tails(br, D, l0):
+    """A line whose two ends run into areas of the colour that explains it best is the narrow part of these areas (the edge of a belt that gets thin for a stretch), no stroke of a pen: it keeps that colour -> q['tail']"""
+    H, W = l0.shape; mine = {}
+    for q in br:
+        c = q['c']; q['tail'] = False
+        if q['a'] == -1 or c != min(q['by'], key=q['by'].get): continue
+        if c not in mine: lab, n = ndi.label(l0 == c, _K3); ok = np.zeros(n + 1, bool); ok[np.unique(lab[D[c] <= 0])] = True; ok[0] = False; mine[c] = cv2.dilate(ok[lab].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+        e = np.round(q['xy'][[0, -1]]).astype(int); q['tail'] = bool(mine[c][e[:, 1].clip(0, H - 1), e[:, 0].clip(0, W - 1)].all())
+    return br
+
 def alike(keep):
     """A drawing is made with few pens: the colour that explains most of the way of the lines as good as fully takes these lines, the next one takes what it explains of the rest. Then what is drawn on one thing,
     and what runs on from one thing to the next, gets one colour wherever that explains it nearly as well as its own"""
@@ -141,7 +151,7 @@ def alike(keep):
         gain = {c: sum(len(q['m']) * max(lim - q['by'][c], 0) for q in rest) for c in rest[0]['by']}; c = max(gain, key=gain.get)
         if gain[c] <= 0: break
         for q in rest:
-            if q['by'][c] < lim: q['c'] = c
+            if q['by'][c] < lim and not q['tail']: q['c'] = c
         rest = [q for q in rest if q['by'][c] >= lim]
     for key in ([q['on'] for q in keep], nets(keep, any_colour=True)):
         by = {}; [by.setdefault(k, []).append(q) for k, q in zip(key, keep)]
@@ -149,8 +159,9 @@ def alike(keep):
     return keep
 
 def _one_pen(qs, most):
-    """Of any two colours the one that explains the lines better which one of them can explain at all; it gets the lines of the other that it explains nearly as well"""
-    long_ = {}; [long_.update({q['c']: long_.get(q['c'], 0) + len(q['m'])}) for q in qs]; use = sorted(long_, key=long_.get, reverse=True)
+    """Of any two colours the one that explains the lines better which one of them can explain at all; it gets the lines of the other that it explains nearly as well. (The narrow parts of an area, `tails`, say
+    nothing about the pen; but a line that hangs on one and that its colour explains just as well, a vein on its stem, goes with it)"""
+    held = {q['c'] for q in qs if q['tail']}; qs = [q for q in qs if not q['tail']]; long_ = {}; [long_.update({q['c']: long_.get(q['c'], 0) + len(q['m'])}) for q in qs]; use = sorted(long_, key=long_.get, reverse=True)
     for _ in range(3):
         moved = False
         for i, c in enumerate(use):
@@ -159,6 +170,8 @@ def _one_pen(qs, most):
                 for q in qs:
                     if q['c'] == less and q['by'][more] <= q['by'][less] + most: q['c'] = more; moved = True
         if not moved: break
+    for q in qs:
+        if held: c = min(held, key=q['by'].get); q['c'] = c if q['by'][c] <= q['by'][q['c']] + R('fine_line_sure_rest') / 2 else q['c']
 
 def own_ink(br, X, L, a, b, cen, ecen, ppm):
     """A colour that is drawn in thin lines only owns no area, so the map does not know it: lines that are plain to see and that no colour of the map explains show it. -> the colours (as in `cen`), the longest first"""
@@ -265,7 +278,7 @@ def lines(X, cen, l0, ppm, more=True):
     for c in range(K): cc, n = ndi.label(N == c, _K3); reg[cc > 0] = cc[cc > 0] + up; up += n      # the things: the areas with the lines on them given to them
     least, seen = grained(apart(L, ecen[a]), a, two, K, reg, ppm); rough = np.isin(reg, [k for k, v in least.items() if v > R('fine_line_plain') and k]); br = on_what(pruned(tinted(coloured(found, tabs), a, b, two, cen), R('fine_line_spur_mm') * ppm), reg)
     for q in br: q['s'] = float(np.median(tabs[q['c']][2][q['px'][:, 1], q['px'][:, 0]]) * np.median(q['m']))
-    br = alike(once([q for q in br if q['plain'] and q['s'] >= least.get(q['on'], R('fine_line_plain'))], N.shape)); ink = own_ink(br, X, L, a, b, cen, ecen, ppm) if more else []
+    br = alike(tails(once([q for q in br if q['plain'] and q['s'] >= least.get(q['on'], R('fine_line_plain'))], N.shape), D, l0)); ink = own_ink(br, X, L, a, b, cen, ecen, ppm) if more else []
     if ink: del tabs, M, D, sub; return lines(X, np.vstack([cen[:-1], *[i[None] for i in ink], cen[-1:]]), l0, ppm, False)
     br = thinned(br, ppm, N.shape); br = br + (joined(br, l0, M, ppm) if br else [])
     if os.environ.get('FINE_DEBUG'): print('things: (mm of lines to be seen, their strength) needed:', {k: (*v, round(least[k])) for k, v in sorted(seen.items(), key=lambda t: -t[1][0])[:12]})

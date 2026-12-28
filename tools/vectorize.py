@@ -158,6 +158,11 @@ def quantize(bgr, fg, cen, src_ppm=PPM):
     lbl = np.full(fg.shape, -1, np.int32); core = np.full(fg.shape, -1, np.int32); core[flat] = nearest(px, cen); K = len(cen)
     ker = np.ones((2 * w + 1, 2 * w + 1), np.uint8)
     near = np.stack([cv2.dilate((core == c).astype(np.uint8), ker) > 0 for c in range(K)], 2)
+    for f in (3, 7):                                                # in the middle of a broad blurred place no even colour is near. If it has none of the colours itself, what lies round it further off is what is mixed there: a grey line that
+        alone = fg & ~near.any(2); x = lab[alone]                   # fades out between two cream feathers is no thread of a third colour only because that is as light as it
+        if len(x): alone[alone] = np.linalg.norm(x - cen[nearest(x, cen)], axis=1) > MERGE_DE
+        if not alone.any(): break
+        k = np.ones((2 * f * w + 1, 2 * f * w + 1), np.uint8); near |= np.stack([cv2.dilate((core == c).astype(np.uint8), k) > 0 for c in range(K)], 2) & alone[..., None]
     todo = fg & ~flat; X = lab[todo]; N = near[todo]; out = np.empty(len(X), np.int32)
     d = cen[None, :, :] - cen[:, None, :]; dd = (d ** 2).sum(2) + 1e-9                     # d[q, C] = C - q
     for i in range(0, len(X), 60000):
@@ -244,6 +249,22 @@ def no_edge(bgr, lbl, cen, src_ppm):
         for i in ids:
             if new[i] != y: ys, xs = np.nonzero(comp[boxes[i - 1]] == i); gone.append((hexlab(cen[col[i]]), hexlab(cen[y]), round(float(size[i]) / PPM ** 2, 1), (int(xs.mean()) + boxes[i - 1][1].start, int(ys.mean()) + boxes[i - 1][0].start))); new[i] = y
     out = np.where(comp > 0, new[comp], lbl); live = np.unique(out[out >= 0]); back = np.full(len(cen) + 1, -1); back[live] = np.arange(len(live)); return back[out].astype(lbl.dtype), np.array([cen[c] for c in live], np.float32), gone
+
+def stray(bgr, lbl, cen, src_ppm):
+    """A small patch in a colour that it does not have. In a painted picture the tone of one thing wanders a little: where two cream lines meet, or at the end of one, it comes nearer to another thread's cream, and the net of
+    scales gets knots in a second thread. A patch smaller than `stray_mm2` whose own tone in the picture is not that of its thread (more than 1.5 times what a flat tone varies by, `tone_even_de`) goes to the neighbour whose
+    tone is nearest to its thread's, if that one is near (`stray_de`). A small thing that really has the colour (the black dot of an eye, a nose) keeps it. -> lbl, [(the colour it had, the colour it got, mm2, (x, y) in px)]"""
+    if len(cen) < 2: return lbl, []
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32) * TRUE; true = np.asarray(cen, np.float32) * TRUE; one = max(PPM / src_ppm, 1.0); k3 = np.ones((3, 3), np.uint8); out = lbl.copy(); gone = []; rows = []
+    for c in range(len(cen)):
+        cc, k = ndi.label(lbl == c, k3); size = np.bincount(cc.ravel(), minlength=k + 1); rows += [(int(size[i]), c, i, sl, cc) for i, sl in enumerate(ndi.find_objects(cc), 1) if size[i] < R('stray_mm2') * PPM ** 2]
+    for n, c, i, sl, cc in sorted(rows, key=lambda r: r[0]):
+        b = tuple(slice(max(v.start - 3, 0), v.stop + 3) for v in sl); q = cc[b] == i; rim = (cv2.dilate(q.astype(np.uint8), k3) > 0) & ~q; at = out[b][rim]; at, m = np.unique(at[(at >= 0) & (at != c)], return_counts=True); at = at[m >= 0.2 * rim.sum()]
+        if not len(at): continue
+        d = np.linalg.norm(true[at] - true[c], axis=1); deep = ndi.distance_transform_edt(np.pad(q, 1))[1:-1, 1:-1]; x = np.median(lab[b][q & (deep > min(one, 0.6 * deep.max()))], 0)
+        if d.min() > R('stray_de') or np.linalg.norm(x - true[c]) <= 1.5 * R('tone_even_de'): continue
+        y = int(at[np.argmin(d)]); out[b][q] = y; gone.append((hexlab(cen[c]), hexlab(cen[y]), round(n / PPM ** 2, 1), (int(sl[1].start), int(sl[0].start))))
+    return out, gone
 
 def halfway(bgr, lbl, cen, src_ppm):
     """A small patch that has none of the drawing's colours: where one of its neighbours fades into the other (a stripe of a tiger that runs out softly), the tones on the way come near a third colour, and a red speck
@@ -343,7 +364,7 @@ def analyse(path, mm=100, colors=10, inside=None):
         else: lbl = quantize(bgr, strict, cen, src_ppm); enclosed = ('left open', closed) if closed.any() else None
     else: cen = palette(b0, f0, colors, ppm0); lbl = quantize(bgr, fg, cen, src_ppm)
     lbl = tidy(lbl, len(cen)); lbl, cen, shades = one_shade(lbl, cen, pairs_drawn(b0, f0, cen, ppm0) if inside_col is None else ()); rim = 0.0; lbl, cen, drifts = no_edge(bgr, lbl, cen, src_ppm) if inside_col is None else (lbl, cen, [])
-    if inside_col is None: lbl, ways = halfway(bgr, lbl, cen, src_ppm); drifts = drifts + ways
+    if inside_col is None: lbl, ways = halfway(bgr, lbl, cen, src_ppm); lbl, bits = stray(bgr, lbl, cen, src_ppm); drifts = drifts + ways + bits
     if paper is not None and len(cen) > 1: lbl, rim = paper_rim(lbl, cen, bg, src_ppm)
     fine = {}
     if not os.environ.get('NO_FINE'): al = cv2.imread(path, cv2.IMREAD_UNCHANGED) if paper is None else None; lbl, fine, cen = FL.read(b0, None if al is None else cv2.resize(al[:, :, 3], (b0.shape[1], b0.shape[0]), interpolation=cv2.INTER_AREA), lbl, cen, ppm0, None if paper is None else bg)

@@ -183,7 +183,10 @@ def line_colour(M, colors, art):
       - it is thinner on average than the rest (line_colour_max_thickness_ratio): a ground that things lie on and a body
         with markings enclose pieces too, but they are the wide ones.
     Of several the one that outlines the most. A drop shadow touches its letters on one side and encloses none; a ground is
-    wide; a picture need not have a line colour at all."""
+    wide; a picture need not have a line colour at all.
+    If none does: a drawing made with several pens has contours in one colour here and in another there, and no colour goes round
+    enough by itself. Then it is the one that draws the most lines (inkparts.lines_drawn), if these are many times as long as the
+    picture (line_colour_lines_sizes)."""
     ROLE.clear()
     if len(colors) < 2: return None
     H, W = art.shape; k3 = np.ones((3, 3), np.uint8); st = np.ones((3, 3), bool)
@@ -207,7 +210,11 @@ def line_colour(M, colors, art):
         share = a_out / max(a_out + a_in, 1); ok = th[c] < R('line_colour_max_thickness_ratio') * rest and share >= R('line_colour_min_outlined_share')
         ROLE[c] = dict(outlines_mm2=round(a_out / PPM ** 2), share=round(share, 2), thick_mm=round(th[c] / PPM, 2), others_mm=round(rest / PPM, 2), line_colour=bool(ok))
         if ok and (best is None or a_out > best[1]): best = (c, a_out)
-    return best[0] if best else None
+    if best: return best[0]
+    import inkparts as IP
+    wide = {c: IP._opened(M[c], R('thin_satin_below_mm')) for c in colors}; solid = np.logical_or.reduce(list(wide.values())); broad = solid | IP._opened(~art, R('thin_satin_below_mm')); ys, xs = np.nonzero(art); size = max(np.ptp(ys), np.ptp(xs)) + 1
+    for c in colors: q = IP.lines_drawn(M[c], broad, solid); ROLE[c]['lines_mm'] = round(float(IP.skeletonize(q).sum()) / PPM, 1) if q.any() else 0.0
+    c = max(colors, key=lambda c: ROLE[c]['lines_mm']); return c if ROLE[c]['lines_mm'] * PPM >= R('line_colour_lines_sizes') * size else None
 
 def plan_parts(M, colors, lum, art, ink, thread=None, bodies=False, areas=None):
     """The picture as whole parts, and one decision per part.
@@ -533,6 +540,22 @@ def order_group(group, pos, done_ids, lost=None):
         own = owner.get(id(cur)); want = ({at[id(own)]} | {at[id(x)] for x in own.get('dep_objs', ()) if x.get('tip') and id(x) in ids}) if own is not None else set()
     return out, out[-1]['bpts'].mean(0)
 
+def column_way(o):
+    """The middle line of a satin column and how far along it (px) every point of it lies; None for what is no column with two ends (a fill, run lines, a ring)"""
+    if o['kind'] != 'satin' or o.get('ring'): return None
+    if '_way' not in o: C = geom.resample((np.asarray(o['L'], float) + np.asarray(o['R'], float)) / 2, 3.0); o['_way'] = (cKDTree(C), np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(C, axis=0).T))]))
+    return o['_way']
+
+def detour(o, pts, leaves):
+    """What it costs (px of thread) to leave the satin o at each of these points, or to come in there. A column is sewn from one end to the other: the thread comes in at one end and leaves at the other. Left in the middle it has a
+    joint there, and the thread shows where it goes out across it (column_joint_mm is what that is worth); come in at in the middle it only runs back to the end first, unseen under the column."""
+    w = column_way(o)
+    if w is None: return np.zeros(len(pts))
+    s = w[1][w[0].query(pts)[1]]; ln = float(w[1][-1]); edge = np.minimum(s, ln - s)
+    if not leaves: return 0.3 * edge
+    e = 0.0 if o.get('entry') is None else float(w[1][w[0].query(np.asarray(o['entry'], float))[1]]); way = np.minimum(e + (ln - s), (ln - e) + s) if o.get('entry') is not None else edge
+    return 0.3 * way + np.where(edge > max(1.5 * PPM, o['width'] * PPM / 2), R('column_joint_mm') * PPM, 0.0)
+
 def quiet_hop(ac, bc, i, lastidx, tc, most):
     """Two things near each other, their edge points ac and bc: where does the thread go across from the one to the other so that least of it shows? Between the two uprights of an N that is where the
     diagonal lies between them, not where they are nearest. -> (points on ac, points on bc, mm on another thread, mm on bare cloth, px), the best first; None if they are farther apart than most"""
@@ -573,7 +596,9 @@ def connect(seq, lastidx, deny=(), tcol=None):
         if A['stop'] != B['stop']: continue
         ac, bc = A['bpts'], B['bpts']
         d, j = cKDTree(ac).query(bc); jb = int(np.argmin(d)); pb, pa, g = bc[jb], ac[j[jb]], float(d[jb]); how, path = 'trim', None
-        if g <= R('touch_gap_mm') * PPM: how = 'touch'
+        if g <= R('touch_gap_mm') * PPM:
+            how = 'touch'; t = np.flatnonzero(d <= R('touch_gap_mm') * PPM)
+            if len(t) > 1 and (column_way(A) or column_way(B)): k = t[int(np.argmin(detour(A, ac[j[t]], True) + detour(B, bc[t], False)))]; pb, pa = bc[k], ac[j[k]]      # they meet along a stretch: where the one ends and the other begins
         elif g <= longest and i not in deny:
             pad = int(min(g, 400) + 60); x0, y0 = int(max(min(pa[0], pb[0]) - pad, 0)), int(max(min(pa[1], pb[1]) - pad, 0)); x1, y1 = int(min(max(pa[0], pb[0]) + pad, W)), int(min(max(pa[1], pb[1]) + pad, H))
             li = lastidx[y0:y1, x0:x1]; depth = cv2.distanceTransform((li > i).astype(np.uint8), cv2.DIST_L2, 3); cost = np.where(depth >= m0, 1 + 3 * np.clip(1 - depth / m1, 0, 1), 200.0)
@@ -605,6 +630,13 @@ def connect(seq, lastidx, deny=(), tcol=None):
             else:
                 how = 'hop'; stats['hop_over_other_colour_mm'] = round(stats.get('hop_over_other_colour_mm', 0.0) + vis / PPM, 2)
                 stats['hop_over_cloth_mm'] = round(stats.get('hop_over_cloth_mm', 0.0) + cloth / PPM, 2); stats['hops_over_cloth'] = stats.get('hops_over_cloth', 0) + (cloth > 0.5 * PPM)
+        if how == 'trim' and g > hop:                               # the thread is cut: each column goes to its own end, and the next one begins at one
+            for o, q, leaves in ((A, pb, True), (B, pa, False)):
+                w = column_way(o)
+                if w is None: continue
+                C = w[0].data; e = C[[0, -1]]; c = detour(o, e, leaves) + 0.1 * np.hypot(*(e - q).T); q = e[int(np.argmin(c))].copy()
+                if leaves: pa = q
+                else: pb = q
         if how == 'trim': A['trim_after'] = True                    # always said: Ink/Stitch never cuts by itself. A long move without it is written as a bare jump, and the thread stays lying across the work
         A['exit'], B['entry'] = pa, pb; stats[how] += 1
         if how == 'trim': stats.setdefault('trims_at', []).append([A['stop'], A['kind'], B['kind'], round(g / PPM, 1), [round(float(v) / PPM, 1) for v in pa], [round(float(v) / PPM, 1) for v in pb]])
@@ -748,7 +780,7 @@ def plan_frame(op, fr, back=False):
     around the drawing (patchedge.lay) - its places as shares of the canvas; back: and the other way round. -> the plan"""
     x0, y0, w, h = fr; f = (lambda x, y: [round((x - x0) / w, 5), round((y - y0) / h, 5)]) if back else (lambda x, y: [x0 + x * w, y0 + y * h]); op = dict(op)
     if isinstance(op.get('anchors'), dict): op['anchors'] = {k: [*f(v[0], v[1]), *v[2:]] for k, v in op['anchors'].items()}
-    if isinstance(op.get('objects'), list): op['objects'] = [dict(o, at=[f(*v) for v in o['at']]) if isinstance(o, dict) and o.get('at') else o for o in op['objects']]
+    if isinstance(op.get('objects'), list): op['objects'] = [dict(o, **({'at': [f(*v) for v in o['at']]} if o.get('at') else {}), **({'grows_from': f(*o['grows_from'][:2])} if o.get('grows_from') else {})) if isinstance(o, dict) else o for o in op['objects']]
     if isinstance(op.get('junctions'), list): op['junctions'] = [dict(o, at=f(*o['at'])) if isinstance(o, dict) and o.get('at') else o for o in op['junctions']]
     if isinstance(op.get('lettering'), list): op['lettering'] = [dict(o, box=[*f(*o['box'][:2]), *f(*o['box'][2:4])]) if isinstance(o, dict) and o.get('box') else o for o in op['lettering']]
     return op
@@ -780,9 +812,9 @@ def band_column(q, thin_pct=50, ground=None, ext=0.0, raw=None, least=None):
     does not follow the cut into its corner: it goes straight on under the ground, at the width it has, to ext px beyond the
     farthest corner of the cut (J21). obj['feet'] counts those ends.
     raw: a dict that is told what the column was made from: C the middle line, q2 the shape with its feet, closed (a ring)."""
-    H, W = q.shape; paths, dt = geom.skeleton_paths(q, 0.3); paths = [(np.asarray(p, float), bool(f0), bool(f1)) for p, f0, f1, _, _ in paths if len(p) >= 2]
+    H, W = q.shape; paths, dt = geom.skeleton_paths(q, 0.3); paths = [(np.asarray(p, float), bool(f0), bool(f1), (r0, r1)) for p, f0, f1, r0, r1 in paths if len(p) >= 2]
     if not paths: return None
-    ends = np.array([p[k] for p, _, _ in paths for k in (0, -1)]); node = list(range(len(ends)))
+    ends = np.array([r for _, _, _, e in paths for r in e], float); paths = [v[:3] for v in paths]; node = list(range(len(ends)))      # (where they meet: a line that has been smoothed draws back from the place it met the others in, and the way ended there)
     def find(a):
         while node[a] != a: node[a] = node[node[a]]; a = node[a]
         return a

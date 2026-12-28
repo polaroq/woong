@@ -325,6 +325,11 @@
   "source": "measured",
   "note": "a colour is the line colour only if, of the pieces that lie inside the picture (pieces of the other colours that do not stand free on the cloth), at least this share of the area is pieces whose OUTER edge lies mostly on it (ground_edge_share; the holes of a piece are closed first, so what lies on a piece is not its outline). Read thing by thing, any lightness (punch.line_colour). Measured on 19 multi-colour pictures and the 4 mascots: real outline colours 0.40-1.00 (tap_to_reset 0.40, first_round 0.55, inverted_club 0.59, laundry_day 0.61, mat_moth 0.66, mat_side_quest 0.71, grip_ghost 0.72, six_am_club 0.89, flash_04 white lines 0.90, tape_crew 0.94, good_roll 0.95, guard_gate 0.96, mascots 0.98-1.00); colours that are thinner than their surroundings but outline little 0.00-0.21 (a second shade of line work, small details). A ground that things lie on encloses them too (belt_orbit navy 0.99) but fails the thickness test. A drop shadow touches every letter on one side only and encloses none (offset_press_full 0.00). Replaces line_colour_min_contact (one ratio over the whole picture, darkest colour only), which missed the outline colour of 7 patches and the white line work of flash_04, and took the drop shadow of offset_press_full for an outline"
  },
+ "line_colour_lines_sizes": {
+  "value": 2.0,
+  "source": "measured",
+  "note": "punch.line_colour: no colour goes round enough of the picture by itself, but one draws lines this many times as long as the picture is (its longer side): it is the line colour. A peony with cream veins, dark red contours on the pale petals and black ones on the leaves: cream 7.2 times"
+ },
  "line_owner_max_mm": {
   "value": 7.0,
   "source": "guess",
@@ -1234,5 +1239,250 @@
   "value": 50.0,
   "source": "own limit",
   "note": "vectorize.no_edge: only an area joined from bands that is at least this large gets a colour (a thread) of its own; a smaller one takes the nearest colour there is"
+ },
+ "dark_line_max_mm": {
+  "value": 1.2,
+  "source": "own limit",
+  "note": "inkparts.lines_on_dark: a strip of a light colour up to this width, with the line colour on both sides, is a line on the dark, if that dark is wider than a line. Openings under 0.8-1 mm close when they are sewn (rule LD 31, lettering_details.md); a wider light strip between two dark areas stays an area"
+ },
+ "dark_line_close_mm": {
+  "value": 1.0,
+  "source": "page",
+  "note": "... one narrower than this cannot stay open between two sewn parts (openings under 0.8-1 mm close, rule LD 31): it is sewn on top also where the dark is an area on one of its sides only"
+ },
+ "dark_line_min_mm": {
+  "value": 5.0,
+  "source": "own limit",
+  "note": "... and at least this long (a net of lines: all of it together): a shorter one is the tip or a corner of an area. On the 45 pictures of the test set only drawn lines are left (feathers of the crow, snake's tongue, waves, scales)"
+ },
+ "dark_line_edge_share": {
+  "value": 0.85,
+  "source": "own limit",
+  "note": "... its edge touches the dark for this share"
+ },
+ "dark_line_wide_share": {
+  "value": 0.8,
+  "source": "own limit",
+  "note": "... and dark that is wider than 1.7 times the usual line for this share (half of it: on one side)"
+ },
+ "pen_line_edge_share": {
+  "value": 0.4,
+  "source": "own limit",
+  "note": "inkparts.lines_drawn: a thin piece in a colour of its own is a drawn line, not what is left of an area between two lines, if it borders on something broader than a line along this share of its edge (a contour has a broad thing or the cloth on one side at least)"
+ },
+ "pen_line_beside_share": {
+  "value": 0.15,
+  "source": "own limit",
+  "note": "layers: a drawn line in a colour of its own (light lines on a dark surface, a dark contour in a drawing with cream lines) waits for the line work only if it runs along it for more than this share of its edge: the line work, sewn after it, would take a strip off a line that is hardly wider than that. If it only ends there, or lies on an area, it is sewn with the rest of its colour (a thread change less)"
+ },
+ "pen_line_least_mm": {
+  "value": 20.0,
+  "source": "own limit (as fine_line_ink_mm)",
+  "note": "inkparts.lines_drawn: a colour is a pen of its own - its thin pieces are drawn lines, sewn after what they lie on - only if it has drawn this much line in the picture; less than that are bits of the colour, sewn with the rest of it"
+ },
+ "stray_mm2": {
+  "value": 3.0,
+  "source": "own measurement",
+  "note": "vectorize.stray: a patch smaller than this whose own tone is not that of its thread goes to the neighbour nearest in tone. Measured on 593 open pictures against their vector originals: nothing lost, nothing wrong added; in the four painted illustrations 19 to 43 crumbs of a second thread are gone. (Without the look at the own tone 55 mm of drawn borders were lost)"
+ },
+ "stray_de": {
+  "value": 18.0,
+  "source": "own limit",
+  "note": "vectorize.stray: ... if the two threads are not farther apart than this (CIELAB)"
+ },
+ "lamp_tilt_deg": {
+  "value": 45,
+  "source": "trial",
+  "note": "light: angle of the lamp from straight above"
+ },
+ "lamp_from_deg": {
+  "value": 125,
+  "source": "trial",
+  "note": "light: where the lamp stands (0 right, 90 above on the picture)"
+ },
+ "lamp_share": {
+  "value": 0.5,
+  "source": "trial",
+  "note": "share of the light that comes from the lamp; the rest comes from everywhere"
+ },
+ "sheen": {
+  "value": 0.12,
+  "source": "trial",
+  "note": "shine of the thread, share of a white surface"
+ },
+ "sheen_spread_deg": {
+  "value": 12,
+  "source": "trial",
+  "note": "breadth of the shine"
+ },
+ "stitch_rise_mm": {
+  "value": 0.35,
+  "source": "trial",
+  "note": "height of a stitch over the cloth between two turns of the thread"
+ },
+ "stitch_rise_in_row_mm": {
+  "value": 0.05,
+  "source": "trial",
+  "note": "the same between needle points within a row"
+ },
+ "grain_close_mm": {
+  "value": 3.0,
+  "source": "trial",
+  "note": "a line that ends this near the next edge is run on to it"
+ },
+ "grain_close_share": {
+  "value": 0.35,
+  "source": "trial",
+  "note": "... or this share of its own length"
+ },
+ "grain_close_most_mm": {
+  "value": 10.0,
+  "source": "trial",
+  "note": "never further"
+ },
+ "grain_cell_min_mm2": {
+  "value": 3.0,
+  "source": "trial",
+  "note": "smallest piece a cut may make"
+ },
+ "grain_slant_deg": {
+  "value": 60,
+  "source": "trial",
+  "note": "stitches of a feather to its shaft"
+ },
+ "grain_long_ratio": {
+  "value": 1.45,
+  "source": "trial",
+  "note": "long piece: its own axis counts"
+ },
+ "grain_most_mm": {
+  "value": 14.0,
+  "source": "trial",
+  "note": "broadest piece sewn as satin (two halves)"
+ },
+ "grain_two_halves_mm": {
+  "value": 6.5,
+  "source": "trial",
+  "note": "broader than this: two halves along the shaft"
+ },
+ "grain_half_to_mm": {
+  "value": 3.2,
+  "source": "trial",
+  "note": "narrower than this one column goes on alone"
+ },
+ "grain_off_share": {
+  "value": 0.08,
+  "source": "trial",
+  "note": "share of a piece its satin may leave or cover beside it"
+ },
+ "grain_veins_least": {
+  "value": 3,
+  "source": "trial",
+  "note": "side veins that leave one line on one side, at least"
+ },
+ "grain_vein_host_turn_deg": {
+  "value": 38,
+  "source": "trial",
+  "note": "two branches that go on as one line turn less than this"
+ },
+ "grain_vein_min_mm": {
+  "value": 3.0,
+  "source": "trial",
+  "note": "a vein is at least so long"
+ },
+ "grain_notch_mm": {
+  "value": 2.0,
+  "source": "trial",
+  "note": "radius of the disc that tells a notch from a smooth edge"
+ },
+ "grain_notch_share": {
+  "value": 0.62,
+  "source": "trial",
+  "note": "share of that disc the thing fills: about 0.5 on a smooth edge, more in the notch between two tips"
+ },
+ "grain_no_gap_deg": {
+  "value": 45,
+  "source": "trial",
+  "note": "two pieces of one thread whose threads lie this far apart need no gap"
+ },
+ "grain_foot_share": {
+  "value": 0.3,
+  "source": "trial",
+  "note": "two feathers side by side meet at their feet; the gap between them has its full width from this share of their length on"
+ },
+ "grain_gap_mm": {
+  "value": 1.1,
+  "source": "trial",
+  "note": "gap between two pieces of one thread that grow nearly the same way, in the drawing; needle points come 0.7-0.8 mm apart"
+ },
+ "column_joint_mm": {
+  "value": 12.0,
+  "source": "own; the joint is seen: grain trial 2026-12-28",
+  "note": "what leaving a satin column in its middle costs, in mm of thread: two objects that meet along a stretch are joined where one column ends and the next begins"
+ },
+ "grain_node_mm": {
+  "value": 1.2,
+  "source": "trial",
+  "note": "where three pieces of one thread meet the gap between them runs out over this length"
+ },
+ "grain_tip_mm": {
+  "value": 5.0,
+  "source": "trial",
+  "note": "a drawn point of a feather up to this long, where its two contour lines have run into one, is part of the feather when the lines are left out"
+ },
+ "grain_swell_ratio": {
+  "value": 8.0,
+  "source": "trial",
+  "note": "a feather may widen this much where it comes out from between its neighbours: it is one piece, not two parts"
+ },
+ "sheen_white_share": {
+  "value": 0.35,
+  "source": "own assumption",
+  "note": "share of the shine of a thread that has the colour of the lamp; the rest has the colour of the thread"
+ },
+ "grain_notch_reach_mm": {
+  "value": 1.2,
+  "source": "trial",
+  "note": "a notch between two tips: how far on either side of a point the edge is looked at"
+ },
+ "grain_notch_deg": {
+  "value": 55,
+  "source": "trial",
+  "note": "... and by how much it turns inwards there, at least"
+ },
+ "grain_point_deg": {
+  "value": 90,
+  "source": "trial",
+  "note": "a point (tip of a feather, toe): the edge turns outwards by this much within grain_notch_reach_mm on either side"
+ },
+ "grain_point_out_mm": {
+  "value": 2.0,
+  "source": "trial",
+  "note": "... and sticks out this far beyond the notch beside it"
+ },
+ "grain_least_mm": {
+  "value": 1.0,
+  "source": "trial",
+  "note": "a piece that gets narrower than this between two others of its thread ends there, and they close up"
+ },
+ "grain_bow_min_mm": {
+  "value": 1.5,
+  "source": "trial",
+  "note": "a line between two scales is a bow round the tip of one of them if its ends lie this far apart"
+ },
+ "grain_bow_share": {
+  "value": 0.12,
+  "source": "trial",
+  "note": "... and it bulges by this share of that"
+ },
+ "grain_plain_ratio": {
+  "value": 2.2,
+  "source": "trial",
+  "note": "a piece this much longer than wide is plainly long: it grows along its own axis whatever its lines do"
+ },
+ "grain_line_min_mm": {
+  "value": 3.0,
+  "source": "trial",
+  "note": "a piece too thin for a satin and at least this long is sewn as a line (a single barb at the edge of a feather); a shorter one stays with its neighbour"
  }
 }
