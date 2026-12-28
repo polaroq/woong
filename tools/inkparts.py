@@ -273,7 +273,7 @@ def spoken_of(L, asked):
     d, ix = ndi.distance_transform_edt(L == 0, return_indices=True)
     for i, q in enumerate(asked):
         y, x = min(max(int(q['y']), 0), H - 1), min(max(int(q['x']), 0), W - 1)
-        if d[y, x] <= 1.5 * PPM: out.setdefault(int(L[ix[0][y, x], ix[1][y, x]]), []).append(i)
+        if d[y, x] <= R('judge_point_reach_mm') * PPM: out.setdefault(int(L[ix[0][y, x], ix[1][y, x]]), []).append(i)
     return out
 
 def hanging(L, k, ink, W0, gnd, alone, asked):

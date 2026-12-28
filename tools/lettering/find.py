@@ -72,13 +72,14 @@ def shapes_of(m, ppm, least=0.4, most=0.55):
     """The connected shapes of one colour that could be (parts of) letters -> [dict(i, x0, y0, x1, y1, area)], label map"""
     n, lb, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=8); big = most * max(m.shape); return [dict(i=i, x0=int(x), y0=int(y), x1=int(x + w), y1=int(y + h), area=int(a)) for i, (x, y, w, h, a) in enumerate(st) if i and a >= least * ppm * ppm and max(w, h) <= big], lb
 
-def _along(it, wrap=None, hmin=20.0, over=0.22, gap=1.1):
-    """it: shapes with u0, u1 (along) and v0, v1 (across) -> sets of shapes that stand one after the other in a band as high as one of them"""
+def _along(it, wrap=None, hmin=20.0, over=0.22, gap=1.1, like=0.0):
+    """it: shapes with u0, u1 (along) and v0, v1 (across) -> sets of shapes that stand one after the other in a band as high as one of them; like: only those that are at least so high themselves, as a share of
+    it (letters between the scales of a snake)"""
     out = set()
     for s in it:
         h = s['v1'] - s['v0']
         if h < hmin: continue
-        mem = [o for o in it if o['v0'] > s['v0'] - over * h and o['v1'] < s['v1'] + over * h]; mid = lambda o: (o['u0'] + o['u1']) / 2; d = (lambda a: (a + wrap / 2) % wrap - wrap / 2) if wrap else (lambda a: a); mem.sort(key=lambda o: d(mid(o) - mid(s))); k = next(j for j, o in enumerate(mem) if o['i'] == s['i']); got = {s['i']}
+        mem = [o for o in it if o['v0'] > s['v0'] - over * h and o['v1'] < s['v1'] + over * h and o['v1'] - o['v0'] >= like * h]; mid = lambda o: (o['u0'] + o['u1']) / 2; d = (lambda a: (a + wrap / 2) % wrap - wrap / 2) if wrap else (lambda a: a); mem.sort(key=lambda o: d(mid(o) - mid(s))); k = next(j for j, o in enumerate(mem) if o['i'] == s['i']); got = {s['i']}
         for way in (1, -1):
             j = k; far = s['u1'] if way > 0 else s['u0']
             while 0 <= j + way < len(mem):
@@ -116,13 +117,13 @@ def candidates(m, ppm, disc=None, hmin=2.0, alone=False):
     """Groups of shapes of one colour that could be a line of lettering -> [(set of labels, label map)]. alone: the picture has only this colour - it may be nothing but lettering"""
     it, lb = shapes_of(m, ppm, most=1.0 if alone else 0.55); sets = {frozenset(o['i'] for o in it)} if alone and it else set()
     if len(it) < 2: return [g for g in sets], lb
-    sets |= _along([dict(o, u0=o['x0'], u1=o['x1'], v0=o['y0'], v1=o['y1']) for o in it], None, hmin * ppm)
+    for k in (0.0, 0.6): sets |= _along([dict(o, u0=o['x0'], u1=o['x1'], v0=o['y0'], v1=o['y1']) for o in it], None, hmin * ppm, like=k)
     if disc is not None:
         cx, cy, r = disc; Z = []; rm = 0.75 * r
         for o in it:
             ys, xs = np.nonzero(lb[o['y0']:o['y1'], o['x0']:o['x1']] == o['i']); dx, dy = xs + o['x0'] - cx, ys + o['y0'] - cy; d = np.hypot(dx, dy); f = np.arctan2(dx, -dy); c = math.atan2(np.sin(f).mean(), np.cos(f).mean()); q = (f - c + np.pi) % (2 * np.pi) - np.pi; k = float((d.min() + d.max()) / 2) / rm      # (along: at this shape's own radius)
             Z.append(dict(o, v0=float(d.min()), v1=float(d.max()), u0=(c + q.min()) * rm, u1=(c + q.max()) * rm))
-        sets |= _along(Z, 2 * math.pi * rm, hmin * ppm)
+        for k in (0.0, 0.6): sets |= _along(Z, 2 * math.pi * rm, hmin * ppm, like=k)
     sets |= _heaps(it, lb, ppm); return sorted(sets, key=lambda g: (-len(g), sorted(g))), lb
 
 # ------------------------------------------------------------------ which shape is which character
@@ -161,6 +162,12 @@ def claimed(lb, ids, g, back, places, h=96):
         ys, xs = np.nonzero(lb == i); u, _ = uv(np.stack([xs, ys], 1), g); a, b = (u.min() - back['left']) / back['s'], (u.max() - back['left']) / back['s']
         if any(a - 0.35 * H <= x <= b + 0.35 * H for x in places): keep.add(i)
     return frozenset(keep)
+
+def apart(a, b):
+    """How far two masks are from each other (px)"""
+    ys, xs = np.nonzero(b); y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1; p = np.argwhere(a); q = (p[:, 0] >= y0 - 400) & (p[:, 0] < y1 + 400) & (p[:, 1] >= x0 - 400) & (p[:, 1] < x1 + 400); p = p[q]
+    if not len(p): return float('inf')
+    Y0, X0 = max(min(p[:, 0].min(), y0), 0), max(min(p[:, 1].min(), x0), 0); Y1, X1 = max(p[:, 0].max() + 1, y1), max(p[:, 1].max() + 1, x1); d = cv2.distanceTransform((~b[Y0:Y1, X0:X1]).astype(np.uint8), cv2.DIST_L2, 3); return float(d[p[:, 0] - Y0, p[:, 1] - X0].min())
 
 def split(mask, g, st, back, text):
     """Which part of the picture's mask is which character -> [(ys, xs) | None], how far each leans (degrees)"""

@@ -755,6 +755,11 @@
   "source": "measured",
   "note": "strokes.py in_front: the border of two things runs through a junction unless it bends there by at least this much and a mark goes straight on from one of its arms, straighter by at least as much: then that mark is the contour of a part in front (a tuft over the next tuft) and the border is cut. Measured in 33 professional designs (outline_dividing.md, 152 junctions with two arms on the silhouette): it runs through at 51 of 62 where it bends by less than 20 degrees, at 16 of 90 where it bends more; below a lead of 20 degrees the straightest pair is right in only half of the cases. Also used where nothing tells which of three or more parts lies in front: the silhouette runs through if it bends by less than this"
  },
+ "judge_point_reach_mm": {
+  "value": 1.5,
+  "source": "guess",
+  "note": "how far a point the judge names may lie from the place it speaks of (a dark place, a junction of lines)"
+ },
  "patch_edge_mm": {
   "value": 3.0,
   "source": "page",
@@ -944,5 +949,15 @@
   "value": 0.6,
   "source": "measured",
   "note": "vectorize.no_edge: a border between two colours of the colour map is an edge of the picture if the tone steps across it, within three pixels of the source, by at least this share of the difference of the two colours. Every border of a patch is asked that takes at least 20 percent of its rim (own number), not only its longest one: a light place in a cream letter that touches the ground at one end has a real edge there and none towards the letter. Measured (a) on 19 pictures in several colours at 100 mm: in 16 of them every border steps by 0.7 or more; below that are the grain of a rough yellow and of a rough dark green (0.28-0.61), two light places in cream letters that had been read as white (0.25, 0.40), and specks of less than 0.3 mm2 on the sheet; (b) on 53 pictures, every border of at least 20 percent of the rim: only one badge (0.30, 0.44: the same light places in its letters) and four specks of 0.1-0.2 mm2 on the sheet step by less than 0.8."
+ },
+ "halfway_max_share": {
+  "value": 0.5,
+  "source": "measured: 45 pictures in several colours; 4 patches show a colour that is not theirs, three of them lie 0.29-0.40 as far from the line between two neighbours as from their own colour (all three transitions, by eye), the fourth 0.89",
+  "note": "a patch whose real tone lies between two of its neighbours is where one fades into the other, no thing of a third colour (vectorize.halfway)"
+ },
+ "order_overlap_min_mm2": {
+  "value": 0.25,
+  "source": "own limit (the least area the checker compare.py counts)",
+  "note": "How much of a thing (mm2) has to lie under the stitches of the outline for the outline to wait for it"
  }
 }

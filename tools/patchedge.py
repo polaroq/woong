@@ -13,7 +13,8 @@ wide (Embrilliance; 3 mm, 5 mm in others), at the very least 1.6 mm (A-B Emblem)
     than patch_clear_min_mm). Empty ground that the drawing has to spare is where the border may lie; if there is none, the
     ground is made wider;
   - what the edge cuts off (a sleeve, a map that runs out of the picture) runs on under the border to its middle;
-  - a border that is drawn (a ring of one width all round) is this border: it is sewn where it is drawn;
+  - a border that is drawn (a ring of one width all round) is this border: its inner side is the inner side of what is drawn, in the corners too, and what it lacks to the least width it gets outside. A rim in the colour of
+    the ground that a line running round inside it leaves is such a ring as well: the line stays whole beside it, the ground runs on under both;
   - the asked size is the size of the finished patch, border included: the drawing is scaled for that.
 
   find(...)   is this picture such a shape, and which colour is its ground?
@@ -55,6 +56,22 @@ def _rim(r):
     n = 3 * PPM; q = np.where(np.isfinite(r), r, 1e6); flat = ndi.maximum_filter1d(q, n, mode='wrap') - ndi.minimum_filter1d(q, n, mode='wrap') < 0.4 * PPM
     return ndi.maximum_filter1d((flat & (q < 1e6)).astype(np.uint8), n, mode='wrap') > 0
 
+def within(shape, M, ring):
+    """The shape without the border that is drawn round it (M: the pixels of its colour, ring: its usual width in mm). It ends where the border really ends, also in the tips that it has in its corners; where a line of the
+    same colour joins it, or nothing else lies beside it, or something reaches into it, it is as wide as to the left and to the right of that place"""
+    dep = _depth(shape); lim = 1.5 * ring * PPM; c, r = _reach(shape, ~M & (dep > FRAY * PPM), lim); i = np.arange(len(c)); ok = np.isfinite(r); r = np.interp(i, i[ok], r[ok], period=len(c)) if ok.any() else np.full(len(c), ring * PPM)
+    r = ndi.median_filter(r, 16 * PPM, mode='wrap')                  # (where a nose or a tail reaches a little into it, it stays as wide as beside that place)
+    ys, xs = np.nonzero(shape & (dep <= lim)); rim = np.zeros(shape.shape, bool); k = dep[ys, xs] <= r[cKDTree(c).query(np.stack([xs, ys], 1))[1]] + 0.5; rim[ys[k], xs[k]] = True
+    lab, n = ndi.label(M & shape & ~rim, np.ones((3, 3))); far = np.concatenate([[np.inf], np.atleast_1d(ndi.maximum(dep, lab, np.arange(1, n + 1)))]) if n else np.array([np.inf]); at = np.zeros(n + 1, bool); at[np.unique(lab[cv2.dilate(rim.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0])] = True
+    q = shape & ~rim & ~((far <= 2 * ring * PPM) & at)[lab]; lab, n = ndi.label(q); return ndi.binary_fill_holes(lab == 1 + int(np.argmax(np.bincount(lab.ravel())[1:]))) if n else q
+
+def _plain(big):
+    """What is left of a shape without the parts that stand out over its edge (narrower than a quarter of it): (share of the shape, share of its hull)"""
+    r = 0.12 * float(np.sqrt(big.sum())); far = ndi.distance_transform_edt(np.pad(big, 1)) > r
+    if not far.any(): return 0.0, 0.0
+    lab, n = ndi.label((ndi.distance_transform_edt(~far) <= r)[1:-1, 1:-1] & big); core = lab == 1 + int(np.argmax(np.bincount(lab.ravel())[1:])); c = max(cv2.findContours(core.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=cv2.contourArea)
+    return float(core.sum()) / max(int(big.sum()), 1), cv2.contourArea(c) / max(cv2.contourArea(cv2.convexHull(c)), 1.0)
+
 def outline(q):
     """The smoothed outline of a shape as a polygon (px), or None"""
     from shapely.geometry import Polygon
@@ -80,13 +97,15 @@ def find(M, colors, ink, art, asked, rgb):
     dep = _depth(big); most = lambda lo, hi: (lambda q: (lambda v: (max(v, key=v.get), max(v.values())))({c: float((q & M[c]).sum()) / max(int(q.sum()), 1) for c in colors}))((dep > lo * PPM) & (dep <= hi * PPM)); col, share = most(FRAY, 1.0)
     c = max(cv2.findContours(big.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=cv2.contourArea); full = cv2.contourArea(c) / max(cv2.contourArea(cv2.convexHull(c)), 1.0); other = 1 - float((M[col] & big).sum()) / max(int(big.sum()), 1)
     ground, ring, wmax = col, 0.0, R('satin_max_width_mm'); deep = np.minimum(_reach(big, ~M[col] & (dep > FRAY * PPM), (wmax + 1) * PPM)[1] / PPM, wmax + 1); q1, q5, q9 = np.quantile(deep, (0.1, 0.5, 0.9))
-    if 0.8 <= q5 <= wmax and q1 >= 0.6 * q5 and q9 <= 1.5 * q5: ring = float(q5); ground = most(ring + 0.5, ring + 2.0)[0]      # the colour of the edge is a line all round: the border is drawn
-    if say != 'patch' and (len(colors) < 2 or (col == ink and not ring) or sz.max() < 0.97 * sz.sum() or full < 0.96 or share < 0.6 or other < 0.08 or float(big.sum()) / PPM ** 2 < 300): return None
-    why = 'the judge says so: a patch, its edge is closed with satin' if say == 'patch' else f'one plain shape ({full:.0%} of its hull), {share:.0%} of its edge in one colour, {other:.0%} of it other things on that colour: a patch. Its edge is closed with satin although no line is drawn there'
+    if 0.8 <= q5 <= wmax and q1 >= 0.6 * q5 and q9 <= 1.5 * q5: ring = float(q5); ground = most(ring + 0.5, ring + 6.0)[0]      # the colour of the edge is a line all round: the border is drawn (6 mm: a line may run round inside it)
+    # a rim all round with one ground beside it (70 pictures: badges 0.94-1.00 of the rim, animals with an outline 0.43-0.48) is the border of a badge, also where a horn or a tail stands out over a shape that is plain otherwise
+    over = full < 0.96 and ring and most(ring + 0.5, ring + 1.5)[1] >= 0.8 and (lambda p: p[0] >= 0.9 and p[1] >= 0.96)(_plain(big))
+    if say != 'patch' and (len(colors) < 2 or (col == ink and not ring) or sz.max() < 0.97 * sz.sum() or not (full >= 0.96 or over) or share < 0.6 or other < 0.08 or float(big.sum()) / PPM ** 2 < 300): return None
+    why = 'the judge says so: a patch, its edge is closed with satin' if say == 'patch' else f'one plain shape ({full:.0%} of its hull{", with parts that stand out over its edge" if over else ""}), {share:.0%} of its edge in one colour, {other:.0%} of it other things on that colour: a patch. Its edge is closed with satin although no line is drawn there'
     if ring: why = why.split('. Its edge')[0].replace(', its edge is closed with satin', '') + f'. Its border is drawn ({ring:.1f} mm wide): it is sewn there'
-    hexc = (asked or {}).get('edge_colour')
+    hexc = (asked or {}).get('edge_colour'); rim = col
     if hexc: q = tuple(int(str(hexc).lstrip('#')[k:k + 2], 16) for k in (0, 2, 4)); col = min(colors, key=lambda c_: sum((a - b) ** 2 for a, b in zip(rgb[c_], q)))
-    return dict(shape=big, ground=ground, ring=ring, col=col, why=why)
+    return dict(shape=big, ground=ground, ring=ring, col=col, why=why, rim=rim, inside=within(big, M[rim], ring) if ring else None)
 
 def lay(lbl, e, mm=None):
     """The border of the patch e (find) and the colour map under it.  mm: the size (longer side) that the finished patch is to have; then only what the drawing has to be scaled by for that is found.
@@ -94,7 +113,7 @@ def lay(lbl, e, mm=None):
                nearest letter or motif (both as they are after scaling); without mm, the drawing having its size, also
                lbl: the colour map under the border (it ends below its middle), cut: the outer half of the border, zone: all it covers, obj: the closed satin"""
     H, W = lbl.shape; ring, ground = e['ring'], e['ground']; b = max(R('patch_edge_mm'), ring); shape = e['shape']; ys, xs = np.nonzero(shape); box = np.array([xs.min(), ys.min(), xs.max() + 1, ys.max() + 1]) / PPM
-    base = shape & (_depth(shape) > ring * PPM) if ring else shape; dep = _depth(base); lab, n = ndi.label(base & (lbl != ground), np.ones((3, 3))); area = np.bincount(lab.ravel(), minlength=n + 1) / PPM ** 2
+    base = e['inside'] if ring else shape; dep = _depth(base); lab, n = ndi.label(base & (lbl != ground), np.ones((3, 3))); area = np.bincount(lab.ravel(), minlength=n + 1) / PPM ** 2
     near = np.concatenate([[np.inf], np.atleast_1d(ndi.minimum(dep, lab, np.arange(1, n + 1))) / PPM]) if n else np.array([np.inf]); cut = np.zeros(n + 1, bool); most = R('patch_clear_min_mm')
     for j in np.nonzero((area >= R('blob_min_mm2')) & (near <= most))[0]:      # what the edge cuts off shows its inside there: more than one colour meets the edge, or it is wide. A letter that stands near it does neither
         q = lbl[(lab == j) & (dep <= (near[j] + 0.3) * PPM)]; long = len(q) / PPM ** 2 / 0.3; cut[j] = near[j] <= FRAY + 0.1 or long >= 8 or (long >= 3 and (np.unique(q, return_counts=True)[1] >= 0.1 * len(q)).sum() >= 2)
@@ -103,13 +122,15 @@ def lay(lbl, e, mm=None):
     for _ in range(20):                                              # how far the inner side of the border lies outside the edge that is drawn (mm): what floats keeps its distance
         want = most if ring else max(min(R('patch_clear_mm'), R('patch_clear_mm') / 75 * float((D * s).min())), most); i = max(0.0 if ring else -gap * s if cut.any() else -b, want - free * s); out = i + b - ring * s; was, s = s, float((mm - 2 * out) / D.max()) if mm else 1.0
         if abs(s - was) < 1e-5: break
+    if ring and ground == e['rim']: cut[:] = False                     # the rim is ground: nothing is cut off by the edge
     e = dict(e, scale=s, box=[float(v) * PPM for v in box], outside=round(out, 2), clear=round(free * s + i, 2) if np.isfinite(free) else None)
     if mm: return e
     return dict(e, **_under(lbl, e, base, dep, lab, cut, near, C, r, i, b))
 
 def _under(lbl, e, base, dep, lab, cut, near, C, r, i, b):
     """The colour map under a border whose inner side lies i mm outside the shape `base`: what the edge cuts off and the ground run on to the middle of the border"""
-    H, W = lbl.shape; g = outline(base); buf = lambda d: g.buffer(d * PPM, join_style=2, mitre_limit=2.0); inner, mid, outer = buf(i), buf(i + b / 2), buf(i + b)
+    H, W = lbl.shape; g = outline(base); buf = lambda d: g.buffer(d * PPM, join_style=2, mitre_limit=2.0).intersection(g.buffer(1.25 * max(d, 0) * PPM) if d > 0 else g)      # (a sharp point is rounded off a quarter wider than the border: no satin goes round the point of a needle)
+    inner, mid, outer = buf(i), buf(i + b / 2), buf(i + b)
     def mask(p): m = np.zeros((H, W), np.uint8); cv2.fillPoly(m, [np.asarray(p.exterior.coords).round().astype(np.int32)], 1); return m > 0
     float_ = (lab > 0) & ~cut[lab]; src = base & (dep >= FRAY * PPM) & ~float_ & np.where(lab > 0, dep >= (near[lab] + 0.2) * PPM, True)
     front = ndi.grey_closing(np.where(np.isfinite(r), r, 0), 3 * PPM, mode='wrap'); ys, xs = np.nonzero(base & (lab == 0) & (dep <= front.max() + 1)); k = dep[ys, xs] <= front[cKDTree(C).query(np.stack([xs, ys], 1))[1]] + 1 if len(ys) else np.zeros(0, bool); src[ys[k], xs[k]] = False      # (the narrow strip of ground that is drawn between such a thing and the edge, frayed as it may be, is where the border begins)

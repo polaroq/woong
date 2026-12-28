@@ -323,8 +323,9 @@ def rung_of(st, into_hub):
 
 class Front(dict):
     """Which of two things lies in front of the other: {label: depth} (label 1 is the cloth: behind everything), and `over`: pairs (a, b) the judge named, a in front of b whatever their depths say
-    (a sleeve in front of the hand that comes out of it, though the hand lies in front of the belt)"""
-    def __init__(self, depth=(), over=()): super().__init__(depth); self.over = set(over)
+    (a sleeve in front of the hand that comes out of it, though the hand lies in front of the belt); `local`: [(x, y, a)], what the judge said about single junctions: there the edge of a runs on whole (two
+    things may overlap one way at one place and the other way at the next)"""
+    def __init__(self, depth=(), over=(), local=()): super().__init__(depth); self.over = set(over); self.local = list(local)
     def beats(self, a, b):
         """-> True, False, or None: nothing says"""
         if a == b: return None
@@ -334,6 +335,12 @@ class Front(dict):
     def first(self, labels):
         """The one of them that lies in front of all the others, or None"""
         return next((a for a in labels if all(self.beats(a, b) is True for b in labels if b != a)), None)
+    def last(self, labels):
+        """The one of them that lies behind all the others, or None"""
+        return next((a for a in labels if all(self.beats(b, a) is True for b in labels if b != a)), None)
+    def here(self, p, labels):
+        """What was said about this very place: the thing whose edge runs on whole at the junction p, or None"""
+        d = [(float(np.hypot(x - p[0], y - p[1])), a) for x, y, a in self.local if a in labels]; return min(d)[1] if d and min(d)[0] <= R('judge_point_reach_mm') * PPM else None
 
 def _corner(E, sides, w):
     """How sharply (degrees, over half a width) the edge of the shape turns on its way from the one line to the other, on the side where it runs straight on between them (180: on neither)"""
@@ -345,6 +352,14 @@ def _corner(E, sides, w):
         if way <= 1.6 * float(np.hypot(*(np.asarray(a) - b))) + 2 * w: v.append((way, RL.turns(E, a, b, max(4, int(round(0.5 * w))))))
     return min(v)[1] if v and min(v)[1] is not None else 180.0
 
+def _bend(E, S, by, x, y, back):
+    """How sharply the edge of the thing `back` (which lies behind the lines x and y) turns between them: over half a width, on the way from the one to the other and one width along either of them (their
+    rungs beside a notch both end on the same side of it). If the dark goes on there (a dark area lies behind them) the lines have no edge of their own on that side, and their middles are asked"""
+    w = min(S[x]['w'], S[y]['w'])
+    def edge(z): t = S[z]['t']; n = np.array([-t[1], t[0]]) * (1 if by[z][0] == back else -1); return max((S[z]['a'], S[z]['b']), key=lambda q: float((np.asarray(q) - S[z]['p']) @ n))
+    a, b = edge(x), edge(y); v = RL.turns(E, a, b, max(4, int(round(0.5 * w))), int(round(w)))
+    return v if v is not None else angle(-S[x]['t'], S[y]['t']) if E.near([a, b])[0].max() > 4 else 180.0
+
 def in_front(ends, live, S, B, hub, front, E, edges):
     """Which two of the lines that meet at a hub are one line, by what they are the edges of (three of four teachers say it in the same words, and in 283 of 327 measured junctions it is so:
     the contour of the part that lies in front runs through, the other lines end under it).
@@ -352,10 +367,14 @@ def in_front(ends, live, S, B, hub, front, E, edges):
     through, whatever marks hang on it - unless it bends there and a mark goes straight on from one of its two arms (one tuft of fur that lies over the next, the crease in which an arm lies on a
     body): then the thing itself has a part in front, whose contour that is, and the border is cut there (a silhouette that bends by less than 20 degrees runs through at 51 of 62 measured
     junctions, one that bends more at 16 of 90). Whether it bends is asked of its free edge, the one on which no mark hangs: a wide mark pulls the middle line in though that edge runs on smoothly.
-    edges(x, y): the two pairs of points between which the edges of the shape run on from the one line to the other. Three or more: the contour of the one in front, by what the judge said (front: Front; the cloth lies behind everything). If nothing says which of
-    them that is, the silhouette: the two lines that have the cloth on one side are one line if their edge on the cloth runs on without a bend (the same 51 of 62), however different their widths are
-    (the wide rim of a wing goes on in the thin line over the body, not in the vein that starts there). Two things that touch in front of a third one (a bubble at the side of a machine): each
+    edges(x, y): the two pairs of points between which the edges of the shape run on from the one line to the other. Three or more: first what the judge said about this very place (front.here).
+    Then the silhouette: the two lines that have the thing behind all the others on one side (the cloth, or what the judge laid lowest) are one line if their edge on it runs on without a bend, however different their
+    widths are (the wide rim of a wing goes on in the thin line over the body, not in the vein that starts there; the side of a figure goes on past its belt). This comes before the layers: such a silhouette
+    runs through at the same 51 of 62 junctions (82 percent), while one order of all the things of a picture, asked at each junction which contour runs through, is right at 67 percent only: two
+    things may overlap one way here and the other way there. In 19 judged pictures the two disagreed at 54 clear junctions; seen by eye the silhouette was right in 20 of 21.
+    Then the contour of the one in front, by what the judge said (front: Front; the cloth lies behind everything). Two things that touch in front of a third one (a bubble at the side of a machine): each
     contour goes on as itself - two lines with the same two things on their sides are one line -, the straighter one on top; else none.
+    hub['asks'] = (x, y, the thing whose contour runs through by the layers, the one whose contour runs on far straighter): a place for a second look
     -> (x, y, by what) or None"""
     by = {x: B[ends[x][0]]['by'][ends[x][1]] for x in live}
     if any(v is None or 0 in v for v in by.values()): return None
@@ -372,11 +391,17 @@ def in_front(ends, live, S, B, hub, front, E, edges):
             on = [angle(-S[u]['t'], S[z]['t']) for z in live if z not in edge for u in edge if ends[u][0] != ends[z][0] and 1 / R('line_swell_ratio') < wider(u, z) < R('line_swell_ratio')]
             if on and min(on) + R('border_bend_deg') <= bend: return None
         return x, y, 'the border of two things'
-    top = front.first(list(of)) if front else None
-    if top is None and len(of.get(1, ())) == 2 and not os.environ.get('NO_SIL'):
-        x, y = of[1]
-        if ends[x][0] != ends[y][0] and _corner(E, edges(x, y), min(S[x]['w'], S[y]['w'])) < R('border_bend_deg'): return x, y, 'the silhouette runs on'
-    if top is not None and len(of[top]) == 2 and fits(*of[top]): return (*of[top], 'the contour of the thing in front')
+    top = front.first(list(of)) if front else None; hub.pop('asks', None); p = np.mean([S[x]['p'] for x in edge], axis=0)
+    said = front.here(p, list(of)) if front is not None and len(of) > 2 else None
+    if said is not None and len(of[said]) == 2 and ends[of[said][0]][0] != ends[of[said][1]][0]: return (*of[said], 'the judge: the edge of this thing runs on here')
+    back = 1 if 1 in of else front.last(list(of)) if front and len(of) > 2 else None
+    if back is not None and len(of[back]) == 2 and (top is None or not os.environ.get('LAYERS_FIRST')) and not os.environ.get('NO_SIL'):
+        x, y = of[back]
+        if ends[x][0] != ends[y][0] and angle(-S[x]['t'], S[y]['t']) < R('junction_turn_max_deg') and _bend(E, S, by, x, y, back) < R('border_bend_deg'): return x, y, 'the silhouette runs on'
+    if top is not None and len(of[top]) == 2 and fits(*of[top]):
+        t = sorted((angle(-S[x]['t'], S[y]['t']), v) for v, xy in of.items() if len(xy) == 2 and ends[xy[0]][0] != ends[xy[1]][0] for x, y in [xy])
+        if len(t) > 1 and t[0][1] != top and t[0][0] < R('border_bend_deg') <= t[1][0] - t[0][0]: hub['asks'] = (float(p[0]), float(p[1]), top, t[0][1])
+        return (*of[top], 'the contour of the thing in front')
     if len(of) < 3: return None                                      # (with two things only every line has the same two on its sides: that says nothing)
     two = sorted((angle(-S[x]['t'], S[y]['t']), x, y) for n, x in enumerate(edge) for y in edge[n + 1:] if set(by[x]) == set(by[y]) and fits(x, y))
     return (*two[0][1:], 'two things that touch, each with its own contour') if two and not os.environ.get('NO_TOUCH') else None
@@ -1398,7 +1423,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
                 corners_met=sum(1 for p in pieces for kd in p['kinds'] if isinstance(kd, tuple)), rings=sum(1 for p in pieces if p['body']), run_clusters=len(bean), small_text_clusters=small,
                 hubs=len(hubs), dots=sum(1 for b in blobs.values() if b.get('obj') is not None), hubs_without_through=sum(1 for h in hubs if len(h.get('through', ())) == 1 and len(h.get('ends', ())) > 1),
                 stubs=sum(1 for o in objs if whole(o) < 2 * o['width'] and not o.get('dot')), dropped_under_others=len(drop), thin_sewn_alike=alike, tips_run=len(tip_runs), uncovered_mm2=round(float(rest.sum()) / PPM ** 2, 2))
-    info.update(spurs_kept=len(_keep), rounds=_round, rim_of_ground_mm2=round(float((rim | to_gnd).sum()) / PPM ** 2, 2), tails_of_ground=tails)
+    info.update(asks=[h['asks'] for h in hubs if h.get('asks')], spurs_kept=len(_keep), rounds=_round, rim_of_ground_mm2=round(float((rim | to_gnd).sum()) / PPM ** 2, 2), tails_of_ground=tails)
     if _round < 3:                                                   # a spur is what the strokes around it cover. One that left ink uncovered was a stroke: the shape is read again with it
         lab, k = ndi.label(rest)
         if k:

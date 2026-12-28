@@ -128,14 +128,14 @@ def _dirs(v): return v / np.maximum(np.hypot(*v.T), 1e-9)[:, None]
 
 NOTCH = 50.0            # degrees: rules.json notch_turn_deg (set by strokes.py)
 
-def turns(E, A, B, leg=4):
-    """The sharpest turn (degrees, over `leg` px on either side) of the outline on its shorter way from A to B; None if both do
+def turns(E, A, B, leg=4, more=0):
+    """The sharpest turn (degrees, over `leg` px on either side) of the outline on its shorter way from A to B, and `more` px beyond either of them; None if both do
     not lie on one curve."""
     d, cid, pos, _, _, _ = E.near([A, B])
     if d.max() > 4 or cid[0] != cid[1]: return None
     c = E.curves[int(cid[0])]; n = c['n']; a, b = int(round(pos[0])) % n, int(round(pos[1])) % n
     if (b - a) % n > (a - b) % n: a, b = b, a
-    i = (a + np.arange((b - a) % n + 1)) % n; P = c['p']; u, v = P[i] - P[(i - leg) % n], P[(i + leg) % n] - P[i]
+    a -= more; i = (a + np.arange(min((b - a) % n + more + 1, n))) % n; P = c['p']; u, v = P[i] - P[(i - leg) % n], P[(i + leg) % n] - P[i]
     return float(np.degrees(np.arccos(np.clip((u * v).sum(1) / np.maximum(np.hypot(*u.T) * np.hypot(*v.T), 1e-9), -1, 1))).max())
 
 def _follow(E, cid, pos, sgn, t, outw, maxlen, w, cosm, stop=None, theirs=None):

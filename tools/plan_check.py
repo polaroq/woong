@@ -4,11 +4,12 @@ ERROR: the program could not do as the plan says (a number that does not exist, 
 LOOK:  allowed, but worth a second look (a piece nobody named, a pair sewn two ways, a fill where there is no room for one, neighbours with the same direction)."""
 import json, math, os, re, sys
 
-TYPES = ('fill', 'satin_band', 'split_satin', 'strokes', 'blob', 'default')
-FIELDS = dict(plan={'picture', 'objects', 'lettering', 'line_work', 'questions', 'notes', 'unsure', 'anchors', 'size_mm', 'judge', 'dropped', 'exceptions'},
+TYPES = ('fill', 'satin_band', 'split_satin', 'strokes', 'blob', 'open', 'default')
+FIELDS = dict(plan={'picture', 'objects', 'lettering', 'line_work', 'questions', 'notes', 'unsure', 'anchors', 'size_mm', 'judge', 'dropped', 'exceptions', 'junctions'},
               picture={'kind', 'texture', 'inside', 'line_colour', 'edge', 'edge_colour', 'what', 'why', 'unsure'},
               object={'name', 'name_ko', 'pieces', 'at', 'type', 'direction', 'direction_fixed', 'layer', 'depth', 'group', 'of', 'out_of', 'on', 'base', 'why', 'unsure', 'rule', 'kind'},
-              lettering={'text', 'box', 'colour', 'shadow', 'lettering', 'why', 'unsure'})
+              lettering={'text', 'box', 'colour', 'shadow', 'lettering', 'why', 'unsure'},
+              junction={'at', 'edge_of', 'why', 'unsure'})
 num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
 colour = lambda v: isinstance(v, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', v) is not None
 listed = lambda v: [v] if isinstance(v, str) else list(v or [])
@@ -69,15 +70,31 @@ def check(pieces, plan, where=None):
     if outline and inner is None: look('picture', 'the program takes this for an outline drawing: what its lines go round is sewn as one ground in the colour of the paper, the lines on top. Say so (inside: "sewn") or let the cloth show (inside: "open")')
     if inner is not None and many and not outline: look('picture', 'inside: only for a drawing in one colour of thread')
     if isinstance(pic, dict) and pic.get('texture') and kind != 'illustration':
-        other = [str(o.get('name')) for o in objs if o.get('type') in TYPES[:-1] and (o['type'] == 'fill') != (pic['texture'] == 'fill')]
+        other = [str(o.get('name')) for o in objs if o.get('type') in TYPES[:5] and (o['type'] == 'fill') != (pic['texture'] == 'fill')]
         if other: look('picture', f'texture "{pic["texture"]}" is said for the whole figure, but these objects say another: {", ".join(other)}')
     patch = pieces.get('patch', {}).get('read_as'); edge = pic.get('edge') if isinstance(pic, dict) else None
     if patch == 'patch' and edge is None: look('picture', f'the program takes this for a patch and lays a satin border round it ({pieces["patch"]["border_colour"]}): say so (edge: "patch") or deny it (edge: "none")')
     if patch == 'none' and edge == 'patch': look('picture', 'edge "patch": the program did not see one plain shape that everything lies on')
     # ---- the objects, one by one
-    names = [o.get('name') for o in objs]; owner = {}; spoken = {0}; line_mm = pieces.get('line_width_mm') or 1.5; last = (plan.get('line_work') or {}).get('layer') if isinstance(plan.get('line_work'), dict) else None
+    names = [o.get('name') for o in objs]; owner = {}; spoken_open = set(); spoken = {0}; line_mm = pieces.get('line_width_mm') or 1.5; last = (plan.get('line_work') or {}).get('layer') if isinstance(plan.get('line_work'), dict) else None
+    for q in plan.get('junctions') or []:
+        if not isinstance(q, dict): err('junctions', 'a list of {"at": [x, y], "edge_of": "<name>" | "cloth"}'); continue
+        fields(q, 'junction', 'junctions'); p = q.get('at')
+        if not (isinstance(p, (list, tuple)) and len(p) == 2 and all(num(v) and 0 <= v <= 1 for v in p)): err('junctions', f'at {p}: two shares of the width and height, 0..1'); continue
+        if q.get('edge_of') != 'cloth' and q.get('edge_of') not in names: err('junctions', f'at {p}: edge_of: nobody is called "{q.get("edge_of")}"')
+        if there is not None and there(*p)[2] > REACH: err('junctions', f'at {p}: no lines meet there')
     for j, o in enumerate(objs):
         n = o.get('name') or f'object {j + 1}'; fields(o, 'object', n); ids = o.get('pieces') or []; base = o.get('base'); t = o.get('type'); d = o.get('direction')
+        if t == 'open':                                              # a gap in the drawing: nothing is sewn there
+            if not o.get('name'): err(n, 'it has no name')
+            if not ids or o.get('at'): err(n, 'type "open": a place that the drawing closes in and that shows the cloth. Name it by its numbers')
+            for i in ids:
+                if i not in info: err(n, f'there is no piece {i}'); continue
+                if i in owner: err(n, f'piece {i} is already part of "{owner[i].get("name")}"')
+                if info[i]['kind'] != 'colour': err(n, f'piece {i} is drawn in the line colour: it is sewn')
+                elif colour(pieces.get('cloth')) and apart(pieces['cloth'], info[i]['colour']) > 60: look(n, f'piece {i} is {info[i]["colour"]}, the cloth is {pieces["cloth"]}: nothing will be sewn there')
+                spoken_open.add(i)
+            continue
         if not o.get('name'): err(n, 'it has no name')
         elif names.count(n) > 1 and names.index(n) == j: err(n, f'{names.count(n)} objects have this name: others cannot point at one of them')
         if not ids and not o.get('at'): err(n, 'neither pieces nor "at": it is nowhere')
@@ -179,7 +196,7 @@ def check(pieces, plan, where=None):
     new = [w for w in said if not any(r.get('sure') != 'shadow' and inside(mid(r['box']), w['box']) for r in known)]      # words the program has not found itself: which pieces are letters is known by colour and place only
     on_letters = lambda p: p.get('lettering') or p.get('opening_in_a_letter') or any(inside(p['at'], w['box']) and (not colour(w.get('colour')) or min(apart(p['colour'], c) for c in (w['colour'], w.get('shadow')) if colour(c)) < 60) for w in new); mm2 = lambda p: f'{p["area_mm2"]:.0f} mm2'
     drawn = outline and inner != 'open'; under_ = str(pieces.get('read_as', '')).rsplit(' ', 1)[-1] if drawn else None      # an outline drawing: what its lines go round is one ground, and all the rest is line work
-    left = [p for p in info.values() if p['kind'] == 'colour' and p['id'] not in owner and p['area_mm2'] >= 1 and not on_letters(p) and p['colour'] != under_]
+    left = [p for p in info.values() if p['kind'] == 'colour' and p['id'] not in owner and p['id'] not in spoken_open and p['area_mm2'] >= 1 and not on_letters(p) and p['colour'] != under_]
     if left: look('pieces', 'coloured pieces nobody named: ' + ', '.join(f'{p["id"]} ({p["colour"]}, {mm2(p)})' for p in left))
     dark = [p for p in info.values() if p['kind'] in ('area', 'mark', 'shape') and p['id'] not in owner and not on_letters(p)]
     for u in objs:                                                  # beside something that lies on a dark ground: most likely that ground

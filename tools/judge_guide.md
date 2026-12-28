@@ -13,13 +13,17 @@ what you decided can be sewn.
 ## What you get
 
 - **the picture**, and the finished size in mm (and the cloth, if known)
-- **`pieces.json`**: the pieces of the picture by number, `finished_mm`, the colours, what was read as lettering, whether
-  the program takes the picture for a patch
+- **`pieces.json`**: the pieces of the picture by number, `finished_mm`, the colours, the usual width of the drawn lines
+  (`line_width_mm`), what was read as lettering (with `height_mm`, `stroke_mm`, `narrowest_opening_mm`), whether the program
+  takes the picture for a patch, what kind of picture it takes it for (`read_as`) and what it takes for the cloth (`cloth`)
 - **`map_colour_all.jpg`** and **`map_colour_<row><column>.jpg`**: the coloured pieces with their numbers, as a whole and
   enlarged part by part (pale colours, magenta borders, line work in grey, green frames round lettering)
 - **`map_dark_all.jpg`** and **`map_dark_<row><column>.jpg`**: what the line colour does. Orange: read as a flat area.
   Light blue: a satin of its own. Violet: a dark shape standing alone. Green: an eye, a mouth, a slot, a dash, a fold, sewn
-  with the line work. Grey: ordinary contours, without numbers. No such map: `pieces.json` says why (`no_dark_map`)
+  with the line work. Grey: ordinary contours, without numbers. Letters (a, b …): broad places in the grey, see below. No such
+  map: `pieces.json` says why (`no_dark_map`)
+
+A scale runs round every map: shares of the width and height of the whole picture, 0 to 1. `at` and `box` are given in them.
 
 A piece is only what lines happen to cut off. It is a handle to point with, not a thing. In `pieces.json` a piece has
 
@@ -32,7 +36,9 @@ A piece is only what lines happen to cut off. It is a handle to point with, not 
 - `opening_in_a_letter`: the inside of an O. Nobody has to name it: the ground shows there
 
 Contours need no number: they are sewn as they are drawn. If you want to say something about a dark place without a number,
-point at it with `at`. **The map is the program's reading and can be wrong.** Where the picture and the map disagree, the
+point at it with `at`: the point stands for the whole dark place round it, up to where it narrows to a line. Look at every
+**broad place** with a letter (`broad_places_in_the_line_work`): much wider than a line, and the program does not know why. Is it a
+handle, a bar, the dark side of a thing, a foot? Then it is an object with `at` there. **The map is the program's reading and can be wrong.** Where the picture and the map disagree, the
 picture is right: say so in `notes`.
 
 ## The order of looking
@@ -54,7 +60,9 @@ Look at the picture first, without the map. Take the map only at step 3, to find
 
 | picture | `kind` | how it is sewn |
 |---|---|---|
-| **One colour of thread** (symbol, flash drawing, word, sketch) | `figure` | one surface, one texture. A small one-colour symbol is nearly always all tatami (`"texture": "fill"`). Satin only if the *whole* figure can be drawn in clean strokes of steady width up to 7 mm: a word, a line drawing. One part that cannot be satin makes all of it tatami. Never satin in the narrow and tatami in the wide places of one object: that is the best known fault of automatic punching |
+| **One colour of thread, shapes** (symbol, stencil drawing, brushed word) | `figure` | one surface, one texture for all of it: `"texture": "fill"` or `"satin"`, objects need no `type`. A small one-colour symbol is nearly always all tatami. Satin only if the *whole* figure can be drawn in clean strokes of steady width up to 7 mm: a word, a sketch in lines. One part that cannot be satin makes all of it tatami. Never satin in the narrow and tatami in the wide places of one object: that is the best known fault of automatic punching |
+| **One colour of thread, an outline drawing** (lines of even width go round a thing; the paper shows inside) | `figure` | the inside is the surface of the thing: `"inside": "sewn"`. One tatami in the colour of the paper lies under the whole thing, the lines are satin on top. `"inside": "open"` only if the cloth has this very colour or the customer wants the cloth to show |
+| **Lettering, nothing else** | `figure`; in two threads `illustration` | everything goes into `lettering`; `objects` may be empty |
 | **Cartoon with drawn lines** (mascot, badge) | `illustration` | colour surfaces are tatami, lines are satin on top, bands and small things satin |
 | **Flat colours without lines** | `illustration` | things side by side, each its own surface; no outline is added |
 | **Bright things on a dark plate** | `illustration` | the dark is the ground, not a line: `"line_colour": "none"`, or the lines are another colour |
@@ -77,6 +85,9 @@ motif without a plain plate under it is no patch.
   strap, a shadow or a drawn detail belong to one thing. List them all in one object, the small ones too.
 - **Every coloured piece belongs to somebody.** Go through `pieces.json` at the end and give each remaining piece to its
   thing. The small piece you forget is the one that will look different.
+- **A gap is no thing.** Where one looks through the drawing at the cloth (between an arm and the body, inside a handle or a
+  ring), the map may show a piece in the colour of the paper. Name it as an object of `"type": "open"`: nothing is sewn there.
+  The opening of a letter needs no word.
 - **Pieces of one colour in one object are one thing**: one technique, one direction. A thing of two colours may be one
   object too; each colour is then sewn by itself in the same way.
 - **Two things of one colour that touch are two objects** (a sleeve in front of the body), so that they get different
@@ -86,12 +97,18 @@ motif without a plain plate under it is no patch.
   one foot stick out. Left and right with mirrored directions: two objects, one `group`.
 - **What lies on a surface does not divide it.** Eyes, mouth, folds, letters on a chest, a badge on a sleeve lie on top. The
   surface goes through under what is small and is cut out under what is large; the program does that.
+- **A piece that is half one thing, half another** (the map did not find the edge between them) goes to the thing that has
+  more of it. Say so in `notes`. The same for specks of a colour that the thing does not have: faults of the map.
+- **Unsure about one part only?** Make that part an object of its own with `unsure`; the rest stays sure.
 - **Parts of a thing** that you name separately for their colour or technique say `of`: "belly" `of` "body".
 
 ## C. Dark places: the line colour has several jobs
 
-The same black or brown draws outlines *and* fills shadows. Go through the dark map number by number, then look at the grey
-for places that are more than a line (a dark ear, a foot, a corner).
+The same black or brown draws outlines *and* fills shadows. Go through the dark map number by number, then through the lettered
+places, then look at the grey for places that are more than a line (a dark ear, a foot, a corner).
+
+First question at every dark place: **is the dark the thing itself, or does it only run round coloured things?** A rim of even
+width is an outline, also a broad one: say nothing. A dark that has a name of its own (a black cat, a tyre, a shoe) is a thing.
 
 | what it is | how you recognise it | what you say |
 |---|---|---|
@@ -100,7 +117,7 @@ for places that are more than a line (a dark ear, a foot, a corner).
 | **fold, crease, wrinkle** | hangs on a contour with one end, runs out to a point on the thing | nothing, or `strokes` |
 | **a mark standing free**: mouth, lash, dash, slot, shine mark | touches no other line | nothing, or `strokes`: it is sewn as wide as it is drawn. Round and compact (eye, nose, button): `blob`. Nose and mouth in one island: `strokes` |
 | **shadow** beside a contour: under the chin, under an arm, behind a leg | one edge follows the contour, the other goes its own way | broad (with the line more than about 8 mm): `fill`, `on` the thing it falls on. Narrower: nothing; it becomes a satin of its own and the contour runs over its edge |
-| **the inside of something**: sleeve, cuff, mouth, ear, drum, doorway | you look *into* it; the rim runs round it | an object of its own, `on` the thing it is the inside of: `fill` where it is at least 5 mm wide, else `strokes` |
+| **the inside of something**: sleeve, cuff, mouth, ear, drum, doorway | you look *into* it; the rim runs round it | an object of its own, `on` the thing it is the inside of: `fill` where it is at least 5 mm wide, else `strokes`. Things lie in it (eyes in a dark hole)? Then `base` |
 | **tuft, claw, stripe dark all through** | pointed, no other colour inside | `strokes` (pointed satin) |
 | **a thing that is dark itself, nothing lies on it**: shoe, post, bar, belt, wing tip | it has a name | an object like every coloured one: `fill` where it is at least 5 mm wide, a narrower bar `satin_band` |
 | **a dark thing or ground that other things lie on**: a black face with eyes, a cat's black body with white paws, a dark underside with dots | the things lie *in* it, not beside it | `"base": "line_colour"` (below) |
@@ -109,11 +126,13 @@ A row of like dark places (five shadows between fingers, eight stripes on one ta
 
 **`"base": "line_colour"`** makes one object of the dark ground itself: one tatami, laid whole before what lies on it.
 
-- `pieces`: what lies on it (coloured numbers) *and* the ground's own dark numbers. `at`: points in dark places of it that
-  have no number. Together they tell the program how far the ground reaches: over all the dark that joins them, out to its
-  own edge.
-- What lies on it is also named as things of their own, with their own technique and a higher `layer`.
-- Lines drawn inside it in the same colour cannot be seen and are not sewn. It needs no outline of its own either.
+- Only for a dark thing with a name that is at least 5 mm wide somewhere where one sees it, and only if things lie in it.
+- `pieces`: what lies in it (coloured numbers) *and* its own dark numbers. `at`: points in dark places of it that have no
+  number. From them the ground reaches as far as the dark goes on in the same breadth, and it stops where only a line goes on.
+- What merely stands on it or leans against it is not listed. What lies in it is also named as things of their own, with their
+  own technique and a higher `layer`.
+- Its outer edge gets a satin outline by itself, like every other thing. Lines drawn inside it in the same colour cannot be
+  seen and are not sewn.
 
 ## D. Outlines: copy the drawing
 
@@ -130,13 +149,18 @@ where it could go wrong:
 | two colours meet without a line | no outline; the later one laps over by 0.5–1 mm |
 | fur without a line | pointed satins, or the fill just ends |
 | whiskers, lashes, strings, scratches | run lines; a row of them is sewn alike |
-| a light gap left open along a thing | stays open |
+| a light gap left open along a thing | stays open; under about 0.8 mm it closes up: ask |
 | letters without a border | no border, even on large letters |
 | a shield, disc or ribbon under a word, without a drawn border | studios often add a satin border: put it in `questions` |
 
 **Where outlines meet, the outline of the thing in front runs through; the others end under it.** The program sees that only
 if you say what is in front. Do it for every overlap that is not obvious: hand before belt, head before collar, near leg
-before far leg. A higher `layer` is in front; `out_of` where one thing comes out of another.
+before far leg. A higher `layer` is in front; `out_of` where one thing comes out of another (the hand lies behind the rim of
+the sleeve it comes out of, whatever the layers say).
+
+The drawing itself shows it: where one contour runs on without a bend and another line ends at it, the thing whose contour
+runs on lies in front. An outer edge that runs on smoothly is kept whole by itself. Two things can overlap one way here and
+the other way there; `layer` is one order for the whole picture. For such a place use `junctions` (section I).
 
 Not yours to decide, but to be asked of the customer (`questions`): an edge colour close to the cloth; a motif cut out of a
 painting that may need a new outline; black areas that should be a shade lighter than the outline; two shades so close that
@@ -148,14 +172,17 @@ one thread would do.
 |---|---|
 | **a surface**: body, garment, face, hand, wing, wall, machine, sky | one `fill`, with everything drawn on it on top. Whole, also into its narrow ends |
 | **a garment with folds** | one `fill` through under the folds; folds and seams satin on top |
-| **a band**: lapel, cuff, collar, rail, stripe, border, strap | `satin_band` up to 7 mm wide, `split_satin` to 10 mm, wider: `fill`. If its width changes, the widest stretch decides |
+| **a band**: lapel, cuff, collar, rail, stripe, border, strap | `satin_band` up to 7 mm wide, `split_satin` to 10 mm, wider: `fill`. If its width changes, the widest stretch decides. Between 5 and 7 mm both satin and fill are right: take what its neighbours and its likes have; what lies behind must not stand higher than what is in front |
 | **a belt** that runs free as a long band (round a waist seen from outside, its hanging ends) | like a band |
-| **a belt or sash worn on a garment**, broad or cut up by a knot, a badge, a hand | cloth: `fill` with a direction different from the garment |
-| **a small round or oval thing**: button, pupil, sucker, nose | `blob` (one satin across), all of a row alike |
+| **a belt or sash worn on a body or garment**, 5 mm wide or more | cloth: `fill` with a direction different from the garment. (Lapels, cuffs, collars are bands) |
+| **a small round or compact thing** up to 7 mm: button, pupil, sucker, nose, knot | `blob` (one satin across), all of a row alike. Wider: `fill` |
 | **a star, a cross, rays**: arms from one middle | `strokes` if no arm is wider than 7 mm, else `fill` |
 | **a line drawing, a net of strokes** in one colour | `strokes` |
 | **a small thing with a complicated shape** | one `fill` |
 
+- What the words mean to the program: `satin_band` one satin straight across the band; `split_satin` the same, said for 7 to
+  10 mm; `strokes` several satins, or one that forks; `blob` one satin across a compact thing. Lines thinner than about 1 mm
+  become run lines by themselves.
 - One thing, one technique. If a thing cannot be sewn cleanly in satin, all of it is a fill. The satin types are wishes: the
   program lays the columns on the real shape, and if they are not clean it makes the whole thing one fill and says so.
 - A face, a body or a hand never becomes a net of satin strokes because its features cut it up: say `fill`.
@@ -178,8 +205,9 @@ not named among the objects.
 - **Letters with a shadow or a side** (the word again, moved, in another colour): give the colour in `shadow`. It is sewn
   first and the letters go on top. A plain outline round letters is no shadow.
 - Nothing may lie over lettering.
-- Satin letters need about 5 mm of height (4 mm with thin thread); openings under 0.8–1 mm close up. Say in `questions` when
-  a word is smaller at the asked size.
+- The box may be with the shadow or without it. A line of text in two thread colours: one entry for each colour.
+- Satin letters need about 5 mm of height (4 mm with thin thread); openings under 0.8–1 mm close up. `pieces.json` has both
+  measures for what it read. Say in `questions` when a word is smaller at the asked size.
 
 ## G. Layers and directions
 
@@ -195,9 +223,11 @@ not named among the objects.
 - A broad fill is tilted at least 15 degrees off the horizontal, a ground too.
 - Neighbouring surfaces of one colour differ by at least 25–30 degrees: only so can one see that they are two things. One
   thing keeps one direction. A group has one direction, or mirrored ones for left and right.
+- What lies *on* a surface is turned by 45 degrees or more against it: threads that run the same way sink into those below.
+- Two planes of one body (the top and the side of a box) are two objects of one `group` with different directions.
 - A sash lies across the garment, so its thread runs another way than the garment's.
 - Where a fill has a long straight edge without an outline, let the thread meet that edge at 30 degrees or more: nearly
-  parallel to it the edge ends in steps. (Round things have no such edge.)
+  parallel to it the edge ends in steps. Only the longest such edge counts; round things and outlined ones have none.
 
 ## H. Check before you write
 
@@ -220,13 +250,16 @@ Then ask yourself:
 5. Is every word there, exactly as written?
 6. Would somebody who sees only my plan know what is in the picture?
 
+Then let the checker read it: `plan_check.py`. Every ERROR has to go. A LOOK is a question: change the plan, or keep it and know why.
+
 ## I. What you write: `object_plan.json`
 
-`{"picture": {…}, "objects": […], "lettering": […], "line_work": {"layer": N}, "questions": […], "notes": […]}`
+`{"picture": {…}, "objects": […], "lettering": […], "junctions": […], "line_work": {"layer": N}, "questions": […], "notes": […]}`
 
 **`picture`** (every field optional; without it the program decides)
 
-- `kind`: `figure` | `illustration`; `texture`: `fill` | `satin` (only for a figure)
+- `kind`: `figure` | `illustration`; `texture`: `fill` | `satin` (only for a figure); `inside`: `sewn` | `open` (only for an
+  outline drawing in one colour)
 - `line_colour`: `"#rrggbb"` | `"none"`: only if the program took another one
 - `edge`: `"patch"` | `"none"`; `edge_colour`: `"#rrggbb"` (section A)
 - `what`: one sentence: what the picture shows. `unsure`: `true`, and `why`
@@ -238,7 +271,8 @@ Then ask yourself:
   are taken as marks on that thing
 - `at`: `[[x, y], …]`: points (shares of the picture's width and height, 0..1) in dark places that have no number. A coloured
   place is named by its number
-- `type`: `fill` | `satin_band` | `split_satin` | `strokes` | `blob`; leave it out if you have no opinion
+- `type`: `fill` | `satin_band` | `split_satin` | `strokes` | `blob`; leave it out if you have no opinion. `open`: a gap, the
+  cloth shows (section B); it needs only `name` and `pieces`
 - `direction`: degrees, for a fill. It is kept; only where a long bare edge would end in steps the program turns it by as
   little as is needed (`"direction_fixed": true` forbids that)
 - `layer`: whole number (section G)
@@ -261,12 +295,21 @@ name is a drawing; what it read with certainty stays lettering unless you deny i
 - `shadow`: `"#rrggbb"` of their shadow | `false`
 - `"lettering": false` with a `box`: what lies there is no lettering
 
+**`junctions`**: single places where lines meet and the layers would be wrong. `{"at": [x, y], "edge_of": "<name>"}`: here the
+edge of this thing runs on whole, the other lines end under it. `"cloth"`: the outer edge of the drawing runs on. Leave it out
+at first; what the program could not decide is listed in the run's `things.json` (`junctions_to_look_at`)
+
 **`line_work.layer`**: a number above all others. **`questions`**: what the customer has to be asked, in Korean, short.
-**`notes`**: what the map gets wrong, and what you would have liked to say but found no field for. A person reads them.
+**`notes`**: what the map gets wrong, what happens to the smallest things, and what you would have liked to say but found no
+field for. A person reads them.
 
 What cannot be done as you said it is listed, with the reason, in the run's `plan.json` under `not_honoured`.
 
-## J. A small example
+## J. Two small examples
+
+A feather drawn in one colour, dark lines of even width on white paper, for a black shirt:
+`{"picture": {"what": "a feather, an outline drawing in one colour", "kind": "figure", "inside": "sewn"}, "objects": [], "lettering": []}`:
+one white tatami in the shape of the feather, the dark lines satin on top.
 
 A round blue patch: a brown bear with a black face, a cream muzzle and a red scarf holds a honey jar; black lines; the word
 HONEY in an arc above.

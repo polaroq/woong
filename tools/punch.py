@@ -689,23 +689,28 @@ def plan_stamp(op, pc, dark):
         at[str(i)] = [round((x + 0.5) / W, 5), round((y + 0.5) / H, 5), int(bool(dark[y, x]))]
     return dict(op, anchors=at)
 
-def plan_at(op, pc, n0, dark=None):
+def plan_at(op, pc, n0, dark=None, changed=False):
     """A stamped plan (plan_stamp) with its piece numbers read again at its anchors, in this reading of the picture: the
     piece that is there now, if it is of the same kind (a colour piece, or a piece of the line colour; n0: the number of
     colour pieces). A dark place is a place, whether or not this reading made a piece of it: every object gets
     'dark_at', the points (px) in the line colour that it speaks about - its dark pieces, and the points it names itself
     ("at": [[x, y], ...], shares of the picture's width and height: for a dark place that has no number).
-    dark: the line colour as it is read now, if the plan itself changed which colour that is (then a piece may have become a place of the line colour, or the other way round).
+    dark: the line colour as it is read now (None: there is none). A place the plan points at that lies in another colour is a place of the piece there. changed: the plan itself says which colour the lines have; then
+    a piece that was one of the line colour when the numbers were made may be one of another colour now, and the other way round.
     -> (plan, [(object name, why)] for the pieces that are no pieces of their own here)"""
     at = op.get('anchors') if isinstance(op, dict) else None
-    if not at: return op, []
-    H, W = pc.shape; lost = []; objs = []
+    if not at and not any(isinstance(o, dict) and o.get('at') for o in (op or {}).get('objects') or []): return op, []
+    at = at or {}; H, W = pc.shape; lost = []; objs = []; cell = lambda x, y: (min(max(int(y * H), 0), H - 1), min(max(int(x * W), 0), W - 1)); isdark = lambda q: dark is not None and bool(dark[q])
     for o in op.get('objects', []):
         if isinstance(o, dict) and (isinstance(o.get('pieces'), list) or o.get('at')):
-            ids = []; spoken = [[x * W, y * H] for x, y in o.get('at') or []]
+            ids = []; spoken = []
+            for x, y in o.get('at') or []:
+                q = cell(x, y); j = int(pc[q])
+                if isdark(q) or not 1 <= j <= n0: spoken.append([x * W, y * H])
+                elif j not in ids: ids.append(j)
             for i in o.get('pieces') or []:
-                a = at.get(str(i)); y_, x_ = (min(int(a[1] * H), H - 1), min(int(a[0] * W), W - 1)) if a else (0, 0); j = int(pc[y_, x_]) if a else 0
-                if a and dark is not None: a = [a[0], a[1], int(bool(dark[y_, x_]))]
+                a = at.get(str(i)); q = cell(*a[:2]) if a else (0, 0); j = int(pc[q]) if a else 0
+                if a and changed: a = [a[0], a[1], int(isdark(q))]
                 if a and a[2]: spoken.append([a[0] * W, a[1] * H])
                 if not a: lost.append((o.get('name'), f'piece {i} has no anchor in the plan: not used'))
                 elif a[2] and j <= n0: continue                  # (a dark place without a number of its own now: spoken about by its point)
@@ -721,6 +726,7 @@ def plan_frame(op, fr, back=False):
     x0, y0, w, h = fr; f = (lambda x, y: [round((x - x0) / w, 5), round((y - y0) / h, 5)]) if back else (lambda x, y: [x0 + x * w, y0 + y * h]); op = dict(op)
     if isinstance(op.get('anchors'), dict): op['anchors'] = {k: [*f(v[0], v[1]), *v[2:]] for k, v in op['anchors'].items()}
     if isinstance(op.get('objects'), list): op['objects'] = [dict(o, at=[f(*v) for v in o['at']]) if isinstance(o, dict) and o.get('at') else o for o in op['objects']]
+    if isinstance(op.get('junctions'), list): op['junctions'] = [dict(o, at=f(*o['at'])) if isinstance(o, dict) and o.get('at') else o for o in op['junctions']]
     if isinstance(op.get('lettering'), list): op['lettering'] = [dict(o, box=[*f(*o['box'][:2]), *f(*o['box'][2:4])]) if isinstance(o, dict) and o.get('box') else o for o in op['lettering']]
     return op
 
@@ -874,7 +880,7 @@ def score(out_dir, art, stops_rgb, plan):
                 lens.append(math.hypot(p[0] - last[0], p[1] - last[1]) / PPM); segs.append((last, p))
                 cv2.line(cov, (int(round(last[0])), int(round(last[1]))), (int(round(p[0])), int(round(p[1]))), 1, 4)
                 base = np.array(stops_rgb[min(ci, len(stops_rgb) - 1)], float); ang = math.atan2(-(p[1] - last[1]), p[0] - last[0])
-                col = base * (0.93 + 0.25 * abs(math.cos(ang - light))) + (14 if base.mean() < 70 else 0); m_ = float(col.max())
+                col = base * (0.92 + 0.16 * abs(math.cos(ang - light))) + (14 if base.mean() < 70 else 0); m_ = float(col.max())
                 if m_ > 255: col = 255 - (255 - col * 255 / m_) * 255 / m_      # brighter than a screen goes: paler, not another hue (cream rows that catch the light came out yellow)
                 ia, ib = (int(round(last[0] * S)), int(round(last[1] * S))), (int(round(p[0] * S)), int(round(p[1] * S)))
                 cv2.line(img, ia, ib, tuple(int(v) for v in col * 0.68), tw + 2, cv2.LINE_AA); cv2.line(img, ia, ib, tuple(int(v) for v in col), tw, cv2.LINE_AA)

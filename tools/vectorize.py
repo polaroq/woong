@@ -156,6 +156,26 @@ def no_edge(bgr, lbl, cen, src_ppm):
         y = col[least[1]]; out[b][q] = y; ys, xs = np.nonzero(q); gone.append((hexlab(cen[col[i]]), hexlab(cen[y]), round(float(q.sum()) / PPM ** 2, 1), (int(xs.mean()) + b[1].start, int(ys.mean()) + b[0].start)))
     return out, gone
 
+def halfway(bgr, lbl, cen, src_ppm):
+    """A small patch that has none of the drawing's colours: where one of its neighbours fades into the other (a stripe of a tiger that runs out softly), the tones on the way come near a third colour, and a red speck
+    stands in the orange cheek. What the patch really shows in the picture tells: it lies between the two neighbours, not at the colour it got. Each pixel goes to the neighbour it is more of.
+    -> lbl, [(the colour it had, 'the way from .. to ..', mm2, (x, y) in px)]"""
+    if len(cen) < 3: return lbl, []
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32); one = max(PPM / src_ppm, 1.0); r = int(np.ceil(one)) + 2; k3 = np.ones((3, 3), np.uint8); out = lbl.copy(); gone = []
+    for c in range(len(cen)):
+        cc, _ = ndi.label(lbl == c, k3)
+        for i, sl in enumerate(ndi.find_objects(cc), 1):
+            b = tuple(slice(max(v.start - r, 0), v.stop + r) for v in sl); q = cc[b] == i; deep = ndi.distance_transform_edt(np.pad(q, 1))[1:-1, 1:-1]; x = np.median(lab[b][q & (deep > min(one, 0.6 * deep.max()))], 0); own = float(np.linalg.norm(x - cen[c]))
+            if own < MERGE_DE: continue
+            rim = (cv2.dilate(q.astype(np.uint8), k3) > 0) & ~q; w = lbl[b][rim]; nb = [int(y) for y in np.unique(w[w >= 0]) if (w == y).sum() >= 0.1 * rim.sum()]; best = None
+            for u, y in enumerate(nb):
+                for z in nb[u + 1:]:
+                    d = cen[z] - cen[y]; t = float((x - cen[y]) @ d / (d @ d)); off = float(np.linalg.norm(x - cen[y] - t * d))
+                    if 0 < t < 1 and (best is None or off < best[0]): best = (off, y, z, d)
+            if best is None or best[0] > R('halfway_max_share') * own: continue
+            _, y, z, d = best; out[b][q] = np.where((lab[b][q] - cen[y]) @ d / (d @ d) >= 0.5, z, y); gone.append((hexlab(cen[c]), f'on the way from {hexlab(cen[y])} to {hexlab(cen[z])}', round(float(q.sum()) / PPM ** 2, 1), (int(sl[1].start), int(sl[0].start))))
+    return out, gone
+
 def paper_rim(lbl, cen, bg, src_ppm):
     """Pixels of the paper's own colour that are joined to the cloth around the drawing are the soft edge between the drawing
     and the paper (a blend; wide when the source was small and had to be enlarged), not a thing: they are not sewn. Where the
@@ -234,6 +254,7 @@ def analyse(path, mm=100, colors=10, inside=None):
         else: lbl = quantize(bgr, strict, cen, src_ppm); enclosed = ('left open', closed) if closed.any() else None
     else: cen = palette(b0, f0, colors, ppm0); lbl = quantize(bgr, fg, cen, src_ppm)
     lbl = tidy(lbl, len(cen)); lbl, cen, shades = one_shade(lbl, cen); rim = 0.0; lbl, drifts = no_edge(bgr, lbl, cen, src_ppm) if inside_col is None else (lbl, [])
+    if inside_col is None: lbl, ways = halfway(bgr, lbl, cen, src_ppm); drifts = drifts + ways
     if paper is not None and len(cen) > 1: lbl, rim = paper_rim(lbl, cen, bg, src_ppm)
     order = stack_order(lbl, len(cen))
     rgb = cv2.cvtColor(cen[None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0]

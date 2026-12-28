@@ -332,6 +332,7 @@ def take_apart(PI, S, op, grounds, colors, ink, dotp, H, W, joined=(), lines=Fal
        of the line work: what lies there, an area being what it lies on), rows for the report
     lines: the whole drawing is known to be lines (an outline drawing in one colour): no place of it is asked whether it is an area"""
     comp, piece_col, n = PI['comp'], PI['piece_col'], S['n']; inkm = PI['line'] | PI['solid']; lab = np.zeros(n + 1, np.int32); objs = [o for o in (op or {}).get('objects', []) if isinstance(o, dict)]
+    junctions = [j for j in (op or {}).get('junctions') or [] if isinstance(j, dict) and isinstance(j.get('at'), (list, tuple)) and len(j['at']) == 2 and all(num(v) for v in j['at'])]
     called = {id(o): o.get('name') or f'object {j + 1}' for j, o in enumerate(objs)}; isg = {id(o): i for i, (_, o) in enumerate(grounds, 1)}; of = lambda o: [i for i in o.get('pieces') or [] if num(i) and 1 <= i <= n]; nx = 2; by, depth, kin, up = {}, {}, {}, {1: 1}
     def root(i):
         while up[i] != i: i = up[i]
@@ -367,7 +368,7 @@ def take_apart(PI, S, op, grounds, colors, ink, dotp, H, W, joined=(), lines=Fal
         if g['own']: g['pieces'] = [int(i) for i in np.flatnonzero(np.isin(lab, g['on']))]      # (a ground that is a thing by itself: everything that is part of that thing lies on it)
     whole[~np.isin(lab, [l for g in gs if g['own'] for l in g['on']])] = 0
     own = np.where(comp > 0, lab[comp], np.where(inkm, 0, 1)); ix = ndi.distance_transform_edt(own == 0, return_distances=False, return_indices=True); near = own[ix[0], ix[1]]
-    front = ST.Front({i: d for i, d in depth.items() if up[i] == i and d is not None}, {(b, a) for o in objs for a in at(called[id(o)]) for b in at(o.get('out_of')) if a != b}); first = {}; alike = {i: first.setdefault(k_, i) for i, k_ in kin.items() if up[i] == i}
+    front = ST.Front({i: d for i, d in depth.items() if up[i] == i and d is not None}, {(b, a) for o in objs for a in at(called[id(o)]) for b in at(o.get('out_of')) if a != b}, [(j['at'][0] * W, j['at'][1] * H, a) for j in junctions for a in ([1] if j.get('edge_of') == 'cloth' else at(j.get('edge_of')))]); first = {}; alike = {i: first.setdefault(k_, i) for i, k_ in kin.items() if up[i] == i}
     wish = lambda t: 'fill' if t == 'fill' else 'satin' if t in ('satin_band', 'split_satin', 'blob', 'strokes') else None
     asked = [dict(x=x, y=y, wish=wish(o.get('type')), name=called[id(o)], on=at(o.get('on')), ground=isg.get(id(o), 0), obj=o, lies=bool(of(o))) for o in objs for x, y in o.get('dark_at') or []]
     dbg = {}; num_, info, rows = (np.zeros((H, W), np.int32), [None], []) if lines else IP.split(inkm, near, comp, gs, front, asked, alike, whole, strokes_of, one_column, np.array([thing.get(i, i) for i in range(nx)]), dbg); area = np.zeros((H, W), np.int32); part = np.zeros((H, W), np.int32); areas, marks = [], []
@@ -396,7 +397,7 @@ def take_apart(PI, S, op, grounds, colors, ink, dotp, H, W, joined=(), lines=Fal
             if len(on) > 1: d = np.array([ndi.distance_transform_edt(~((comp > 0) & (lab[comp] == l)))[r['box']] for l in on]); own[r['box']][m] = np.array(on)[d.argmin(0)][m]
             else: own[r['box']][m] = on[0] if on else 1
     ix = ndi.distance_transform_edt(own == 0, return_distances=False, return_indices=True)
-    return dict(PI, line=line, solid=area > 0, area=area, part=part, roles=dict(areas=areas, marks=marks, strokes=strokes, stroke=part_of_lines, unheard=unheard, usual=dbg.get('W0'), lab=lab, front=front, tag=own[ix[0], ix[1]], rows=rows))
+    return dict(PI, line=line, solid=area > 0, area=area, part=part, roles=dict(areas=areas, marks=marks, strokes=strokes, stroke=part_of_lines, unheard=unheard, usual=dbg.get('W0'), lab=lab, front=front, names={1: 'cloth', **{root(v): k_ for k_, v in reversed(list(by.items()))}}, tag=own[ix[0], ix[1]], rows=rows))
 
 def sewable(o):
     """What Ink/Stitch takes as a satin column: two rails with as many nodes, each with a length (in the hundredths of a
@@ -592,6 +593,15 @@ def signs(t, shape, bx, gnd):
     if objs: t.update(recipe='satin', objs=objs, why=f'{t["letter"]["ch"]} in "{t["letter"]["text"]}": one column for each of its parts'); t['letter']['by_strokes'] = True
     return bool(objs)
 
+def cloth_shows(lbl, at, frame):
+    """The colour map without the places that the judge says are open: what the drawing closes in there is no thing but a gap one sees the cloth through (between an arm and the body, in a handle).
+    at: places in them, as shares of the picture"""
+    H, W = lbl.shape; fx, fy, fw, fh = frame or (0, 0, 1, 1); lbl = lbl.copy()
+    for x, y in at:
+        r, c = min(max(int((fy + y * fh) * H), 0), H - 1), min(max(int((fx + x * fw) * W), 0), W - 1)
+        if lbl[r, c] >= 0: k = ndi.label(lbl == lbl[r, c], np.ones((3, 3)))[0]; lbl[k == k[r, c]] = -1
+    return lbl
+
 def plan_of(path, out_dir, size_mm, plan_path):
     """The judge's plan for this picture (the file given, else object_plan.json in the output folder), or None. It names pieces by the numbers of the piece map, and those come from one reading of the picture; so a
     plan that is used for the first time gets its anchors here: the numbers are read once more, without the plan, and every piece it names is tied to its place (punch.plan_stamp). The stamped copy is the one to keep."""
@@ -612,11 +622,15 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
     t0 = time.time(); op = None if numbers else plan_of(path, out_dir, size_mm, plan) if isinstance(plan, str) else plan; frame = None
     asked_pic = op.get('picture') if isinstance(op, dict) and isinstance(op.get('picture'), dict) else {}
     inside = asked_pic.get('inside') if asked_pic.get('inside') in ('sewn', 'open') else None; a = V.analyse(path, size_mm, inside=inside)      # (inside: what the drawing closes in and that has the colour of the paper round it)
+    gaps_ = [op['anchors'][str(i)][:2] for o in op.get('objects') or [] if isinstance(o, dict) and o.get('type') == 'open' for i in o.get('pieces') or [] if str(i) in op.get('anchors', {})] if isinstance(op, dict) else []
+    if gaps_: op = dict(op, objects=[o for o in op['objects'] if not (isinstance(o, dict) and o.get('type') == 'open')])
     while True:
+        if gaps_: a = dict(a, lbl=cloth_shows(a['lbl'], gaps_, frame))
         lbl = a['lbl']; rgb = [tuple(int(v) for v in x) for x in a['rgb']]; colors = [c for c, _, _ in a['order']]; art = lbl >= 0; M = {c: lbl == c for c in colors}
         lum = {c: 0.299 * rgb[c][0] + 0.587 * rgb[c][1] + 0.114 * rgb[c][2] for c in colors}
         ink = P.line_colour(M, colors, art); role = {P.hexof(rgb[c]): v for c, v in P.ROLE.items()}; say = asked_pic.get('line_colour')
-        if isinstance(say, str): ink = None if say.lower() == 'none' else nearest_colour(say, rgb, colors) or ink      # (the judge sees which colour the lines are drawn in, or that there is none)
+        if isinstance(say, str):                                     # (the judge sees which colour the lines are drawn in, or that there is none)
+            named = nearest_colour(say, rgb, colors); ink = None if say.lower() == 'none' else ink if named is None else named
         edge = PE.find(M, colors, ink, art, asked_pic, rgb)          # the edge of a patch is closed with satin, drawn or not, around what is drawn (patchedge.py)
         if frame or not art.any(): edge = PE.lay(lbl, edge) if edge else None; break
         # the asked size is the size of what is sewn, the border of a patch included, not that of the picture with its margin: the picture is read again at the scale that gives it, and laid into a canvas with a little cloth round the work
@@ -683,7 +697,7 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
     pc, kinds = PM.table(PI, M[ink] if figure else None) if op is None or figure else (comp0, ['colour'] * n0)
     if numbers: return dict(pc=pc, kinds=kinds, dark=M[ink] if ink is not None else np.zeros((H, W), bool), frame=frame)
     if op is None: PM.write(out_dir, lbl, rgb, pc, kinds, ink, PI.get('roles'), [dict(text=w['text'], sure=w['state'], colour=rgb[w['colour']], height_mm=word_sewing(w)['height'], m=np.isin(LL, [k_ for k_, q in enumerate(cells, 1) if q[0] == i])) for i, w in enumerate(words)] + [dict(text='shadow of ' + ' '.join(words[i]['text'] for i in sh['words']), sure='shadow', colour=rgb[sh['colour']], m=sh['S']) for sh in shadows], frame, hexof, edge=edge, shades=a.get('shades_joined') or [], taken_for='outline drawing in one colour; what its lines go round is sewn too, as one ground in ' + hexof(rgb[ic]) if ic is not None else picture['kind'], cloth=a['paper_color'])
-    else: op, plan_lost = P.plan_at(op, pc, n0, M[ink] if ink is not None and isinstance(asked_pic.get('line_colour'), str) else None)
+    else: op, plan_lost = P.plan_at(op, pc, n0, M[ink] if ink is not None else None, changed=isinstance(asked_pic.get('line_colour'), str))
     if op is not None and apart:
         for o in op.get('objects', []):                             # a ground in the line colour that the judge names (dots in a row are not islands: the ground is laid whole and the dots go on it)
             if not isinstance(o, dict) or o.get('base') != 'line_colour': continue
@@ -741,7 +755,7 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
     # ---- the line work: read as strokes, all of it at once. A stroke is an outline where it lies between two things and a
     #      mark where it lies on one. Marks are grouped by the thing they lie on; the outline is one thing.
     mark_id = np.zeros((H, W), np.int32); thin = np.zeros((H, W), bool); run_area = np.zeros((H, W), bool); sep = np.zeros((H, W), bool); sa = sb = terr
-    marks = {}; outline = None; info_ink = {}; left_out = {}; net = line.copy()
+    marks = {}; outline = None; info_ink = {}; left_out = {}; unsure = []; net = line.copy()
     dark = np.zeros((H, W), np.int32)                               # line work that is part of a solid dark area after all (dark on dark): that area, per pixel
     def mark_on(host):
         if host not in marks: marks[host] = add(kind='mark', col=ink, pieces=[], host=host)
@@ -761,6 +775,8 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
         col['of'] = (bx, q0); t = mark_on(host); t['objs'].append(P.moved(col, bx[1].start, bx[0].start)); mark_id[bx][q0] = t['id']; net[bx] &= ~q0
     if net.any():
         LN = read_lines(net, terr, PI['solid'], H, W, *((RO['tag'], RO['front']) if RO else ())); lobjs = LN['objs']; sa, sb, who = LN['sa'], LN['sb'], LN['who']; thin = LN['as_run']; run_area |= thin
+        if RO:                                                      # where the judge's layers and a contour that runs on far straighter say different things: places for a second look
+            nm = RO['names']; fx, fy, fw, fh = frame or (0, 0, 1, 1); unsure = [dict(at=[round((x / W - fx) / fw, 4), round((y / H - fy) / fh, 4)], runs_on=nm.get(a), straighter=nm.get(b)) for x, y, a, b in LN['info'].get('asks') or [] if nm.get(a) and nm.get(b)]
         net &= ~LN['to_ground']; own_id[LN['to_ground']] = terr[LN['to_ground']]
         sep = net & (sa != sb); info_ink = dict(LN['info'], rim_to_solid_mm2=round(float(LN['to_ground'].sum()) / PPM ** 2, 1)); gone = set(); tid = np.zeros(len(lobjs) + 1, np.int32)
         is_mark = np.array([False] + [o['sep'] < 0.5 for o in lobjs]); ml, km = ndi.label(net & is_mark[who])
@@ -1235,9 +1251,17 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
         if i not in memo: memo[i] = False; memo[i] = any(on_ink(j) or (units[i]['col'] != ink and units[j]['col'] == ink) for j in units[i]['deps'])
         return memo[i]
     if outline is not None and outline['id'] in uof:
-        uo = uof[outline['id']]; units[uo]['deps'] = {i for i in range(len(units)) if i != uo and not on_ink(i)}
+        uo = uof[outline['id']]
         for i, u in enumerate(units):
             if things[u['tid']].get('above'): u['deps'].add(uo)
+        # the outline goes over the edges of what it goes round, also of a thing that itself has to wait for a dark ground (the jacket in front of a black tail): the ground is laid with the first stop of the line colour,
+        # the outline with a later one. Only what waits for the outline itself, or lies on it, comes after it
+        om = sep & net; after = {uo}; grew = True
+        for o in units[uo]['objs']:
+            if o['kind'] != 'net': om[o['sl']] |= o['m']
+        while grew: new_ = {i for i, u in enumerate(units) if i not in after and u['deps'] & after}; after |= new_; grew = bool(new_)
+        meets = lambda i: sum(int((om[o['sl']] & o['m']).sum()) for o in units[i]['objs'] if o['kind'] != 'net') >= R('order_overlap_min_mm2') * PPM ** 2
+        units[uo]['deps'] = {i for i in range(len(units)) if i not in after and (not on_ink(i) or (things[units[i]['tid']]['kind'] != 'border' and meets(i)))}
     for i, u in enumerate(units):
         if things[u['tid']]['kind'] == 'border': u['deps'] = {j for j in range(len(units)) if j != i}      # the edge of a patch comes last of all
     stops, broken = schedule(units, ink)
@@ -1309,7 +1333,7 @@ def model(path, out_dir, size_mm, plan=None, force=None, fig=None, numbers=False
     lettering += [dict(text=w['text'], sure='not found', why='the judge says this stands in the picture, but no shapes of it were found: is its place (box) or its colour right?') for w in read_ if w['state'] == 'not found']
     return dict(path=path, lettering=lettering, shape=(H, W), rgb=rgb, colors=colors, ink=ink, art=drawing, things=things, units=units, stops=stops, notes=notes, picture=picture, ink_parts=ink_rows, checks=checks, infos=infos, left_out=left_out, run_area=run_area,
                 layers=layers, fillm=fillm, satm=satm, own_id=own_id, terr=terr, mark_id=mark_id, band=sep, paper=a['paper_color'], role=role, shades=a.get('shades_joined') or [], rim_mm2=a.get('paper_rim_mm2') or 0.0, origin=((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2), times={k_: round(v, 1) for k_, v in times.items()},
-                plan_given=op is not None, frame=frame, lbl=lbl, patch=edge and {k_: edge[k_] for k_ in ('ring', 'clear', 'outside')}, pmap=PI['pmap'], pc=pc, refill=refill, roles=RO)
+                plan_given=op is not None, frame=frame, lbl=lbl, want=np.where(edge['zone'], edge['col'], lbl) if edge else lbl, letters=LL > 0, patch=edge and {k_: edge[k_] for k_ in ('ring', 'clear', 'outside')}, pmap=PI['pmap'], pc=pc, refill=refill, roles=RO, asks=unsure)
 
 # ------------------------------------------------------------------ what was decided, to read and to look at
 KO = dict(fill='타타미', satin='사틴', dot='사틴(점)', strokes='사틴(가지 따라)', run='러닝', none='안 박음')
@@ -1412,7 +1436,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
             if Mo.get('refigure'): fig = Mo['refigure']; force = {}; Mo = model(path, out_dir, size_mm, op, fig=fig)      # (made again as a fill, an object of a satin figure turns the figure into tatami)
         _MODEL[key] = Mo
         Mo['panels'] = sheet(Mo, os.path.join(out_dir, 'layers.jpg')); Mo['vector'] = vector(Mo, os.path.join(out_dir, 'layers.svg'))
-        json.dump(dict(size_mm=[Mo['shape'][1] / PPM, Mo['shape'][0] / PPM], line_colour=hexof(Mo['rgb'][Mo['ink']]) if Mo['ink'] is not None else None, picture=Mo['picture'], things=thing_rows(Mo), line_colour_parts=Mo['ink_parts'], notes=Mo['notes']), open(os.path.join(out_dir, 'things.json'), 'w'), indent=1, ensure_ascii=False)
+        json.dump(dict(size_mm=[Mo['shape'][1] / PPM, Mo['shape'][0] / PPM], line_colour=hexof(Mo['rgb'][Mo['ink']]) if Mo['ink'] is not None else None, picture=Mo['picture'], things=thing_rows(Mo), line_colour_parts=Mo['ink_parts'], junctions_to_look_at=Mo['asks'], notes=Mo['notes']), open(os.path.join(out_dir, 'things.json'), 'w'), indent=1, ensure_ascii=False)
     Mo = _MODEL[key]; H, W = Mo['shape']; rgb, units, things, ink, art = Mo['rgb'], Mo['units'], Mo['things'], Mo['ink'], Mo['art']; geom.init(H, W)
     for u in units:
         for o in u['objs']:
@@ -1471,7 +1495,7 @@ def build(path, out_dir, size_mm, deny=(), plan_path=None):
            f'<inkstitch:collapse_len_mm>{R("no_trim_gap_mm")}</inkstitch:collapse_len_mm></metadata>\n<defs>{sym}</defs>\n'
            f'<use id="origin" xlink:href="#inkstitch_origin" x="{Mo["origin"][0] / PPM:.2f}" y="{Mo["origin"][1] / PPM:.2f}"/>\n' + '\n'.join(doc.out) + '\n</svg>\n')
     open(os.path.join(out_dir, 'design.svg'), 'w').write(svg)
-    np.savez_compressed(os.path.join(out_dir, 'labels.npz'), lbl=Mo['lbl'].astype(np.int16), rgb=np.array(rgb, np.uint8)); np.save(os.path.join(out_dir, 'art.npy'), art); np.save(os.path.join(out_dir, 'runs.npy'), Mo['run_area']); np.save(os.path.join(out_dir, 'layers.npy'), np.stack([Mo['layers'], Mo['layers']]))
+    np.savez_compressed(os.path.join(out_dir, 'labels.npz'), lbl=Mo['lbl'].astype(np.int16), want=Mo['want'].astype(np.int16), letters=Mo['letters'], rgb=np.array(rgb, np.uint8)); np.save(os.path.join(out_dir, 'art.npy'), art); np.save(os.path.join(out_dir, 'runs.npy'), Mo['run_area']); np.save(os.path.join(out_dir, 'layers.npy'), np.stack([Mo['layers'], Mo['layers']]))
     np.save(os.path.join(out_dir, 'types.npy'), np.stack([Mo['fillm'], Mo['satm']])); np.save(os.path.join(out_dir, 'things.npy'), np.stack([Mo['own_id'], Mo['terr'], Mo['mark_id']]))
     np.save(os.path.join(out_dir, 'parts.npy'), Mo['pmap']); np.save(os.path.join(out_dir, 'pieces.npy'), Mo['pc'])
     np.save(os.path.join(out_dir, 'connectors.npy'), np.array(conns + [None], dtype=object), allow_pickle=True)
