@@ -18,15 +18,27 @@ def _ranks(n):
     """Which of n places in a row is taken first, second, ... so that they are spread evenly at any time: steps of the golden section round a circle"""
     out = np.empty(n, int); out[np.arange(n)] = np.argsort((np.arange(1, n + 1) * 0.6180339887498949) % 1.0) + 1; return out
 
+def rim_of(q, step=6):
+    """Points of the edge of a shape, one every `step` px"""
+    return np.vstack([c[::step, 0, :].astype(float) for c in cv2.findContours(q.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)[0]])
+
+def can_grow_from(q, rim, C):
+    """From which of the places C (n, 2) the rows of a shape can run out: it lies outside the shape, fan_middle_out_mm from it or more, and the shape is seen from there within fan_widest_deg. A shape that bends round the place, as the outer petals
+    of a flower lie round its middle, may reach further round it: its near edge is everywhere about as far off (fan_round_ratio), so all rows cross it steeply. -> mask"""
+    C = np.atleast_2d(np.asarray(C, float)); h, w = q.shape; x, y = np.round(C[:, 0]).astype(int), np.round(C[:, 1]).astype(int); on = (x >= 0) & (x < w) & (y >= 0) & (y < h); inside = np.zeros(len(C), bool); inside[on] = q[y[on], x[on]]
+    d = rim[None] - C[:, None]; r = np.hypot(d[..., 0], d[..., 1]); t = np.sort(np.arctan2(d[..., 1], d[..., 0]), 1); seen = 2 * np.pi - np.maximum(np.diff(t, axis=1).max(1), t[:, 0] + 2 * np.pi - t[:, -1]); ok = ~inside & (r.min(1) >= R('fan_middle_out_mm') * PPM - 1); fine = ok & (seen <= np.radians(R('fan_widest_deg')))
+    for k in np.flatnonzero(ok & ~fine & (seen <= np.radians(R('fan_round_deg')))):
+        b = ((np.arctan2(d[k, :, 1], d[k, :, 0]) + np.pi) / np.radians(6)).astype(int); near = np.full(b.max() + 1, np.inf); np.minimum.at(near, b, r[k]); near = near[np.isfinite(near)]; fine[k] = np.percentile(near, 90) <= R('fan_round_ratio') * np.percentile(near, 10)
+    return fine
+
 def polar(q, C):
-    """Every cell of the shape as (distance, angle) from the place the rows run out from. That place is moved back, away from the shape, if it lies in it or so near that the rows would turn all ways.
+    """Every cell of the shape as (distance, angle) from the place the rows run out from. That place is moved back, away from the shape, if they cannot run out from there (can_grow_from).
     -> place, axis (unit vector from there to the shape), distances, angles"""
-    ys, xs = np.nonzero(q); p = np.stack([xs, ys], 1).astype(float); m = p.mean(0); C = np.asarray(C, float); a = _unit(m - C) if np.hypot(*(m - C)) > 1 else np.array([1.0, 0.0])
-    for _ in range(400):
-        d = p - C; r = np.hypot(*d.T); f = np.arctan2(a[0] * d[:, 1] - a[1] * d[:, 0], d @ a)
-        if r.min() >= R('fan_middle_out_mm') * PPM and np.ptp(f) <= np.radians(R('fan_widest_deg')): break
-        C = C - a * PPM / 2
-    return C, a, r, f
+    ys, xs = np.nonzero(q); p = np.stack([xs, ys], 1).astype(float); m = p.mean(0); C = np.asarray(C, float); a = _unit(m - C) if np.hypot(*(m - C)) > 1 else np.array([1.0, 0.0]); rim = rim_of(q)
+    if not can_grow_from(q, rim, C)[0]:
+        back = C - a * (np.arange(1, 401) * PPM / 2)[:, None]; k = np.flatnonzero(can_grow_from(q, rim, back)); C = back[k[0]] if len(k) else back[-1]
+    v = p - C; z = (v[:, 0] + 1j * v[:, 1]) / np.maximum(np.hypot(*v.T), 1e-9); t = np.sort(np.angle(z[::7])); gap = np.diff(np.concatenate([t, [t[0] + 2 * np.pi]])); o = int(gap.argmax()); mid = t[o] + gap[o] / 2 + np.pi; a = np.array([np.cos(mid), np.sin(mid)])      # (the axis: the middle of what is seen of it)
+    return C, a, np.hypot(*v.T), np.arctan2(a[0] * v[:, 1] - a[1] * v[:, 0], v @ a)
 
 KEEP = None
 STEP = 4                                                            # (px of the canvas between two places where the picture is asked which way it runs)
@@ -49,12 +61,13 @@ def said_by_marks(q, way):
     if (w > 0).mean() < 0.3: return None
     return np.stack([X - x0, Y - y0], 1).astype(float), v / np.maximum(np.abs(v), 1e-6), w
 
-def middle(marks, said=None):
-    """The place the marks of a shape come from: the one they point at best (mean of the squared sine). said: the place somebody named: it is kept if the marks do not plainly speak against it. -> place, degrees off, degrees off of the said one, degrees off if all ran side by side"""
+def middle(marks, said=None, q=None):
+    """The place the marks of a shape come from: the one they point at best (mean of the squared sine) of all those its rows can run out from (q: the shape; can_grow_from: a bent petal is best explained by a place in its own middle, and rows from there cross each
+    other). said: the place somebody named: it is kept if the marks do not plainly speak against it. -> place, degrees off, degrees off of the said one, degrees off if all ran side by side"""
     p, z, w = marks; k = np.random.default_rng(0).permutation(len(p))[:500]; p, z, w = p[k], z[k], w[k]; m = np.average(p, axis=0, weights=w); size = 2 * float(np.sqrt(np.average(((p - m) ** 2).sum(1), weights=w)))
     def off(C): u = p[None] - C[:, None]; c = (u[..., 0] + 1j * u[..., 1]) ** 2; c /= np.maximum(np.abs(c), 1e-6); return ((1 - (c * z.conj()[None]).real) / 2 * w[None]).sum(1) / w.sum()
-    deg = lambda e: float(np.degrees(np.arcsin(np.sqrt(max(float(e), 0))))); an = np.radians(np.arange(0, 360, 5)); C = (m + size * np.array([0.7, 0.85, 1, 1.25, 1.5, 2, 2.7, 3.6, 5, 8, 15])[:, None, None] * np.stack([np.cos(an), np.sin(an)], 1)[None]).reshape(-1, 2); e = off(C); best = C[int(e.argmin())]
-    for h in (0.12, 0.05, 0.02): g = np.stack(np.meshgrid(np.arange(-3, 4), np.arange(-3, 4)), -1).reshape(-1, 2) * h * float(np.hypot(*(best - m))); e = off(best + g); best = best + g[int(e.argmin())]
+    deg = lambda e: float(np.degrees(np.arcsin(np.sqrt(max(float(e), 0))))); an = np.radians(np.arange(0, 360, 5)); C = (m + size * np.array([0.7, 0.85, 1, 1.25, 1.5, 2, 2.7, 3.6, 5, 8, 15])[:, None, None] * np.stack([np.cos(an), np.sin(an)], 1)[None]).reshape(-1, 2); rim = None if q is None else rim_of(q); far = lambda C, e: e if q is None else np.where(can_grow_from(q, rim, C), e, 9.0); e = far(C, off(C)); best = C[int(e.argmin())]
+    for h in (0.12, 0.05, 0.02): g = np.stack(np.meshgrid(np.arange(-3, 4), np.arange(-3, 4)), -1).reshape(-1, 2) * h * float(np.hypot(*(best - m))); e = far(best + g, off(best + g)); best = best + g[int(e.argmin())]
     side = off(m + 1e6 * np.stack([np.cos(an), np.sin(an)], 1)); return best, deg(e.min()), None if said is None else deg(off(np.asarray(said, float)[None])[0]), deg(side.min())
 
 def follow(q, C, a, marks, keep):
@@ -188,7 +201,11 @@ def lay(q, C, s=None, marks=None):
         long_ = np.clip(np.sqrt(8 * R('fan_bend_off_mm') * PPM / np.maximum(bend, 1e-6)), 0.45 * L, L); run = np.concatenate([[0.0], np.cumsum(d / long_[1:])]) if len(P) > 1 else np.zeros(1)
         at = np.arange(np.ceil(0.3 - f), np.floor(run[-1] - 0.3 - f) + 1) + f; return P[np.unique(np.concatenate([[0], np.searchsorted(run, at).clip(0, len(g) - 1), [len(g) - 1]]).astype(int))]
     strips, links = parts(rw, s); room = ndi.binary_dilation(np.pad(q, 6), iterations=2); there, back = (_sewn(strips, *route(strips, links, turn), needle, room, L) for turn in (False, True))
-    return dict(path=there[0], back=back[0], first=back[1], last=there[1], strips=len(strips), rows=len(rw)) if len(there[0]) > 2 and len(back[0]) > 2 else None
+    if len(there[0]) <= 2 or len(back[0]) <= 2: return None
+    on = np.zeros(q.shape, np.uint8)                                # does the thread cover it? (rows from a place that does not suit the shape cross each other in one place and leave another bare)
+    for p in (there[0],): cv2.polylines(on, [np.round(p * 8).astype(np.int32).reshape(-1, 1, 2)], False, 1, max(int(round(R('fan_covers_mm') * PPM)), 1), cv2.LINE_8, 3)
+    inn = ndi.binary_erosion(q, iterations=3); bare = float(ndi.binary_opening(inn & (on == 0)).sum()) / max(int(inn.sum()), 1)
+    return dict(path=there[0], back=back[0], first=back[1], last=there[1], strips=len(strips), rows=len(rw), bare=bare) if bare <= R('fan_bare_share') else None
 
 class Ground:
     """What the thread passes over inside the shape: rows that are sewn later hide it, rows that are sewn already show it unless it runs along them"""

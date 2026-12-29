@@ -33,16 +33,19 @@ def areas_of(q):
     dot = ~by & (sz >= R('blob_min_mm2') * PPM ** 2) & (ln ** 2 <= 2 * sz); ok = (by & (ln < R('dark_line_min_mm') * PPM)) | dot; ok[0] = False; return core | ok[lab]
 
 def merged(reg, mine, line, cloth):
-    """Places of the line colour that are no areas but the lines on both sides of a tip run into one: no broader than two lines beside each other, short, with cloth all round them but where the lines come in from one side.
-    mine: the numbers of the areas in the line colour. -> those that are such a point"""
-    sk = skeletonize(line); w0 = 2 * float(np.median(edt(line)[sk])) if sk.any() else 0.0; out = []; box = ndi.find_objects(reg); H, W = reg.shape
+    """Places of the line colour that are no areas but lines that run together. Where two veins meet at a sharp angle they are, side by side, as broad as both of them for a while: no broader than that (`grain_meet_ratio`), short, and at least
+    three lines leave it. And the lines on both sides of a tip that run into one: no broader than two lines beside each other, short, with cloth all round them but where the lines come in from one side.
+    mine: the numbers of the areas in the line colour. -> those that are such a place"""
+    sk = skeletonize(line); w0 = 2 * float(np.median(edt(line)[sk])) if sk.any() else 0.0; out = []; box = ndi.find_objects(reg); H, W = reg.shape; far = int(1.6 * PPM)
     for i in mine:
         sl = box[i - 1] if 0 < i <= len(box) else None
         if sl is None or max(v.stop - v.start for v in sl) > R('grain_tip_mm') * PPM * 1.5: continue
-        b = tuple(slice(max(v.start - 4, 0), min(v.stop + 4, n)) for v, n in zip(sl, (H, W))); q = reg[b] == i
-        if 2 * float(edt(np.pad(q, 1)).max()) > 2.3 * w0: continue
-        rim = (cv2.dilate(q.astype(np.uint8), _K3) > 0) & ~q; on = rim & line[b]; free = rim & cloth[b]
-        if not on.any() or free.sum() < 0.4 * rim.sum(): continue
+        b = tuple(slice(max(v.start - far - 4, 0), min(v.stop + far + 4, n)) for v, n in zip(sl, (H, W))); q = reg[b] == i; ln = line[b]; d = edt(np.pad(q | ln, 1))[1:-1, 1:-1]; broad_ = 2 * float(d[q].max()); dq = edt(~q); rim = (dq > 0) & (dq < 1.5); on = rim & ln
+        if not on.any(): continue
+        lab, k = ndi.label(ln & (dq <= far), _K3); at = sk[b] & (dq > 0.6 * PPM) & (lab > 0); arms = sorted((2 * float(np.median(d[at & (lab == j)])) for j in np.unique(lab[on]) if (at & (lab == j)).any()), reverse=True)      # (the lines that leave it, how broad each of them is a little farther on)
+        if len(arms) >= 3 and broad_ <= R('grain_meet_ratio') * (arms[0] + arms[1]): out.append(int(i)); continue
+        free = rim & cloth[b]
+        if 2 * float(edt(np.pad(q, 1)).max()) > 2.3 * w0 or free.sum() < 0.4 * rim.sum(): continue
         ys, xs = np.nonzero(q); m = np.array([xs.mean(), ys.mean()]); ys, xs = np.nonzero(on); v = np.stack([xs, ys], 1) - m; v = v / np.maximum(np.hypot(*v.T), 1e-6)[:, None]; u = _unit(v.mean(0))
         if float((v @ u).min()) > 0.0: out.append(int(i))           # (all lines come in within a half circle: an eye on the contour has them on both sides)
     return out
@@ -505,7 +508,26 @@ def within(sk, box):
     k = np.ones((3, 3), np.float32); cross = sk & (cv2.filter2D(sk.astype(np.uint8), cv2.CV_16S, k, borderType=cv2.BORDER_CONSTANT) > 3); arms, n = ndi.label(sk & ~(cv2.dilate(cross.astype(np.uint8), _K3) > 0), _K3); inside = np.ones(n + 1, bool); inside[0] = False
     inside[np.unique(arms[~box])] = False; got = inside[arms]; return got | (sk & (arms == 0) & (cv2.dilate(got.astype(np.uint8), geom.ell(0.5)) > 0) & box)
 
-def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None, kin=()):
+def fades(pc, col, rgb):
+    """A petal that goes over from one tone into the next is two or three areas of the map and one petal all the same: pieces in tones near each other (`grain_fade_de`) that border on each other without a line between them, along at least
+    `grain_fade_share` of what the smaller one is broad. -> {piece: all pieces of its petal, the largest first}"""
+    if rgb is None: return {}
+    lab = cv2.cvtColor(np.float32([[np.asarray(rgb[c], float) / 255 if c >= 0 else (0, 0, 0) for c in col]]), cv2.COLOR_RGB2LAB)[0]; n = len(col); sz = np.bincount(pc.ravel(), minlength=n); by = {}
+    for a, b in ((pc[:, :-1], pc[:, 1:]), (pc[:-1], pc[1:])):
+        m = (a != b) & (a > 0) & (b > 0) & (col[a] != col[b]); k, c = np.unique(np.minimum(a[m], b[m]).astype(np.int64) * n + np.maximum(a[m], b[m]), return_counts=True)
+        for v, w in zip(k, c): by[int(v)] = by.get(int(v), 0) + int(w)
+    top = {}
+    def root(i):
+        while top.get(i, i) != i: i = top[i]
+        return i
+    for v, w in by.items():
+        i, j = divmod(v, n)
+        if np.hypot(*(lab[i] - lab[j])[1:]) ** 2 + (lab[i] - lab[j])[0] ** 2 <= R('grain_fade_de') ** 2 and w / 1.27 >= R('grain_fade_share') * np.sqrt(min(sz[i], sz[j])): top[root(i)] = root(j)      # (1.27: steps of the pixels to the length of the edge)
+    all_ = {}
+    for i in {k for v in by for k in divmod(v, n)}: all_.setdefault(root(i), []).append(i)
+    return {i: sorted(v, key=lambda k: -sz[k]) for v in all_.values() if len(v) > 1 for i in v}
+
+def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None, kin=(), rgb=None):
     """The places of the picture whose lines are left out, divided into the pieces that grow there.
     M: the colours of the picture; ink: the line colour; marks: colours that are nothing but drawn lines (layers: lit, pens); free: what may be divided at all (no lettering); op: the plan, its places in shares of this canvas; ground: the
     colour of a patch's plate (it stays what it is unless somebody speaks about it); fits: mask of a piece -> can one column of satin be sewn over it?; kin: colours that draw lines somewhere in the picture (marks are numbers of their own for
@@ -593,7 +615,10 @@ def divide(M, colors, ink, marks, art, free, op, gap_mm, ground=None, fits=None,
     if drawn.any() and (on_top or all_top):                         # lines that are to be seen: they lie on top of the pieces they part, or of the grain they are, as they are drawn. (A piece reaches under them, like every surface under its outline; what has grown together over a line is one piece all the same)
         top_ = tops(); ix = edt(~top_[pc], return_distances=False, return_indices=True) if top_[pc].any() else None
         if ix is not None: d_ = np.hypot(ix[0] - np.arange(H)[:, None], ix[1] - np.arange(W)[None]); back = drawn & (d_ <= wide); pc = np.where(back, 0, pc)
-    return dict(fan=broad(ids, told, from_(), fl, pc, set(ways)), shut=shut, split=split, piece=pc, col=col, flow=fl, line=out, num=apart(pc, col), told={k: [i for i in ids if told[i] == k + 1] for k in {int(told[i]) - 1 for i in ids} if k >= 0}, veined=set(ways), pieces=len(ids), cuts=len(cuts), ends=ends, veins=round(sum(G.ln[i] for i in G.done) / PPM, 1), gone=(out | go) & (pc == 0) & ~back)
+    petal = fades(pc, col, rgb)
+    for i, v in petal.items():                                      # (all of it grows one way: that of its largest part)
+        if i != v[0] and i in fl and v[0] in fl and i not in ways: fl[i][1] = fl[v[0]][1]
+    return dict(petal=petal, over=back, fan=broad(ids, told, from_(), fl, pc, set(ways)), shut=shut, split=split, piece=pc, col=col, flow=fl, line=out, num=apart(pc, col), told={k: [i for i in ids if told[i] == k + 1] for k in {int(told[i]) - 1 for i in ids} if k >= 0}, veined=set(ways), pieces=len(ids), cuts=len(cuts), ends=ends, veins=round(sum(G.ln[i] for i in G.done) / PPM, 1), gone=(out | go) & (pc == 0) & ~back)
 
 def points(pcs):
     """A point well inside every piece, in px -> {piece: (x, y)}"""
@@ -659,10 +684,23 @@ def _whole(q, one_column):
     ys, xs = np.nonzero(q); y0, x0 = int(ys.min()), int(xs.min()); c = q[y0:int(ys.max()) + 1, x0:int(xs.max()) + 1]; key = (c.shape, hash(c.tobytes()))
     if key not in _done:
         if len(_done) > 4000: _done.clear()
-        _done[key] = one_column(np.pad(c, 4), least=R('satin_min_draw_mm'), limit=R('grain_most_mm'), off=_off(c), swell=R('grain_swell_ratio'))
+        _done[key] = one_column(np.pad(c, 4), least=R('satin_min_draw_mm'), limit=R('grain_most_mm'), off=_off(c), swell=R('grain_swell_ratio'), bridge=max(R('column_off_max_mm2'), R('grain_notch_share') * float(c.sum()) / PPM ** 2))
     col, why = _done[key]
     if col is None: return None, why
     d = np.array([x0 - 4, y0 - 4], float); return dict(col, L=np.asarray(col['L'], float) + d, R=np.asarray(col['R'], float) + d), None
+
+def seen(o, vis, over, SG):
+    """A column under drawn lines that are sewn on top of it ends where they meet: beyond that nothing of it is to be seen but the ends of its stitches beside the line. grain_under_mm of it stay under the lines as the seam, as far as they cover it there.
+    vis: what is to be seen of the piece, over: the lines on top (masks, the column's own places) -> the column, None if nothing of it is to be seen"""
+    L, Rr = (np.asarray(v, float) for v in o.get('full') or (o['L'], o['R'])); C = (L + Rr) / 2; s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(C, axis=0).T))])
+    if s[-1] < 1e-6: return o
+    n = max(int(s[-1] / 1.0), 8); t = np.linspace(0, s[-1], n + 1); A, B = _at(L, s, t), _at(Rr, s, t); u = np.linspace(0.1, 0.9, 9)[None, :, None]; p = np.round(A[:, None] * (1 - u) + B[:, None] * u).astype(int); H, W = over.shape; at = lambda m: m[p[..., 1].clip(0, H - 1), p[..., 0].clip(0, W - 1)]
+    bare = np.flatnonzero(at(vis).any(1)); hid = at(over | vis).all(1); k = int(R('grain_under_mm') * PPM / (s[-1] / n))
+    if not len(bare): return None
+    a, b = int(bare[0]), int(bare[-1])
+    for _ in range(k): a -= a > 0 and hid[a - 1]; b += b < n and hid[b + 1]
+    if a == 0 and b == n: return o
+    a, b = t[a], t[b]; m = (s > a) & (s < b); q = lambda P_: np.vstack([_at(P_, s, [a]), P_[m], _at(P_, s, [b])]); new = SG.obj(q(L), q(Rr)); return dict(o, **{k_: new[k_] for k_ in ('c', 'L', 'R', 'width', 'length', 'poly', 'full')})
 
 def sew(q, way, one_column, SG, veined=False, middle=None):
     """The columns of one piece (crop q). way: the way it grows, foot to tip; veined: that is the way of its veins, and the stitches lie along them; middle: the place its stitches run out from (`broad`): a satin only where its

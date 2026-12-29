@@ -60,7 +60,7 @@ def whole(pic, err):
     for f, ok in PICTURE:
         if pic.get(f) is not None and pic[f] not in ok: err('picture', f'{f}: one of {", ".join(ok)}')
     for f in ('line_colour', 'edge_colour', 'cloth'):
-        if pic.get(f) is not None and not colour(pic[f]) and not (f == 'line_colour' and pic[f] == 'none'): err('picture', f'{f}: "#rrggbb"' + (' or "none"' if f == 'line_colour' else ''))
+        if pic.get(f) is not None and not colour(pic[f]) and not (f != 'edge_colour' and pic[f] == 'none'): err('picture', f'{f}: "#rrggbb"' + (' or "none"' if f != 'edge_colour' else ''))
 
 def cuts_ok(cuts, err):
     if not isinstance(cuts, list) or not all(isinstance(c, list) and len(c) >= 2 and all(spot(p) for p in c) for c in cuts): err('cuts', '[[[x, y], [x, y], ...], ...]: lines of two points or more, shares of the width and height, 0..1')

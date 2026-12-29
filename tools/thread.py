@@ -57,17 +57,18 @@ def lamp(rgb, phi, u):
     most light where it lies square to the light, and has its shine where the light leaves it towards the eye: on the cone round the thread that the light came in by. Seen from above.
       l = angle of the light out of the plane square to the thread;   brightness = colour * cos l + sheen * exp(-(l + u)^2 / 2 b^2)
     Half of the light in a room comes from one side and half from everywhere (lamp_share): threads that lie another way look lighter or darker, not black and white. The mean over all directions is the colour of the thread itself.
-    What shines is dyed too: only a part of the shine (sheen_white_share) has the colour of the lamp, the rest that of the thread, so a blue ground stays blue.
+    What shines is dyed too: only a part of the shine (sheen_white_share) has the colour of the lamp, the rest that of the thread, so a blue ground stays blue (and a black one, whose hue is chance, stays black).
     (research_notes: light_fields_and_tools.md, NU5 and LT-i8)"""
     tilt, az, b = (math.radians(R(k)) for k in ('lamp_tilt_deg', 'lamp_from_deg', 'sheen_spread_deg')); q = np.linspace(0, np.pi, 180, endpoint=False)
     f = lambda ph, sl: np.arcsin(np.clip(math.sin(tilt) * np.cos(ph - az) * np.cos(sl) + math.cos(tilt) * np.sin(sl), -1, 1)); shine = lambda l, sl: np.exp(-(l + sl) ** 2 / (2 * b * b)); l0 = f(q, 0 * q); d0, s0 = np.cos(l0).mean(), shine(l0, 0 * q).mean()
     l = f(phi, u); k = R('lamp_share'); sky = 0.5 + 0.5 * np.cos(2 * u)      # (a slope sees less of the light that comes from everywhere)
-    own = _lin(rgb); gloss = R('sheen') * k * (R('sheen_white_share') + (1 - R('sheen_white_share')) * own / max(float(own.max()), 1e-3)); base = np.maximum(own - gloss * s0, 0.5 * own)      # (the shine is part of the colour one sees; a dark thread keeps half of its own)
+    own = _lin(rgb); gloss = R('sheen') * k * (R('sheen_white_share') + (1 - R('sheen_white_share')) * (own + 0.01) / (float(own.max()) + 0.01) * min(float(own.max()) / 0.01, 1.0)); base = np.maximum(own - gloss * s0, 0.5 * own)      # (the shine is part of the colour one sees; a dark thread keeps half of its own)
     return _srgb(base * (k * np.cos(l) / d0 + (1 - k) * sky)[..., None] + gloss * shine(l, u)[..., None])
 
 def draw(runs, colours, img, S, x0=0.0, y0=0.0):
     """runs: threads(...); colours: rgb per stop; img: the cloth (RGB, uint8), S px of it to one px of the canvas, its corner at (x0, y0) of the canvas. Drawn in place.
-    Every stitch is a low arch: it leaves the cloth at one needle point and dives into it at the next. It dives steeply where the thread turns back (the edge of a satin), hardly where it goes on (the points within a row of tatami)"""
+    Every stitch is a low arch: it leaves the cloth at one needle point and dives into it at the next. A stitch between two turns of the thread stands up (a satin, edge to edge); one that a needle point within its row holds
+    down lies flat, also the last one of a row of tatami (drawn as an arch it showed combs of light and dark along the edge of every dark fill, which no fabric has)"""
     H, W = img.shape[:2]; tw = max(2, int(round(R('thread_width_mm') * PPM * S))); sh = 3; f = 1 << sh; nph, nu = 90, 13; um = math.radians(40); tab = {}
     grid = np.meshgrid(np.arange(nph) * math.pi / nph * 2, np.linspace(-um, um, nu), indexing='ij')
     for (ci, A, B), (_, _, Q) in zip(laid(runs), runs):
@@ -77,7 +78,7 @@ def draw(runs, colours, img, S, x0=0.0, y0=0.0):
         T = tab[c]; A, B = (A - np.array([x0, y0])) * S, (B - np.array([x0, y0])) * S; k = (np.maximum(A[:, 0], B[:, 0]) > -20) & (np.minimum(A[:, 0], B[:, 0]) < W + 20) & (np.maximum(A[:, 1], B[:, 1]) > -20) & (np.minimum(A[:, 1], B[:, 1]) < H + 20)
         for i in np.flatnonzero(k):
             a, b = A[i], B[i]; ph = int(round(math.atan2(-(b[1] - a[1]), b[0] - a[0]) / (2 * math.pi) * nph)) % nph; mm = ln[i] / PPM
-            rise = lambda t: math.atan(4 * min(R('stitch_rise_mm') if t else R('stitch_rise_in_row_mm'), 0.12 * mm) / max(mm, 0.3)); u0, u1 = rise(back[i]), -rise(back[i + 1])      # (slope at the start, up; at the end, down)
+            rise = lambda t: math.atan(4 * min(R('stitch_rise_mm') if t else R('stitch_rise_in_row_mm'), 0.12 * mm) / max(mm, 0.3)); up = rise(back[i] and back[i + 1]); u0, u1 = up, -up      # (slope at the start, up; at the end, down)
             m = 1 if mm < 1.0 else min(max(int(round(mm / 0.6)), 3), 12); ia, ib = (int(round(a[0] * f)), int(round(a[1] * f))), (int(round(b[0] * f)), int(round(b[1] * f)))
             v = [T[ph, int(round((max(-um, min(um, u0 + (u1 - u0) * (j + 0.5) / m)) + um) / (2 * um) * (nu - 1)))] for j in range(m)]; mid = np.mean(v, 0); cv2.line(img, ia, ib, tuple(int(x) for x in mid * 0.62), tw + 2, cv2.LINE_AA, sh)
             for j in range(m): p, q = a + (b - a) * j / m, a + (b - a) * (j + 1) / m; cv2.line(img, (int(round(p[0] * f)), int(round(p[1] * f))), (int(round(q[0] * f)), int(round(q[1] * f))), tuple(int(x) for x in v[j]), tw, cv2.LINE_AA, sh)

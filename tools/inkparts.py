@@ -351,7 +351,8 @@ def strips(L):
     """What of a colour is narrower than `dark_line_max_mm`: (mask, its skeleton, points, branches, the branch each pixel belongs to, distance to the edge of L); mask None if there is nothing"""
     T = L & ~(cv2.dilate(_opened(L, R('dark_line_max_mm')).astype(np.uint8), _ell(0.5)) > 0)
     if not T.any(): return (None,) * 6
-    sk = skeletonize(T); xy, _, br = ST.trace(sk); own = np.zeros(L.shape, np.int32); d = cv2.distanceTransform(np.pad(L.astype(np.uint8), 1), cv2.DIST_L2, 5)[1:-1, 1:-1]
+    sk = skeletonize(T); xy, nd, br = ST.trace(sk); own = np.zeros(L.shape, np.int32); d = cv2.distanceTransform(np.pad(L.astype(np.uint8), 1), cv2.DIST_L2, 5)[1:-1, 1:-1]
+    for b in br: b['free'] = [b[e] >= 0 and nd[b[e]]['kind'] == 'end' for e in 'ab']
     for i, b in enumerate(br, 1): q = xy[b['pix']]; own[q[:, 1], q[:, 0]] = i
     ix = ndi.distance_transform_edt(own == 0, return_distances=False, return_indices=True); return T, sk, xy, br, np.where(T, own[ix[0], ix[1]], 0), d
 
@@ -409,12 +410,33 @@ def lines_on_dark(L, D):
     if not on.any(): return on
     lab, k = ndi.label(L & ~on, _K3); by = np.unique(lab[(cv2.dilate(on.astype(np.uint8), _K3) > 0) & (lab > 0)]); dark, broad = _edge(L, lab, k, D, wide); stay = np.zeros(k + 1, bool); stay[by] = (dark[by] >= R('dark_line_edge_share')) & (broad[by] >= s / 2); stay[1:] &= np.atleast_1d(ndi.maximum(d, lab, range(1, k + 1))) * 2 / PPM <= R('detail_on_top_max_mm') if k else True; return ground_between(on | stay[lab], L, D)
 
-def lines_drawn(L, broad, drawn=None):
+def ends_free(L, T, xy, br, own, d, drawn):
+    """The strips (strips(L)) that are even in width and run out in the middle of a surface of another colour: that is how a drawn line ends. The tip of an area gets thinner all along; what is left of a surface between two lines opens into it
+    at one end and closes at the other, between the lines. And it comes from an area: what it hangs on is line_swell_ratio times as broad as the strip (the thin arm of a bold stroke is a part of that stroke). drawn: the broad places of the
+    drawing. -> bool per branch (0: none)"""
+    out = np.zeros(len(br) + 1, bool); H, W = L.shape; fat = _opened(L, R('dark_line_max_mm'))
+    if not fat.any(): return out
+    lab, k = ndi.label(fat, _K3); mean = np.bincount(lab.ravel(), minlength=k + 1) / np.maximum(np.bincount(lab[skeletonize(fat)], minlength=k + 1), 1) / PPM; core = cv2.dilate(fat.astype(np.uint8), _ell(1.0)) > 0; r = int(round(R('line_end_round_mm') * PPM)); yy, xx = np.mgrid[-r:r + 1, -r:r + 1]; disc = np.hypot(xx, yy) <= r
+    for i, b in enumerate(br, 1):
+        p = xy[b['pix']]; w = 2 * d[p[:, 1], p[:, 0]] / PPM; n = len(p)
+        if n < R('dark_line_min_mm') * PPM or n < 8 * np.median(w) * PPM: continue
+        m = float(np.median(w[2:-2]))
+        if np.percentile(w[2:-2], 90) > R('line_even_ratio') * m or np.percentile(w[2:-2], 10) < m / R('line_even_ratio') ** 2: continue
+        for e, o, free in zip((p[0], p[-1]), (p[-1], p[0]), b['free']):
+            if not free or core[e[1], e[0]]: continue
+            c = lab[max(o[1] - 2 * r, 0):o[1] + 2 * r + 1, max(o[0] - 2 * r, 0):o[0] + 2 * r + 1]
+            if not (mean[np.unique(c)][1 if c.min() == 0 else 0:] >= R('line_swell_ratio') * m).any(): continue
+            y0, x0 = e[1] - r, e[0] - r; a, c = slice(max(y0, 0), min(y0 + 2 * r + 1, H)), slice(max(x0, 0), min(x0 + 2 * r + 1, W)); z = disc[a.start - y0:a.stop - y0, c.start - x0:c.stop - x0]; f = ~L[a, c] & z
+            if f.sum() >= 0.6 * disc.sum() and drawn[a, c][f].mean() >= 0.85: out[i] = True; break
+    return out
+
+def lines_drawn(L, broad, drawn=None, art=None):
     """The lines of a colour: a drawing can be made with several pens - cream veins, and a dark contour round every petal. First the pieces that are nothing but lines. Hardly anything of such a piece is as wide as `thin_satin_below_mm`; it is
     `dark_line_min_mm` long or longer and four times as long as it is wide; and along a fair part of its edge (`pen_line_edge_share`) it borders on something broad: what is left of a petal between two veins is as narrow,
     but it has lines on both of its sides. broad: where the drawing, or the cloth, is wider than a line.
     Then (drawn: the broad places of the drawing alone) the lines that hang on an area of their own colour, a cream line along a black belt that starts at a cream petal: narrower than `dark_line_max_mm`, as long as that asks
-    for, broad things on both sides (`dark_line_edge_share`), and one of them drawn: a thin tip that stands out over the cloth is no line. -> mask"""
+    for, broad things on both sides (`dark_line_edge_share`), and one of them drawn: a thin tip that stands out over the cloth is no line. A line that runs out in the middle of a surface of another colour is drawn on that surface, however
+    near its neighbours are at the root (ends_free): two veins that come out of the dark behind a petal have only a wedge of the petal between them there. -> mask"""
     lab, k = ndi.label(L, _K3); none = np.zeros(L.shape, bool)
     if not k: return none
     area = np.bincount(lab.ravel(), minlength=k + 1).astype(float); core = np.bincount(lab[_opened(L, R('thin_satin_below_mm'))], minlength=k + 1); ln = np.bincount(lab[skeletonize(L)], minlength=k + 1).astype(float)
@@ -426,7 +448,7 @@ def lines_drawn(L, broad, drawn=None):
     if drawn is not None and (~ok[1:]).any():
         T, sk, xy, br, own, d = strips(L & ~out)
         if T is not None:
-            a, b_ = _edge(L, own, len(br), broad & ~L, drawn & ~L); hit = ((a >= R('dark_line_edge_share')) & (b_ >= R('pen_line_edge_share')))[own] & T; lab, k = ndi.label(hit, _K3); ln = np.bincount(lab[sk & hit], minlength=k + 1) / PPM
+            a, b_, c_ = _edge(L, own, len(br), broad & ~L, drawn & ~L, art & ~L if art is not None else broad & ~L); hit = (((a >= R('dark_line_edge_share')) | (c_ >= R('dark_line_edge_share')) & ends_free(L, T, xy, br, own, d, drawn)) & (b_ >= R('pen_line_edge_share')))[own] & T; lab, k = ndi.label(hit, _K3); ln = np.bincount(lab[sk & hit], minlength=k + 1) / PPM
             mid = np.zeros(k + 1); mid[1:] = np.atleast_1d(ndi.median(d, np.where(sk, lab, 0), range(1, k + 1))) * 2 / PPM if k else 0; ok = (ln >= R('dark_line_min_mm')) & (ln >= 4 * mid); ok[0] = False; out |= ok[lab]; long += float(ln[ok].sum()) * PPM
     return out if long >= R('pen_line_least_mm') * PPM else none      # (one short piece is a crumb of the colour, not a pen)
 

@@ -942,7 +942,10 @@ def pens(B, hubs):
 def swellings(B, hubs, tips, mask, near):
     """A line of a run pen that swells where it comes to the bolder part it hangs on - the brow of an eagle that thins out into one long line, the corner of a triangle - is a run line only as far as it is thin. Where it grows bolder than
     one (run_max_width_mm) the satin begins that tapers down to it: the branch is parted there, the run goes on under the end of the satin (tip_run_under_mm), and the satin ends on it as on a ground. A swelling that no column can be measured
-    in keeps the whole line a satin. -> the branches"""
+    in keeps the whole line a satin.
+    A line can swell on its way too: the contour of a petal drawn with a brush, bold in the middle of its sweep and thin towards its ends. The run goes all along it, and where it is drawn bolder than a run (for line_bold_least_mm and more; let
+    go where it gets thinner than line_bold_ends_mm) a satin as wide as it is drawn lies on it and tapers down to it at both ends. (The short arcs of a net of scales have no such stretch.) -> the branches; those with the pen 'under' are the run
+    below such a satin: one thread, that stands for nothing"""
     lim, least, tuck = R('run_max_width_mm') * PPM, R('min_stroke_len_mm') * PPM, R('tip_run_under_mm') * PPM; out = []
     def cut(b, i, j, ends):
         q = dict(xy=b['xy'][i:j + 1].copy(), h=b['h'][i:j + 1].copy(), s=b['s'][i:j + 1] - b['s'][i], ends=ends, clean=np.asarray(b['clean'])[i:j + 1].copy(), cl=b['cl']); q['runs'] = runs_of(q['clean'], q['s'], q['h']); q['fat'] = float((2 * q['h'] >= R('thin_satin_below_mm') * PPM).mean()) >= 0.5; return q
@@ -962,12 +965,40 @@ def swellings(B, hubs, tips, mask, near):
         t = cut(b, at[0], at[1], ends); t['pen'] = 'run'; t['joins'] = True; new = [q for _, _, q in bold] + [t]; zones(new, hubs, mask)
         if near is not None: side_labels(new, near, *mask.shape)
         out += new
-    return out
+    low, need = R('line_bold_ends_mm') * PPM, R('line_bold_least_mm') * PPM; found = {}; come = {}
+    for n_, b in enumerate(out):
+        if b.get('pen') != 'run' or len(b['xy']) < 10: continue
+        w, s_ = ndi.median_filter(2 * b['h'], 9, mode='nearest'), b['s']; n = len(w); ds = np.diff(s_, append=s_[-1]); lab, k = ndi.label(w >= low); r = [hubs[h]['r'] if kd == 'hub' else 0.0 for kd, h in b['ends']]
+        for v in range(1, k + 1):
+            x = np.flatnonzero(lab == v); i, j = int(x[0]), int(x[-1])
+            if float(ds[x][w[x] >= lim].sum()) < need: continue
+            to = [s_[i] <= max(r[0], least), s_[-1] - s_[j] <= max(r[1], least)]; i, j = 0 if to[0] else i, n - 1 if to[1] else j; found.setdefault(n_, []).append([i, j, to])
+            for e in (0, 1):
+                if to[e] and b['ends'][e][0] == 'hub': come.setdefault(b['ends'][e][1], []).append((n_, e))
+    if not found: return out
+    more = []
+    for n_, b in enumerate(out):
+        if n_ not in found: more.append(b); continue
+        s_ = b['s']; n = len(s_); new = []; at = 0; first = b['ends'][0]
+        for i, j, to in found[n_]:
+            go = [b['ends'][e] if to[e] and (b['ends'][e][0] == 'tip' or len(come.get(b['ends'][e][1], ())) > 1) else None for e in (0, 1)]      # (it goes on across a hub if the line does so as boldly on the other side; else it ends there on the run)
+            q = cut(b, i, j, [go[0] or gnd(b, i), go[1] or gnd(b, j)])
+            if not q['runs'] or max(q['s'][z] - q['s'][a] for a, z in q['runs']) < least: continue
+            q['pen'] = None; q['swell'] = True; a, z = 0 if to[0] else int(np.searchsorted(s_, s_[i] + tuck)), n - 1 if to[1] else int(np.searchsorted(s_, s_[j] - tuck))
+            if z <= a: continue
+            if a > at: t = cut(b, at, a, [first, gnd(b, a)]); t['pen'] = 'run'; new.append(t)
+            u = cut(b, a, z, [first if a == 0 else gnd(b, a), b['ends'][1] if z == n - 1 else gnd(b, z)]); u['pen'] = 'under'; new += [q, u]; at = z; first = gnd(b, z)
+        if not new: more.append(b); continue
+        if at < n - 1: t = cut(b, at, n - 1, [first, b['ends'][1]]); t['pen'] = 'run'; new.append(t)
+        zones(new, hubs, mask)
+        if near is not None: side_labels(new, near, *mask.shape)
+        more += new
+    return more
 
 def weigh(nets, pens_):
     """How thick a drawing of run lines is drawn (mm): the middle width of its lines, or that of the pen (`pens`) in whose range it lies - what is drawn with one pen gets as many threads everywhere (punch.net_tour). Sets o['mm']"""
     for o in nets:
-        v = sorted((w, float(np.hypot(*np.diff(np.asarray(p, float), axis=0).T).sum())) for (_, _, p), w in zip(o['edges'], o.get('wide') or ()))
+        v = sorted((w, float(np.hypot(*np.diff(np.asarray(p, float), axis=0).T).sum())) for (_, _, p), w in zip(o['edges'], o.get('wide') or ()) if w > 0)
         if not v: continue
         c = np.cumsum([l for _, l in v]); w = v[int(np.searchsorted(c, c[-1] / 2))][0]; near = [m for m, lo, hi in pens_ if lo <= w <= hi]; o['mm'] = float(min(near, key=lambda m: abs(m - w))) if near else float(w)
 
@@ -994,7 +1025,7 @@ def as_drawn(nets, measure):
                 if turn <= 40 and not used & {x, y}: used |= {x, y}; up[root(v[x][0])] = root(v[y][0])
         g = {}
         for i in range(n): g.setdefault(root(i), []).append(i)
-        for v in g.values(): known = [(mm[j + i], L[j + i]) for i in v if mm[j + i] is not None]; chains.append((o, v, mid(known) if known else None, sum(L[j + i] for i in v)))
+        for v in g.values(): known = [(mm[j + i], L[j + i]) for i in v if mm[j + i] is not None and o['wide'][i] > 0]; chains.append((o, v, mid(known) if known else None, sum(L[j + i] for i in v)))
         o['drawn'] = [0.0] * n; o['threads'] = [1] * n; j += n
     ws = [(w, l) for _, _, w, l in chains if w is not None]; cut = []
     for T in (R('run_fine_below_mm'), R('run_bold_from_mm')):       # the emptiest place near the limit; the limit itself if they are all alike
@@ -1002,13 +1033,13 @@ def as_drawn(nets, measure):
     for o in todo: known = [(w, l) for o_, _, w, l in chains if o_ is o and w is not None]; o['_mid'] = mid(known) if known else None
     for o, v, w, _ in chains:
         w = w if w is not None else o['_mid'] if o['_mid'] is not None else mid([(o['wide'][i], 1.0) for i in v])
-        for i in v: o['drawn'][i] = round(float(w), 3); o['threads'][i] = 0 if w < cut[0] else 2 if w >= cut[1] else 1
+        for i in v: o['drawn'][i] = round(float(w), 3); o['threads'][i] = 0 if w < cut[0] or o['wide'][i] == 0 else 2 if w >= cut[1] else 1      # (width 0: the run below a satin, once through)
     for o in todo: del o['_mid']
     return cut
 
 def _free_ends(o):
     """The ends of a run drawing that touch nothing: [(which line, 0 its beginning | 1 its end, node)]"""
-    deg = np.bincount([n for a, b, _ in o['edges'] for n in (a, b)], minlength=len(o['nodes'])); return [(k, e, n) for k, (a, b, p) in enumerate(o['edges']) for e, n in ((0, a), (1, b)) if deg[n] == 1 and len(p) > 1]
+    deg = np.bincount([n for a, b, _ in o['edges'] for n in (a, b)], minlength=len(o['nodes'])); return [(k, e, n) for k, (a, b, p) in enumerate(o['edges']) for e, n in ((0, a), (1, b)) if deg[n] == 1 and len(p) > 1 and n not in o.get('under', ())]
 
 def sharp(arms, w):
     """The corner two arms make that run straight up to it: arms [(points, from the corner outwards; way along them)], w: the width of the line (px). Close to the corner their middle line bends towards the other arm (the ink is broader
@@ -1060,7 +1091,7 @@ def to_the_tip(nets, further):
     for o in nets:
         for k, e, n in _free_ends(o):
             p = np.asarray(o['edges'][k][2], float); p = p[::-1] if e == 0 else p; s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p[::-1], axis=0).T))]); j = min(int(np.searchsorted(s, PPM)), len(p) - 1); d = p[-1] - p[-1 - j]
-            if np.hypot(*d) > 1e-6: todo.append((o, k, e, n, p[-1], d / np.hypot(*d), o['wide'][k]))
+            if np.hypot(*d) > 1e-6 and o['wide'][k] > 0: todo.append((o, k, e, n, p[-1], d / np.hypot(*d), o['wide'][k]))
     for (o, k, e, n, *_), more in zip(todo, further([v[4:] for v in todo]) if todo else ()):
         if len(more) == 0: continue
         a, b, p = o['edges'][k]; p = np.asarray(p, float); mm += arc(np.vstack([p[0 if e == 0 else -1], more])) / PPM; o['edges'][k] = (a, b, np.vstack([more[::-1], p]) if e == 0 else np.vstack([p, more])); o['nodes'] = np.array(o['nodes'], float); o['nodes'][n] = more[-1]
@@ -1111,7 +1142,7 @@ def beside_bolder(nets, bold):
         if not T or min(T) > 1: out.append(o); continue
         keep = []
         for k, (a, b, p) in enumerate(o['edges']):
-            if T[k] > 1: keep.append(k); continue
+            if T[k] > 1 or o['wide'][k] == 0: keep.append(k); continue
             q = np.asarray(p, float); d = np.gradient(q, axis=0) if len(q) > 1 else np.zeros((1, 2)); n = np.stack([-d[:, 1], d[:, 0]], 1) / (np.hypot(*d.T)[:, None] + 1e-9); on = []
             for s_ in (1, -1):
                 hit = np.zeros(len(q), bool)
@@ -1127,6 +1158,30 @@ def beside_bolder(nets, bold):
         for v in make_nets([(o['edges'][k][2], deg[o['edges'][k][0]] == 1, deg[o['edges'][k][1]] == 1, (o['wide'][k], T[k], o['drawn'][k])) for k in keep], o.get('thin')):
             t3 = v['wide']; v.update(wide=[x[0] for x in t3], threads=[x[1] for x in t3], drawn=[x[2] for x in t3], mm=o.get('mm'), deps=set(o.get('deps', ())), **({'dep_objs': o['dep_objs']} if 'dep_objs' in o else {})); out.append(v)
     return out, gone
+
+def thin_tail(wd, C):
+    """A satin that runs out in a long thin tail (line_taper_min_mm and more): the run line draws the tail - out to the tip and back - and the satin starts only where the stroke is as wide as a satin may be ("run out to the tip and back
+    first, and start the satin only where the width reaches 1 mm", subjects_and_small_details.md S5). A tail that stays nearly as wide as that (line_bold_ends_mm) is no tail.
+    wd: its widths, C: its middle line, a sample every STEP, the tip last -> how many samples stay a satin; 0: it has no such tail"""
+    w_ = ndi.median_filter(wd, 9, mode='nearest'); n = k = len(C)
+    while k > 0 and w_[k - 1] < R('run_max_width_mm') * PPM: k -= 1
+    return k if n > k >= 3 and arc(C[k - 1:]) >= R('line_taper_min_mm') * PPM and arc(C[:k]) >= max(R('min_stroke_len_mm') * PPM, float(np.median(wd[:k]))) and float(np.median(w_[(k + n) // 2:])) < R('line_bold_ends_mm') * PPM else 0
+
+def tails(o):
+    """The same for a column that is the whole of its shape (layers.one_column), not one of the strokes that meet in it -> the run lines that draw its thin tails (sewn first, they start under its end), what they stand for (outlines); the satin itself loses them"""
+    if o['kind'] != 'satin' or o.get('dot') or o.get('ring') or len(o['c']) < 2: return [], []
+    C, L, Rr = (np.asarray(o[k], float) for k in ('c', 'L', 'R')); s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(C, axis=0).T))])
+    if s[-1] < R('line_taper_min_mm') * PPM: return [], []
+    t = np.linspace(0, s[-1], max(int(s[-1] / STEP), 2) + 1); C, L, Rr = (np.stack([np.interp(t, s, v[:, i]) for i in (0, 1)], 1) for v in (C, L, Rr)); wd = np.hypot(*(L - Rr).T); a, b = 0, len(C); nets, own, thins = [], [], []; tuck = int(round(R('tip_run_under_mm') * PPM / STEP))
+    for side in (1, 0):
+        v = slice(a, b); wd_, C_, L_, R_ = (q[v] if side else q[v][::-1] for q in (wd, C, L, Rr)); k = thin_tail(wd_, C_)
+        if not k: continue
+        pts = C_[max(k - 1 - tuck, 0):]; thins.append(C_[k - 1].copy()); own.append(np.vstack([L_[k - 1:], R_[k - 1:][::-1]]).round().astype(np.int32)); nets.append(dict(kind='net', nodes=np.array([pts[0], pts[-1]]), edges=[(0, 1, np.vstack([pts[:-1:2], pts[-1:]]) if len(pts) > 4 else pts.copy())], wide=[float(np.median(wd_[k:])) / PPM], thin=False, root=None, last=None, deps=set(), tip=True, under=(0,)))
+        if side: b = a + k
+        else: a = b - k
+    if not nets: return [], []
+    C, L, Rr, wd = C[a:b], L[a:b], Rr[a:b], wd[a:b]; idx = SW.thin(L, Rr, 0.8 * PPM, 0.035 * PPM)
+    o.update(c=C[idx], L=L[idx], R=Rr[idx], width=float(np.median(wd)) / PPM, length=arc(C) / PPM, poly=np.vstack([L, Rr[::-1]]).round().astype(np.int32), thins=list(o.get('thins') or []) + thins, dep_objs=list(o.get('dep_objs') or []) + nets); return nets, own
 
 def make_nets(edges, thin):
     """Run lines -> connected drawings. edges: [(pts, free0, free1, width mm)]. Ends that meet (within 0.6 mm) share a node; an end that comes to another line within that distance makes a node there: the needle walks from the one into the other."""
@@ -1207,7 +1262,7 @@ def first_reading(mask, dt, near, all_run, graph=None):
             if len(r) < 8: continue
             cut = list(range(0, len(r) - 5, 10)) if len(r) >= 25 else [0, len(r) // 2]; r2 = np.vstack([r, r[:1]]); cut2 = cut + [len(r)]
             rings.append(dict(kind='net', nodes=r[cut], edges=[(i, (i + 1) % len(cut), r2[cut2[i]:cut2[i + 1] + 1]) for i in range(len(cut))], thin=True, root=None, last=None))
-    widths = pens(B, hubs); B = swellings(B, hubs, tips, mask, near); mine = {h for b in B if b['pen'] == 'run' for k, h in b['ends'] if k == 'hub'}; keep = []; own = {}
+    widths = pens(B, hubs); B = swellings(B, hubs, tips, mask, near); mine = {h for b in B if b['pen'] in ('run', 'under') for k, h in b['ends'] if k == 'hub'}; keep = []; own = {}
     for b in B:                                                      # the short links in such a drawing are its own; so is a barb on it that reaches out as far as a stroke is long. (What is shorter is the way of the skeleton into the corners of a blunt end)
         if b['pen'] or b['runs'] or b.get('swell'): continue
         at = [h for k, h in b['ends'] if k == 'hub']
@@ -1216,6 +1271,11 @@ def first_reading(mask, dt, near, all_run, graph=None):
         if b['pen'] == 'spur':
             e = 0 if b['ends'][0][0] == 'hub' else 1; own.setdefault(b['ends'][e][1], []).append(b['xy'][-1 if e == 0 else 0])
     for b in B:
+        if b['pen'] == 'under':                                      # the run below a satin that lies on a line: the thread goes through there, once
+            pts = b['xy'].copy()
+            for e in (0, 1):
+                if b['ends'][e][0] == 'hub': pts[0 if e == 0 else -1] = hubs[b['ends'][e][1]]['c']
+            run_edges.append((np.vstack([pts[:-1:3], pts[-1:]]) if len(pts) > 6 else pts, b['ends'][0][0] == 'tip', b['ends'][1][0] == 'tip', 0.0, True)); continue
         run = b['pen'] in ('run', 'spur') and not (b['cl'] in bean and bean[b['cl']] >= R('run_max_width_mm'))
         if run or b['cl'] in bean and (bean[b['cl']] >= R('run_max_width_mm') or not b['fat']):      # in a drawing of run lines a stroke is a run line unless the shape is as wide as a satin there
             if (run or bean[b['cl']] < R('run_max_width_mm')) and b['pen'] != 'spur':
@@ -1493,18 +1553,20 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
             if nb >= 4 and lies_at(m_, sp, sl): out.append((crop((m_, side), p['PL'][sl], p['PR'][sl], d), None))      # (the rest of it must be what runs through there: its own end, carried on into that hub, is not)
         return out
     rw = R('run_max_width_mm') * PPM
-    def tip_cut(PL, PR, C):
+    def tip_cut(PL, PR, C, tail=False):
         """A column whose last sample is a tip: the number of samples that stay a satin if the rest, down to the tip, is to be a
         run line; 0 if it is not to be cut. The satin goes on for as long as the stroke is as wide as the narrowest satin
         (below that the rails are held apart, so there their distance is that width). What lies beyond is the stroke's own
         tip and the satin runs out in it, at its narrowest - unless that tip is a line of its own, at least twice as long as
         the stroke is wide (a lash, a whisker: as a satin it would be a bar where the drawing has a hairline). What is left
-        of the satin must be a stroke of its own, and not much shorter than the run line."""
+        of the satin must be a stroke of its own, and not much shorter than the run line.
+        tail: a stroke that is a satin all the same runs out in a long thin tail (thin_tail)."""
         wd = np.hypot(*(PL - PR).T); n = len(C); k = n
         while k > 0 and wd[k - 1] <= 2 * lo + 0.5: k -= 1
-        if k == n or k < 3: return 0
-        thin_len, kept, wk = arc(C[k - 1:]), arc(C[:k]), float(np.median(wd[:k]))
-        return k if (thin_len >= max(R('tip_run_min_mm') * PPM, 2 * wk) and wk >= rw and kept >= max(R('min_stroke_len_mm') * PPM, 2 * wk) and thin_len <= R('tip_run_max_ratio') * kept) else 0
+        if n > k >= 3:
+            thin_len, kept, wk = arc(C[k - 1:]), arc(C[:k]), float(np.median(wd[:k]))
+            if thin_len >= max(R('tip_run_min_mm') * PPM, 2 * wk) and wk >= rw and kept >= max(R('min_stroke_len_mm') * PPM, 2 * wk) and thin_len <= R('tip_run_max_ratio') * kept: return k
+        return thin_tail(wd, C) if tail else 0
     objs, covered = [], np.zeros((H, W), np.uint8); waits = {}; n_stop = 0; slant = {}; depth_of = {}
     # the rails are the outline of the shape (rails.py), not what was measured from the middle: every piece is laid onto it,
     # first by itself (its rails are what other strokes stop under), then with the ends that stop
@@ -1600,11 +1662,11 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
         if p.get('fin') is None or p['run']: continue
         for side in (0, 1):
             if p['kinds'][side] != 'tip': continue
-            PL, PR, C = (v[::-1] for v in p['fin']) if side == 0 else p['fin']; k = tip_cut(PL, PR, C)      # the satin keeps the samples [0, k)
+            PL, PR, C = (v[::-1] for v in p['fin']) if side == 0 else p['fin']; k = tip_cut(PL, PR, C, tail=not p['pen'])      # the satin keeps the samples [0, k)
             if not k: continue
-            tip_runs.append((n_, C[max(k - 1 - under, 0):].copy()))
+            tip_runs.append((n_, C[max(k - 1 - under, 0):].copy(), float(np.median(np.hypot(*(PL - PR).T)[k:])) / PPM)); p.setdefault('thin_at', []).append(0 if side == 0 else -1)
             p['fin'] = tuple(v[:k][::-1] for v in (PL, PR, C)) if side == 0 else (PL[:k], PR[:k], C[:k])
-    for _, pts in tip_runs: cv2.polylines(claimed, [pts.round().astype(np.int32)], False, 1, max(2, int(rw) + 2))
+    for _, pts, _ in tip_runs: cv2.polylines(claimed, [pts.round().astype(np.int32)], False, 1, max(2, int(rw) + 2))
     for p in fin:
         PL, PR, C = p['fin']
         if p['run']: cv2.polylines(claimed, [C.round().astype(np.int32)], False, 1, max(2, int(p['wmed'] * PPM) + 2))
@@ -1652,6 +1714,7 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
         nb = min(p['body'] or n, n); poly = np.vstack([PL[:nb], PR[:nb][::-1]]).round().astype(np.int32)
         o = dict(kind='satin', c=C[idx], L=no_stall(C[idx], PL[idx]), R=no_stall(C[idx], PR[idx]), width=width, length=length, chain=p['chain'], poly=poly, ends=list(p['kinds']), piece=n_); sq = chains[p['chain']]
         thin_ = [np.asarray(C[k_], float) for k_, (i_, e_), kd in ((0, sq[0], p['kinds'][0]), (-1, (sq[-1][0], 1 - sq[-1][1]), p['kinds'][1])) if kd == 'gnd' and B[i_].get('swell') and B[i_]['ends'][e_][0] == 'gnd']
+        thin_ += [np.asarray(C[k_], float) for k_ in p.get('thin_at', ())]
         if thin_: o['thins'] = thin_                                 # (there it goes over into a run line, and is sewn down to that)
         if near is not None:
             b0 = [B[i] for i, _ in chains[p['chain']]]; o['outline'] = sum(b['s'][-1] for b in b0 if b['outline']) >= 0.5 * sum(b['s'][-1] for b in b0)
@@ -1700,9 +1763,9 @@ def decompose(mask, near=None, ground=None, all_run=False, debug=None, _pre=None
         for q in nt['nodes']:
             for o in objs:
                 if cv2.pointPolygonTest(np.asarray(o['poly'], np.float32).reshape(-1, 1, 2), (float(q[0]), float(q[1])), False) >= 0: o['deps'].add(len(objs) + j)
-    for n_, pts in tip_runs:                                         # the run line to a tip is sewn before its satin
+    for n_, pts, w_ in tip_runs:                                     # the run line to a tip is sewn before its satin
         k = pieces[n_].get('obj'); k = new.get(k) if (drop and k is not None) else k
-        nets.append(dict(kind='net', nodes=np.array([pts[0], pts[-1]]), edges=[(0, 1, pts[::2] if len(pts) > 4 else pts)], thin=False, root=None, last=None, deps=set(), tip=True))
+        nets.append(dict(kind='net', nodes=np.array([pts[0], pts[-1]]), edges=[(0, 1, np.vstack([pts[:-1:2], pts[-1:]]) if len(pts) > 4 else pts)], wide=[w_], thin=False, root=None, last=None, deps=set(), tip=True, under=(0,)))      # (its beginning lies under the satin)
         if k is not None: objs[k]['deps'].add(len(objs) + len(nets) - 1)
     unc = mask & (covered == 0) & (claimed == 0); to_gnd = hangs(unc)
     r_ = max(1, int(round(0.6 * PPM / 2))); rest = cv2.morphologyEx((unc & ~to_gnd).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1))).astype(bool)

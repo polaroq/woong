@@ -410,6 +410,33 @@ def rings_of(c, off):
     return d
 
 # ------------------------------------------------------------------ run drawings
+def best_way(net, root=None, last=None, hidden=()):
+    """Where the needle comes into a run drawing and where it leaves it, if it is free to choose (root, last: None): the thread is cut there anyway. Every line is to lie as thick as it is drawn (net['drawn']). The way from the one place to the
+    other is sewn once or three times, all the rest out and back (net_tour), n threads along one line lie run_lies_mm thick; and where the thread is cut it is locked, run_lock_mm of two more threads - a knot that makes a club of a thin tip ("put the
+    tie-off a couple of stitches inside, not on a tip"). So a line that runs out in a hairline is mostly begun and left at its thick end, or at a crossing, and goes out to its tip and back; a hairline by itself is sewn once from end to end.
+    hidden: the nodes that are sewn over later, where a knot does not show. -> root, last"""
+    E = net['edges']; W = net.get('drawn'); T = net.get('threads'); n = len(net['nodes'])
+    if not W or not T or len(W) != len(E) or len(T) != len(E) or n < 2 or n > 400: return root, last
+    lies = R('run_lies_mm'); wide = net.get('wide') or [0.0] * len(E); L = [arc(np.asarray(p, float)) for _, _, p in E]; adj = {}; thick = lambda m: lies[min(m, len(lies)) - 1]; big = [w >= R('run_max_width_mm') for w in wide]
+    on = [(5 if b else 3) if t or b else 1 for t, b in zip(T, big)]; off = [4 if t == 2 or b else 2 for t, b in zip(T, big)]; miss = lambda k, m: abs(thick(m) - W[k]) if W[k] > 0 else 0.0
+    for k, (a, b, _) in enumerate(E): adj.setdefault(a, []).append((k, b)); adj.setdefault(b, []).append((k, a))
+    if len(E) == n and all(len(v) == 2 for v in adj.values()): return root, last      # (a closed line: once round, wherever it begins)
+    gain = [(miss(k, on[k]) - miss(k, off[k])) * L[k] for k in range(len(E))]                       # (what it costs to have this line on the way)
+    def knot(v, m, k=None):                                         # m knots at the node v; k: the line the way takes there. At a crossing they lie along the thickest line that is met there. (Worst at a thin tip, better at a thick end than in the middle of a line, best where lines meet)
+        if v in hidden: return 0.0
+        k = k if k is not None else max((q for q, _ in adj[v]), key=lambda q: W[q]); had = on[k] if m == 1 else off[k]; worse = (R('run_lock_tip') if T[k] == 0 else 1.0) if len(adj[v]) == 1 else 1.5 if len(adj[v]) == 2 else 0.7; return worse * (max(thick(had + 2 * m) - W[k], 0.0) - miss(k, had)) * min(R('run_lock_mm') * PPM, L[k]) if W[k] > 0 else 0.0
+    best = None
+    for r in ([root] if root is not None else sorted(adj)):
+        cost, by, queue = {r: 0.0}, {r: None}, [r]                  # (the shortest way, as net_tour finds it)
+        for v in queue:
+            for k, o in adj.get(v, []):
+                if o not in cost: cost[o] = cost[v] + gain[k]; by[o] = (k, by[v][1] if by[v] else k); queue.append(o)      # (the line it comes by, the one it left the root by)
+        for v in ([last] if last is not None else cost):
+            if v not in cost: continue
+            c = cost[v] + ((knot(r, 2) if root is None and last is None else knot(r, 1) if root is None or last is None else 0.0) if v == r else (knot(r, 1, by[v][1]) if root is None else 0.0) + (knot(v, 1, by[v][0]) if last is None else 0.0))
+            if best is None or c < best[0] - 1e-6: best = (c, r, v)
+    return (best[1], best[2]) if best else (root, last)
+
 def net_tour(net, root, last):
     """One-stroke drawing from node `root` to node `last`: side branches are walked out and back, the way from root to last is sewn once, so the needle ends where the next object begins. How many threads a line gets goes by how thick it is
     drawn, line by line (net['threads'], strokes.as_drawn; without a picture to measure it in all of a drawing goes by net['mm'], strokes.weigh): a hairline (run_fine_below_mm) one, its side branches two; a thin line (run_bold_from_mm) the
@@ -600,8 +627,8 @@ def along_rows(ac, bc, i, lastidx, tc, rows, most):
 
 def connect(seq, lastidx, deny=(), tcol=None):
     """For each pair of consecutive objects in one stop: where the first ends, where the next starts, and how the thread gets there.
-    touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it; no more than travel_open_max_mm of it may lie open on the cloth or on another colour), or one along the rows of a tatami of
-    its own thread, where nobody sees it (along_rows; travel_own_max_mm at most).  hop: a straight move no longer
+    touch: they meet.  travel: a run hidden under stitching that comes later (kept inside it; no more than travel_open_max_mm of it may lie open on the cloth or on another colour), one back along a run line of its own thread
+    that is sewn already (one more thread on three; travel_line_max_mm at most: a line is followed back, it is not cut), or one along the rows of a tatami of its own thread, where nobody sees it (along_rows; travel_own_max_mm at most).  hop: a straight move no longer
     than the no-trim distance of which no more than visible_hop_max_mm crosses stitching of another thread that nothing sewn
     later covers, and no more than cloth_hop_max_mm lies open on bare cloth.  trim: everything else; a short move that would
     show is trimmed too."""
@@ -609,12 +636,16 @@ def connect(seq, lastidx, deny=(), tcol=None):
     longest = R('seconds_per_trim') * R('machine_spm') / 60 * R('run_stitch_mm') * PPM       # beyond this a trim is quicker than the travel
     stats = dict(touch=0, travel=0, hop=0, trim=0, travel_mm=0.0); conns = []; ids = []; tc = None if tcol is None else np.asarray(tcol)
     rows = np.array([float(o['angle']) if o['kind'] == 'fill' and not o.get('fan') else np.nan for o in seq])
+    cuts = {}; line = np.full((H, W), -1, np.int32)                             # the run lines sewn so far (three threads and more): which object
     def ends_of(o, i):                                               # where the thread may leave: a tatami at an end of its rows, so that it is laid in one sweep and no two halves of it meet in the open
         if o['kind'] != 'fill': return o['bpts']
         if o.get('fan'): return FN.ends(o['fan'])
         s_ = sweep.seam(o, lastidx[o['sl']] <= i); return o['bpts'][s_ <= s_.min() + R('fill_halves_meet_mm')]
     for i in range(len(seq) - 1):
         A, B = seq[i], seq[i + 1]
+        if A['kind'] == 'net':
+            for k, (_, _, q) in enumerate(A['edges']):
+                if (A.get('threads') or [1] * len(A['edges']))[k]: cv2.polylines(line, [np.asarray(q, float).round().astype(np.int32).reshape(-1, 1, 2)], False, i, 3)
         if A['stop'] != B['stop']: continue
         ac, bc = ends_of(A, i), B['bpts']
         d, j = cKDTree(ac).query(bc); jb = int(np.argmin(d)); pb, pa, g = bc[jb], ac[j[jb]], float(d[jb]); how, path = 'trim', None
@@ -624,6 +655,7 @@ def connect(seq, lastidx, deny=(), tcol=None):
         elif g <= longest and i not in deny:
             pad = int(min(g, 400) + 60); x0, y0 = int(max(min(pa[0], pb[0]) - pad, 0)), int(max(min(pa[1], pb[1]) - pad, 0)); x1, y1 = int(min(max(pa[0], pb[0]) + pad, W)), int(min(max(pa[1], pb[1]) + pad, H))
             li = lastidx[y0:y1, x0:x1]; depth = cv2.distanceTransform((li > i).astype(np.uint8), cv2.DIST_L2, 3); cost = np.where(depth >= m0, 1 + 3 * np.clip(1 - depth / m1, 0, 1), 200.0)
+            ln_ = line[y0:y1, x0:x1]; mine = np.zeros(li.shape, bool) if tc is None else (ln_ >= 0) & (tc[ln_] == tc[i]) & (li <= ln_) & (depth < m0); cost[mine] = 2.0
             def cells(pts, ref):
                 q = pts[np.hypot(*(pts - ref).T) <= g + pad].round().astype(int); q = q[(q[:, 0] >= x0) & (q[:, 0] < x1) & (q[:, 1] >= y0) & (q[:, 1] < y1)]
                 return [(int(y - y0), int(x - x0)) for x, y in q]
@@ -633,12 +665,14 @@ def connect(seq, lastidx, deny=(), tcol=None):
                 e = min(en, key=lambda t: cum[t])
                 if np.isfinite(cum[e]):
                     tb = np.array(mcp.traceback(e)); path = tb[:, ::-1].astype(float) + np.array([x0, y0]); L = arc(path)
-                    step = np.hypot(*np.diff(path, axis=0).T) if len(path) > 1 else np.zeros(0); open_ = depth[tb[:, 0], tb[:, 1]] < m0
+                    step = np.hypot(*np.diff(path, axis=0).T) if len(path) > 1 else np.zeros(0); open_ = (depth[tb[:, 0], tb[:, 1]] < m0) & ~mine[tb[:, 0], tb[:, 1]]; back = float(step[mine[tb[1:, 0], tb[1:, 1]]].sum())
                     bare = float(step[open_[1:] & open_[:-1]].sum()) + float(step[open_[1:] ^ open_[:-1]].sum()) / 2      # length not under later stitching
                     if tcol is not None and len(path) > 1:           # and what of that lies on the cloth or on another colour: a run that is meant to be hidden must not come into the open
-                        j = lastidx[y0:y1, x0:x1][tb[:, 0], tb[:, 1]]; open_ = (j < 0) | ((j < i) & (np.array([tcol[v] if v >= 0 else -1 for v in j]) != tcol[i])); shows = float((step * (open_[1:].astype(float) + open_[:-1]) / 2).sum())
+                        j = lastidx[y0:y1, x0:x1][tb[:, 0], tb[:, 1]]; open_ = ((j < 0) | ((j < i) & (np.array([tcol[v] if v >= 0 else -1 for v in j]) != tcol[i]))) & ~mine[tb[:, 0], tb[:, 1]]; shows = float((step * (open_[1:].astype(float) + open_[:-1]) / 2).sum())
                     else: shows = 0.0
-                    if bare <= hop and L <= longest and (L <= hop or shows <= R('travel_open_max_mm') * PPM): how = 'hop' if L <= hop else 'travel'; pa, pb = path[0], path[-1]
+                    if bare <= hop and L <= longest and back <= R('travel_line_max_mm') * PPM and (L <= hop or shows <= R('travel_open_max_mm') * PPM):
+                        how = 'hop' if L <= hop else 'travel'; pa, pb = path[0], path[-1]
+                        if how == 'travel' and back: stats['travel_on_line_mm'] = round(stats.get('travel_on_line_mm', 0.0) + back / PPM, 1); stats['travel_on_line'] = stats.get('travel_on_line', 0) + 1
             if how == 'trim' and tcol is not None:
                 q = along_rows(ac, bc, i, lastidx, tc, rows, min(R('travel_own_max_mm') * PPM, longest))
                 if q is not None: how, pa, pb, path = 'travel', q[0], q[1], np.array([q[0], q[1]], float); stats['travel_on_own_mm'] = round(stats.get('travel_on_own_mm', 0.0) + q[2], 1)
@@ -661,12 +695,23 @@ def connect(seq, lastidx, deny=(), tcol=None):
                 else: pb = q
         if how == 'trim': A['trim_after'] = True                    # always said: Ink/Stitch never cuts by itself. A long move without it is written as a bare jump, and the thread stays lying across the work
         A['exit'], B['entry'] = pa, pb; stats[how] += 1
-        if how == 'trim': stats.setdefault('trims_at', []).append([A['stop'], A['kind'], B['kind'], round(g / PPM, 1), [round(float(v) / PPM, 1) for v in pa], [round(float(v) / PPM, 1) for v in pb]])
+        if how == 'trim': cuts[i] = [A['stop'], A['kind'], B['kind'], round(g / PPM, 1), [round(float(v) / PPM, 1) for v in pa], [round(float(v) / PPM, 1) for v in pb]]; stats.setdefault('trims_at', []).append(cuts[i])
         if A['kind'] == 'net': A['last'] = int(np.argmin(np.hypot(*(A['nodes'] - pa).T))); A['exit'] = pa = A['nodes'][A['last']]
         if B['kind'] == 'net': B['root'] = int(np.argmin(np.hypot(*(B['nodes'] - pb).T))); B['entry'] = B['nodes'][B['root']]
         if how == 'travel':
             path = cv2.approxPolyDP(path.astype(np.float32)[:, None, :], 1.2, False)[:, 0, :].astype(float); path[0], path[-1] = A['exit'], B['entry']
             A['travel'] = path; conns.append(path); ids.append(i); stats['travel_mm'] += arc(path) / PPM
+    cut_ = lambda i: i < 0 or i >= len(seq) - 1 or seq[i]['stop'] != seq[i + 1]['stop'] or i in cuts      # (is the thread cut between i and i + 1?)
+    for i, o in enumerate(seq):
+        if o['kind'] != 'net' or not (cut_(i - 1) or cut_(i)): continue
+        over_ = [k for k, (x, y) in enumerate(np.asarray(o['nodes'], float)) if lastidx[int(np.clip(round(y), 0, H - 1)), int(np.clip(round(x), 0, W - 1))] > i]
+        r, l = best_way(o, None if cut_(i - 1) else o.get('root'), None if cut_(i) else o.get('last'), over_)
+        if cut_(i - 1) and r is not None:
+            o['root'] = r
+            if i and seq[i - 1]['stop'] == o['stop']: o['entry'] = o['nodes'][r]; cuts[i - 1][5] = [round(float(v) / PPM, 1) for v in o['entry']]
+        if cut_(i) and l is not None:
+            o['last'] = l
+            if i < len(seq) - 1 and seq[i + 1]['stop'] == o['stop']: o['exit'] = o['nodes'][l]; cuts[i][4] = [round(float(v) / PPM, 1) for v in o['exit']]
     for i, o in enumerate(seq):
         if o['kind'] == 'fill' and o.get('exit') is None: q = ends_of(o, i); o['exit'] = q[0 if o.get('entry') is None else int(np.argmax(np.hypot(*(q - o['entry']).T)))].copy()      # the last of its thread: Ink/Stitch would end it where it began
     stats['travel_mm'] = round(stats['travel_mm'], 1); stats['connector_ids'] = ids; stats['connector_threads'] = [] if tcol is None else [int(tcol[i]) for i in ids]
@@ -704,6 +749,12 @@ def aim(seq):
     return n
 
 # ------------------------------------------------------------------ SVG pieces
+def pull_of(o):
+    """How much wider than drawn a column is sewn on each side (mm), because the thread pulls the cloth together: by its width, for lettering as its word is sewn; a thin line as wide as a satin has to be to come out"""
+    w = o['width']; sw = o.get('sew') or {}
+    if 'pull' in sw: return sw['pull']
+    return round(max(R('satin_pull_comp_thin_mm') if w < R('thin_satin_below_mm') else R('satin_pull_comp_wide_mm') if w >= R('wide_satin_from_mm') else R('satin_pull_comp_mm'), (R('satin_least_sewn_mm') - w) / 2), 3)
+
 class Doc:
     def __init__(self): self.out, self.n = [], 0
     def nid(self, p): self.n += 1; return f'{p}_{self.n}'
@@ -746,18 +797,17 @@ class Doc:
         elif w < R('underlay_center_below_mm') or sw.get('under') == 'center': ul = 'inkstitch:center_walk_underlay="true"'
         elif w < R('underlay_contour_from_mm'): ul = 'inkstitch:zigzag_underlay="true"'
         else: ul = f'inkstitch:contour_underlay="true" inkstitch:contour_underlay_inset_mm="{R("underlay_contour_inset_mm")}" inkstitch:zigzag_underlay="true" inkstitch:zigzag_underlay_max_stitch_length_mm="{R("satin_max_stitch_mm")}"'
-        pc = sw['pull'] if 'pull' in sw else R('satin_pull_comp_thin_mm') if w < R('thin_satin_below_mm') else R('satin_pull_comp_wide_mm') if w >= R('wide_satin_from_mm') else R('satin_pull_comp_mm')
-        if 'pull' not in sw: pc = round(max(pc, (R('satin_least_sewn_mm') - w) / 2), 3)      # a thin line is sewn as wide as a satin has to be to come out
+        pc = pull_of(o)
         L, Rr = np.asarray(o['L'], float), np.asarray(o['R'], float)
-        if o.get('give') is not None and len(L) == len(Rr):           # (every point of its edges has its own compensation: a stroke gives way to the opening beside it, layers.give_way)
-            pts, g = o['give']; g = [g[cKDTree(pts).query(v)[1]] * PPM for v in (L, Rr)]; u = L - Rr; u /= np.maximum(np.hypot(*u.T), 1e-6)[:, None]; L, Rr = L + g[0][:, None] * u, Rr - g[1][:, None] * u; pc = 0
-        elif o.get('thins') and len(L) == len(Rr) >= 3:                # it goes over into a run line there: sewn as narrow at that end as a satin ends in a point (measured in 2,037 ends of trade files: 0.7 mm), full again after 2 mm
-            v = L - Rr; wd = np.hypot(*v.T) / PPM; u = v / np.maximum(np.hypot(*v.T), 1e-6)[:, None]; c = (L + Rr) / 2; s_ = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))]) / PPM; g = np.full(len(L), float(pc))
-            for q in o['thins']:
+        if len(L) == len(Rr) and (o.get('give') is not None or (o.get('thins') and len(L) >= 3)):      # every point of its edges has its own compensation
+            v = L - Rr; wd = np.hypot(*v.T) / PPM; u = v / np.maximum(np.hypot(*v.T), 1e-6)[:, None]; g = [np.full(len(L), float(pc))] * 2
+            if o.get('give') is not None: pts, by = o['give']; g = [by[cKDTree(pts).query(q)[1]] for q in (L, Rr)]      # (a stroke gives way to the opening beside it, layers.give_way)
+            c = (L + Rr) / 2; s_ = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))]) / PPM
+            for q in o.get('thins') or ():                            # it goes over into a run line there: sewn as narrow at that end as a satin ends in a point (measured in 2,037 ends of trade files: 0.7 mm), full again after 2 mm
                 e = min((0, -1), key=lambda k: float(np.hypot(*(c[k] - q))))
                 if np.hypot(*(c[e] - q)) > mm(1.5): continue
-                g = np.minimum(g, pc + (min((R('letter_stroke_least_mm') - wd[e]) / 2, pc) - pc) * np.clip(1 - np.abs(s_ - s_[e]) / 2.0, 0, 1))
-            L, Rr = L + (g * PPM)[:, None] * u, Rr - (g * PPM)[:, None] * u; pc = 0
+                most = pc + (min((R('letter_stroke_least_mm') - wd[e]) / 2, pc) - pc) * np.clip(1 - np.abs(s_ - s_[e]) / 2.0, 0, 1); g = [np.minimum(k, most) for k in g]
+            L, Rr = L + (g[0] * PPM)[:, None] * u, Rr - (g[1] * PPM)[:, None] * u; pc = 0
         d = 'M ' + ' L '.join(P(x, y) for x, y in L) + ' M ' + ' L '.join(P(x, y) for x, y in Rr)
         d += ''.join(f' M {P(*a)} L {P(*b)}' for a, b in o.get('rungs') or ())
         self.out.append(f'<path id="{i}" d="{d}" style="fill:none;stroke:{color};stroke-width:0.1" inkstitch:satin_column="true" '

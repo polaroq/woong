@@ -770,6 +770,16 @@
   "source": "measured",
   "note": "inkparts.py: a contour of the line colour that is drawn more than this many times as wide as it is by itself has something else drawn against it (a shadow, a fold): the contour goes on at its own width and the rest is a part of its own. Measured in 33 professional designs (outline_dividing.md): no line is cut for a change of width below 1.7 to 1, every one above 2.5 to 1 is"
  },
+ "line_bold_least_mm": {
+  "value": 5.0,
+  "source": "own",
+  "note": "strokes.swellings: a line of a run pen that is drawn bolder than a run (run_max_width_mm) for this long somewhere on its way gets a satin there, on the run (sources: a satin that tapers under 1 mm runs out as a run line, subjects_and_small_details.md S5; run and satin change where the width crosses the floor, illustration_satin_asia_europe.md; satin fill 'applied automatically if width varies', softwarehelp.bernina.com). The length is ours: the arcs of a net of scales (3-5 mm) stay runs"
+ },
+ "line_bold_ends_mm": {
+  "value": 0.7,
+  "source": "measured",
+  "note": "... and the satin goes on to where the line gets thinner than this: the middle width of the pointed ends of satins in trade files (0.75 mm, 4,914 ends)"
+ },
  "border_bend_deg": {
   "value": 20,
   "source": "measured",
@@ -1030,6 +1040,11 @@
   "source": "measured in 391 machine files with such ways (own2.py): in the 171 designs of three stops and more that cover a quarter of their box 719 ways of 4 mm and more lie open on their own thread, 703 of them on a fill (half are 12 mm long at most, three quarters 27 mm) and 16 on satin",
   "note": "punch.along_rows: a running stitch from one part to the next may lie open on a TATAMI of its own thread for this long, along its rows; on satin never; else the thread is cut"
  },
+ "travel_line_max_mm": {
+  "value": 60.0,
+  "source": "own limit on a trade habit",
+  "note": "punch.connect: how far the thread may go back along a run line of its own colour that is sewn already, instead of being cut (backtracking along a line: https://www.embird.net/studio/manual/0050digit.htm, https://itonoho.com/es-connectors/). It is one more thread on three; not on a hairline of one thread"
+ },
  "pull_in_max_mm": {
   "value": 0.2,
   "source": "satin_pull_comp_mm: what a satin is widened by on each side because it is pulled in by about as much",
@@ -1124,6 +1139,21 @@
   "value": 0.3,
   "source": "own limit",
   "note": "... a longer one if there is this share of a visible line left in it"
+ },
+ "fine_line_family_share": {
+  "value": 0.25,
+  "source": "own measurement: of the lines of nine pairs of pens in four illustrations 0.00-0.13 of the length lies between 0.3 and 0.7 of the way from one colour to the other, of those of one brush that goes from black into dark red 0.35-0.58",
+  "note": "two line colours are tones of one pen if at least this share of their lines lies between them (finelines.py one_pen)"
+ },
+ "fine_line_family_ratio": {
+  "value": 1.5,
+  "source": "own limit",
+  "note": "such a family of tones is sewn in a thread that the picture has anyway, if what that leaves over of the lines is at most this many times what the best one leaves over (fewer cones, no line in a thread of its own)"
+ },
+ "fine_line_family_own": {
+  "value": 0.5,
+  "source": "own limit",
+  "note": "a drawing by itself keeps another thread of the family if that leaves over at most this share of what the family's thread does"
  },
  "fine_line_spur_mm": {
   "value": 1.0,
@@ -1320,6 +1350,16 @@
   "source": "own limit (as fine_line_ink_mm)",
   "note": "inkparts.lines_drawn: a colour is a pen of its own - its thin pieces are drawn lines, sewn after what they lie on - only if it has drawn this much line in the picture; less than that are bits of the colour, sewn with the rest of it"
  },
+ "line_even_ratio": {
+  "value": 1.4,
+  "source": "own",
+  "note": "inkparts.ends_free: a strip is even in width if its 90th percentile is at most this many times its middle width (a wedge that opens evenly: 1.8), and its 10th at least the middle over the square of it"
+ },
+ "line_end_round_mm": {
+  "value": 1.2,
+  "source": "own",
+  "note": "inkparts.ends_free: a line ends in the middle of a surface if within this distance of its end nearly everything else (85 %) is a broad place of the drawing"
+ },
  "stray_mm2": {
   "value": 3.0,
   "source": "own measurement",
@@ -1436,9 +1476,19 @@
   "note": "radius of the disc that tells a notch from a smooth edge"
  },
  "grain_notch_share": {
-  "value": 0.62,
-  "source": "trial",
-  "note": "share of that disc the thing fills: about 0.5 on a smooth edge, more in the notch between two tips"
+  "value": 0.01,
+  "source": "own measurement on the grown pieces of a crane and two flowers: the notches between the lobes of a tuft of stamens are 2-8 % of it, small steps in the edge of a feather of 50-290 mm2 0.2-0.9 %",
+  "note": "a satin across a piece that grows may not cover more than this share of it (and column_off_max_mm2) in one place beside it: the notch between two lobes stays open (grain.py _whole)"
+ },
+ "grain_fade_de": {
+  "value": 15.0,
+  "source": "own limit: the tones of one petal that fades (cream to light pink, light pink to pink) are 10-11 apart, those of two petals 20 and more (CIELAB)",
+  "note": "two pieces in tones that near each other, with no line between them, are one petal: one technique, one direction (grain.py fades)"
+ },
+ "grain_fade_share": {
+  "value": 0.5,
+  "source": "own limit",
+  "note": "... if they border on each other along at least this much of what the smaller one is broad (square root of its area)"
  },
  "grain_no_gap_deg": {
   "value": 45,
@@ -1469,6 +1519,16 @@
   "value": 5.0,
   "source": "trial",
   "note": "a drawn point of a feather up to this long, where its two contour lines have run into one, is part of the feather when the lines are left out"
+ },
+ "grain_meet_ratio": {
+  "value": 1.2,
+  "source": "own limit (two lines beside each other are as broad as both of them; a fifth more for the soft wedge between them)",
+  "note": "a place of the line colour that at least three lines leave is where they run together, no area, if it is no broader than this many times the two broadest of them (grain.py merged)"
+ },
+ "grain_under_mm": {
+  "value": 0.3,
+  "source": "own",
+  "note": "a column under drawn lines that are sewn on top of it ends where they meet: this much of it goes on under them"
  },
  "grain_swell_ratio": {
   "value": 8.0,
@@ -1539,6 +1599,26 @@
   "value": 150.0,
   "source": "own",
   "note": "wide petals: the rows of one petal spread over no more than this; the place they run out from is moved back until it is so"
+ },
+ "fan_round_deg": {
+  "value": 300.0,
+  "source": "own",
+  "note": "wide petals: a petal that bends round the place its rows run out from (the outer petals of a flower) may reach this far round it"
+ },
+ "fan_round_ratio": {
+  "value": 2.5,
+  "source": "own",
+  "note": "wide petals: ... if its near edge is everywhere about as far from that place: the 90th percentile of the distances at most this many times the 10th (a straight edge seen from close by is no such petal)"
+ },
+ "fan_bare_share": {
+  "value": 0.02,
+  "source": "own measurement: 80 of the 83 petals and leaves of the peony left 0 to 0.7 % of themselves bare, the three whose rows had got tangled 8 to 16 %",
+  "note": "wide petals: rows that leave more than this share of the shape bare are not sewn; the shape becomes an ordinary fill"
+ },
+ "fan_covers_mm": {
+  "value": 0.4,
+  "source": "own (rows lie 0.2 mm apart, the thread is 0.32 to 0.4 mm thick)",
+  "note": "wide petals: how wide a row is taken to cover when it is asked whether anything stays bare"
  },
  "fan_blend_mm": {
   "value": 8.0,
@@ -1774,5 +1854,27 @@
   "value": 5.0,
   "source": "own (the width in which a tatami has room, fill_min_width_mm)",
   "note": "how far a dark ground that the judge named goes on through the dark past its last broad place; the dark on the far side of a light line that goes round a figure on it is the figure's"
+ },
+ "run_lies_mm": {
+  "value": [
+   0.38,
+   0.5,
+   0.6,
+   0.7,
+   0.78,
+   0.85
+  ],
+  "source": "page + own model: 'one run pass reads as a line about 0.4 mm thick' (expert_blogs_and_magazines.md, MX-pathing: 'pass each path exactly as many times as the line weight needs'), 'two runs side by side cover about 0.4 mm in 40-weight thread', 'a doubled run is thicker than it looks' (nonletter_satin_splitting.md, T52, T68); three as thread_beside_share",
+  "note": "punch.best_way: how thick one, two, three ... threads along the same line lie"
+ },
+ "run_lock_mm": {
+  "value": 1.4,
+  "source": "measured in our own files: Ink/Stitch locks a cut thread with two stitches of 0.7 mm forward and two back",
+  "note": "punch.best_way: as far as this the lock lies on a line, two more threads"
+ },
+ "run_lock_tip": {
+  "value": 3.0,
+  "source": "page for the rule ('put the tie-off a couple of stitches inside the column, not on the seam line or a tip'; 'never place lock stitches at the visible ends'), own for the number",
+  "note": "punch.best_way: how many times worse a knot is at the thin tip of a line than on its thick part"
  }
 }

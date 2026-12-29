@@ -35,6 +35,8 @@ def seam(c, out, px_mm=0.0):
     if paper.sum() < max(20, 0.01 * len(ys)) or paper.sum() < 0.8 * light.sum(): return c
     k = far_ & (t > 0.15) & (off < 12); c = c.copy(); c[ys[k], xs[k]] = c[iy[ys[k], xs[k]], ix[ys[k], xs[k]]]; return c
 
+WHOLE = set()      # pictures whose plain ground is sewn too and is not the cloth (the judge's word: "cloth": "none")
+
 def load(path, mm=None):
     """-> picture at 10 px/mm, art mask, how many source pixels one millimetre had, and (pictures without transparency only)
     the art mask with enclosed background-coloured areas taken out. mm None: the picture as it came (at most READ_PX px long)"""
@@ -56,12 +58,17 @@ def load(path, mm=None):
         im = big
     bgr = im[:, :, :3]
     if cut: return bgr, im[:, :, 3] >= 128, PPM / s, None
+    if os.path.abspath(path) in WHOLE: return bgr, np.ones(bgr.shape[:2], bool), PPM / s, None
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
     border = np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]); ref = np.median(border, 0)
     near = np.linalg.norm(lab - ref, axis=2) < 14
     cc, _ = ndi.label(near); edge = np.unique(np.concatenate([cc[0], cc[-1], cc[:, 0], cc[:, -1]]))
     return bgr, ~np.isin(cc, edge[edge > 0]), PPM / s, (~near, ref)  # background = border-connected border colour;
                                                                    # last value = (art without any background-coloured pixel, paper colour)
+
+def clear_at(path, b):
+    """How much of every pixel of the picture is there (0 clear, 255 full), in the size of b; None: the picture has no transparent places"""
+    im = cv2.imread(path, cv2.IMREAD_UNCHANGED); return cv2.resize(im[:, :, 3], (b.shape[1], b.shape[0]), interpolation=cv2.INTER_AREA) if im.ndim == 3 and im.shape[2] == 4 else None
 
 def flat_mask(lab, fg, src_ppm):
     """Pixels whose surroundings are one colour. Edges are blends of two colours and must not vote for the palette;
@@ -464,10 +471,10 @@ def analyse(path, mm=100, colors=10, inside=None):
     if inside_col is None: lbl, ways = halfway(bgr, lbl, cen, src_ppm); lbl, bits = stray(bgr, lbl, cen, src_ppm); drifts = drifts + ways + bits
     if paper is not None and len(cen) > 1: lbl, rim = paper_rim(lbl, cen, bg, src_ppm)
     fine = {}
-    al = cv2.imread(path, cv2.IMREAD_UNCHANGED) if paper is None else None
-    if not os.environ.get('NO_FINE'): lbl, fine, cen = FL.read(b0, None if al is None else cv2.resize(al[:, :, 3], (b0.shape[1], b0.shape[0]), interpolation=cv2.INTER_AREA), lbl, cen, ppm0, None if paper is None else bg)
+    al = clear_at(path, b0) if paper is None else None
+    if not os.environ.get('NO_FINE'): lbl, fine, cen = FL.read(b0, al, lbl, cen, ppm0, None if paper is None else bg)
     if inside_col is None: lbl, bits = owned(bgr, lbl, cen, src_ppm); drifts = drifts + bits
-    if not os.environ.get('NO_TIPS'): lbl, points = FL.tips(lbl, b0, None if al is None else cv2.resize(al[:, :, 3], (b0.shape[1], b0.shape[0]), interpolation=cv2.INTER_AREA), cen, ppm0, None if paper is None else bg)
+    if not os.environ.get('NO_TIPS'): lbl, points = FL.tips(lbl, b0, al, cen, ppm0, None if paper is None else bg)
     else: points = {}
     order = stack_order(lbl, len(cen))
     rgb = cv2.cvtColor(cen[None].clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0]
