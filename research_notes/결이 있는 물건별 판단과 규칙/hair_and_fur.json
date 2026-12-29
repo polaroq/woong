@@ -1,0 +1,1177 @@
+{
+ "note": "hair_and_fur.md (same folder)",
+ "date_utc": "2026-12-29",
+ "tags": {
+  "V": "page read",
+  "L": "lecture read as stored captions or written lesson; screen not seen",
+  "P": "photo of sewn work looked at",
+  "?": "inference of the researcher"
+ },
+ "conventions": {
+  "tatami_spacing": "trade value = distance between rows running the same way; neighbouring rows lie half as far apart (Ink/Stitch counts neighbouring rows)",
+  "sizes": "each size says what it measures"
+ },
+ "ways": {
+  "W1": "lines on a fill",
+  "W2": "satin per piece, lines on top",
+  "W3": "satin per piece, no line",
+  "W4": "void: bare cloth as the line",
+  "W5": "plate in the line colour under the pieces",
+  "W6": "fill with shading",
+  "W7": "patterned fill",
+  "W8": "leave out or simplify"
+ },
+ "rules": [
+  {
+   "id": "G1",
+   "zone": "any hair or fur mark",
+   "if": "line or wedge narrower than 0.8-1.0 mm at its widest (sewn size)",
+   "then": "run line, two passes or bean; stitch 2.4-2.6 mm on open lines, down to 1 mm on tight curves; never a satin",
+   "why": "a satin under 1 mm builds density in mitred corners, wavers, slips off; \"your machine is going to suffer\"",
+   "strength": "strong",
+   "sources": "IMP-101, EC71, ANIME-EYES, LB-LINE"
+  },
+  {
+   "id": "G2",
+   "zone": "any lock, tuft, spike",
+   "if": "piece width 1.0-7 mm (10 mm at most)",
+   "then": "one turning satin per piece; the tip ends as a run, or is split in two mitred columns that overlap",
+   "why": "texture and shine; fills of many small pieces mean \"traveling going in and out\"",
+   "strength": "strong",
+   "sources": "EC71, NOTE-D1, HS-3TYPES, AU2"
+  },
+  {
+   "id": "G3",
+   "zone": "any hair or fur area",
+   "if": "width across the stitches over 7-10 mm",
+   "then": "fill, or satin with auto split 4-7 mm; no stitch longer than 7-8 mm",
+   "why": "long stitches snag; a wide satin \"will get a split\"",
+   "strength": "strong",
+   "sources": "ITO-CAT, EH-HELMET, HS-3TYPES, AH3"
+  },
+  {
+   "id": "G4",
+   "zone": "order, every style",
+   "if": "parts overlap in depth",
+   "then": "far part first, near part later; eyes, nose, mouth and whiskers last",
+   "why": "the near coat must fall over the far one; features must \"sit cleanly above all fur layers\"",
+   "strength": "strong",
+   "sources": "BERLIN-TEKO, NT-LS8, HATCH-PETS, EC71"
+  },
+  {
+   "id": "H1",
+   "zone": "human hair, line art",
+   "if": "nothing is filled",
+   "then": "lines only: 2-3 strands a side from the parting, bean 2.4-2.6 mm; no frizz, no stray hairs",
+   "why": "with every strand it \"will look really burdened\"",
+   "strength": "medium",
+   "sources": "LB-LINE, AH4, OUTLINE-PORTRAIT"
+  },
+  {
+   "id": "H2",
+   "zone": "human hair, anime or flat cartoon",
+   "if": "one flat colour inside a drawn outline, a few inner strand lines",
+   "then": "W1: one fill per colour area along the fall of the hair; outline and inner lines on top (satin from 1 mm, run under 1 mm); hair and its lines sewn AFTER the skin",
+   "why": "else \"the skin will be on top of the hair part of the outline\"",
+   "strength": "medium",
+   "sources": "ANIME-GON, MANGA, AH17"
+  },
+  {
+   "id": "H3",
+   "zone": "human hair, cartoon or doll, drawn as separate pointed locks 1.5-7 mm wide",
+   "if": "line between locks under 1 mm, or the locks only touch",
+   "then": "W3: one satin per lock, back lock first, tip split and overlapped (doll lesson: satin spacing 0.27 mm); W4 if the cloth has the line colour; W5 if a ground of the line colour lies under",
+   "why": "the line appears where two satins pull apart; the overlap keeps the tip clean when the sewing shrinks",
+   "strength": "medium",
+   "sources": "NOTE-D1, EC71, AH2, EK-SHISHI"
+  },
+  {
+   "id": "H4",
+   "zone": "same",
+   "if": "line between locks 1 mm or wider",
+   "then": "W2: satin per lock, then the line as a satin, or a run between two strands, sewn last",
+   "why": "\"a defined outline between both of these hair strands\"; pull alone gives no line that wide `[?]`",
+   "strength": "medium",
+   "sources": "STITCHTYPES, UK-COLOREEL-DRAGON, EC71"
+  },
+  {
+   "id": "H5",
+   "zone": "human hair, realistic or painterly",
+   "if": "hair mass wider than about 10 mm",
+   "then": "W6: 2-4 closed fill segments along the flow, 0.40-0.45 mm (0.20-0.23 mm between neighbouring rows), stitch 4 mm, each segment its own angle (example 45° and 60°), light underlay; no strand lines, no outline; one highlight, one lowlight",
+   "why": "one fill with one direction is the \"helmet\"; strand lines can look \"like a mistake\"",
+   "strength": "medium",
+   "sources": "EH-HELMET, AH1, AH14, AH18, AH19"
+  },
+  {
+   "id": "H6",
+   "zone": "hair meets skin",
+   "if": "any filled style",
+   "then": "skin first, carried about 1 mm under the hair; hair after",
+   "why": "the hair edge hides the joint",
+   "strength": "medium",
+   "sources": "ANIME-GON, AH13"
+  },
+  {
+   "id": "H7",
+   "zone": "black hair with black lines",
+   "if": "lines and hair have one colour",
+   "then": "W3 or W6: the lines are not sewn; locks are told apart by angle and sheen; a light shine band takes their place; two black masses are parted by a narrow light gap",
+   "why": "a black line on black cannot be seen; in ink drawing a white \"halo\" parts two blacks",
+   "strength": "weak",
+   "sources": "EL-OK6-GEISHA, INKING, `[?]`"
+  },
+  {
+   "id": "B1",
+   "zone": "beard",
+   "if": "wider than 7-10 mm",
+   "then": "fill hanging at 90°, halves mirrored; texture by random stitch length or hand-stitch effect",
+   "why": "a satin \"will get a split\"; a beard hangs",
+   "strength": "medium",
+   "sources": "AH3, AH7, AH20"
+  },
+  {
+   "id": "B2",
+   "zone": "moustache on a beard of one colour",
+   "if": "both filled",
+   "then": "moustache as its own curved object over the beard; the beard gets a shade or random stitches over it",
+   "why": "so that they are \"visually separated\"",
+   "strength": "medium",
+   "sources": "AH12, CRIT-BEARD (one source, two notes)"
+  },
+  {
+   "id": "B3",
+   "zone": "eyebrow, cartoon or anime",
+   "if": "brow 1-2 mm wide",
+   "then": "one satin from 1 mm width; thin tips and loose hairs as run with return, sewn first and under it",
+   "why": "a point cannot be made with a satin",
+   "strength": "medium",
+   "sources": "ANIME-EYES"
+  },
+  {
+   "id": "B4",
+   "zone": "eyebrow, realistic",
+   "if": "small filled brow",
+   "then": "fill with stitches across the hair direction (\"almost like a crosshatch\"), or an open zigzag",
+   "why": "no reason given",
+   "strength": "weak",
+   "sources": "EYE, ES-BADGE"
+  },
+  {
+   "id": "B5",
+   "zone": "lashes",
+   "if": "single lashes",
+   "then": "run out and back, one or two passes each, laid first; lash line as a satin 1-1.9 mm wide on top; satin lashes only when the design is larger than a 5 × 7 in hoop",
+   "why": "at that size \"tiny details\" stay runs",
+   "strength": "medium",
+   "sources": "EYE, ANIME-EYES"
+  },
+  {
+   "id": "F1",
+   "zone": "fur, realistic, any zone",
+   "if": "style is realistic or painterly",
+   "then": "W6 by body part; no outline round coat or muzzle",
+   "why": "an outline \"takes away from any illusion of realness\"",
+   "strength": "strong",
+   "sources": "AU16, IGN-ANIM, ITO-CAT `[P]`"
+  },
+  {
+   "id": "F2",
+   "zone": "fur direction, head from the front",
+   "if": "face of a cat, dog, tiger",
+   "then": "directions radiate from a point just under the nose; one object per area (forehead, cheek, muzzle, chin)",
+   "why": "the coat is shown by the flow of the thread",
+   "strength": "strong",
+   "sources": "ITO-CAT `[V][P]`, EC23, AU8"
+  },
+  {
+   "id": "F3",
+   "zone": "fur direction, body",
+   "if": "whole animal",
+   "then": "one object per body part, stitches along the lie of the coat; animal near vertical, background near horizontal",
+   "why": "\"vertical stitches look higher and horizontal stitches look flat\"",
+   "strength": "medium",
+   "sources": "IGN-ANIM, EC-MOUSE"
+  },
+  {
+   "id": "F4",
+   "zone": "fur stitch, short coat",
+   "if": "object wider than about 10 mm",
+   "then": "tatami, stitch 4.0 mm, offsets A 0.5 / B 0, random 50 %; curved along the body",
+   "why": "random points read as fur, regular rows as smooth and shiny",
+   "strength": "medium",
+   "sources": "IGN-ANIM, WIL-TECH, EC56, AG6"
+  },
+  {
+   "id": "F5",
+   "zone": "fur stitch, long coat",
+   "if": "same",
+   "then": "tatami 4-6 mm, offset A 1.0 / B 0, random 70-90 %; or satin, spacing 0.5 mm, auto split 4-7 mm, radial, hand-stitch angle 2-5",
+   "why": "same",
+   "strength": "medium",
+   "sources": "IGN-ANIM, ITO-CAT"
+  },
+  {
+   "id": "F6",
+   "zone": "fur stitch, tufts and narrow strips",
+   "if": "piece up to about 10 mm wide",
+   "then": "narrow satin with feathered or jagged sides, pieces overlapping like shingles; with a tool that widens a feathered satin 2-2.5 times, draw it that much narrower",
+   "why": "\"Most traditional fur\"",
+   "strength": "medium",
+   "sources": "HATCH-FUR, MSN-FEATH, AU2, EC23"
+  },
+  {
+   "id": "F7",
+   "zone": "fur edge",
+   "if": "any coat edge",
+   "then": "no edge run; jagged, range about 3 mm; on a curved block only the outer side; at small size one side at most",
+   "why": "\"Let it be rough\"; both sides ragged at small size turn to \"mud\"",
+   "strength": "medium",
+   "sources": "IGN-ANIM, ITO-CAT, WIL-JAG, AU26"
+  },
+  {
+   "id": "F8",
+   "zone": "fur layers",
+   "if": "2-4 tones in one area",
+   "then": "each layer 1.0-1.6 mm (default 1.2; neighbouring rows 0.6 mm), same angle, underlay off, sum near one full layer of 0.4 mm; optional global ground of 0.8-1.0 mm under all",
+   "why": "layers must lie between each other, not \"like stacking playing cards\"",
+   "strength": "strong",
+   "sources": "BLEND, ASI-FREEMAN, EC142, HATCH-FUR, HATCH-CYRIL"
+  },
+  {
+   "id": "F9",
+   "zone": "fur, order of tones",
+   "if": "the coat has darker patches from shading or markings (the usual case)",
+   "then": "darkest first, each next tone lighter and looser",
+   "why": "it \"helps give realness\"; no further reason given",
+   "strength": "medium",
+   "sources": "IGN-ANIM, HATCH-PETS"
+  },
+  {
+   "id": "F10",
+   "zone": "fur, order of tones",
+   "if": "a light animal with little dark (Campbell's mouse); the condition is mine `[?]`",
+   "then": "light ground first, medium next, dark last and very loose, leaving gaps",
+   "why": "the light must show through; \"put down some light coverage and work into it\"",
+   "strength": "medium",
+   "sources": "EC-MOUSE, EC142"
+  },
+  {
+   "id": "F11",
+   "zone": "neighbours of one colour (cheek and neck, leg and belly)",
+   "if": "their directions differ by 40° or more",
+   "then": "nothing else needed",
+   "why": "the changed angle reads as an edge",
+   "strength": "medium",
+   "sources": "AU12 (own files), AG2, ASI-FREEMAN"
+  },
+  {
+   "id": "F12",
+   "zone": "same",
+   "if": "directions differ by less than 40°",
+   "then": "farther part one tone darker, or nearer part sewn later with a ragged overlap of 1-3 mm `[?]`; never a line",
+   "why": "seen in sewn work; back-to-front layering gives \"dimension\"",
+   "strength": "medium",
+   "sources": "IGN-ANIM `[P]`, ITO-CAT `[P]`, EC71, AU11"
+  },
+  {
+   "id": "F13",
+   "zone": "markings (stripes, spots)",
+   "if": "on a coat",
+   "then": "same direction as the coat, ragged ends, no underlay of their own",
+   "why": "\"this is fur\"",
+   "strength": "medium",
+   "sources": "IGN-ANIM `[V][P]`, AU5"
+  },
+  {
+   "id": "F14",
+   "zone": "silhouette of a furry animal",
+   "if": "coat close to the cloth colour, or a cap",
+   "then": "dark border run just outside the jagged edge, several passes",
+   "why": "the shape must still read",
+   "strength": "weak",
+   "sources": "EC-MOUSE, AU23"
+  },
+  {
+   "id": "M1",
+   "zone": "mane, realistic",
+   "if": "long hair on a coat",
+   "then": "overlapping curved satins no wider than 10 mm, ragged tips, sewn over the coat (coat not cut out)",
+   "why": "butt joints open when the cloth stretches",
+   "strength": "medium",
+   "sources": "AU2, AU6, AU14"
+  },
+  {
+   "id": "M2",
+   "zone": "tail on a cap",
+   "if": "long tail",
+   "then": "its own object, run from the centre out and from the bottom up",
+   "why": "cap rule",
+   "strength": "weak",
+   "sources": "EC-MOUSE"
+  },
+  {
+   "id": "M3",
+   "zone": "whiskers",
+   "if": "any style",
+   "then": "sewn last, on top; thin ones as a run with long stitches; 1 mm and wider as a pointed satin",
+   "why": "short regular run stitches look \"dotted\"; whiskers are things, not texture",
+   "strength": "medium",
+   "sources": "EC142, EC23, HS-3TYPES, AU18"
+  },
+  {
+   "id": "T1",
+   "zone": "mascot with bold outline, whole build",
+   "if": "design clearly larger than S1 (my line: 60 mm `[?]`), garment cloth",
+   "then": "under-outline or dark plate first → colour fills (plate cut away under fills, not under satins) → locks and tufts as satins back to front → details → thin final outline last, in the trough between objects; one visit per colour (the face may get a second, T9)",
+   "why": "\"start thinking in layers ... this isn't print\"; shifting cloth; \"no repeated color changes\"",
+   "strength": "medium",
+   "sources": "EC71"
+  },
+  {
+   "id": "T2",
+   "zone": "mane, cheek fur, tail tip drawn as spikes 1.5-7 mm wide",
+   "if": "flat colour with dark lines between the spikes",
+   "then": "W3 + W5: one turning satin per spike, back to front, over the dark ground",
+   "why": "as fills \"we'd have all of that kind of traveling going in and out\"; satins give \"dimension\"",
+   "strength": "medium",
+   "sources": "EC71"
+  },
+  {
+   "id": "T3",
+   "zone": "tapered dark wedge between two spikes",
+   "if": "wedge under 1 mm wide",
+   "then": "not sewn: the spikes barely touch over the dark ground and pull apart",
+   "why": "\"We're not going to draw those on\"",
+   "strength": "medium",
+   "sources": "EC71 (shown on feather pieces)"
+  },
+  {
+   "id": "T4",
+   "zone": "dark line between two pieces",
+   "if": "line 1-2 mm wide",
+   "then": "reveal of at least 1 mm (Campbell's file: 1.5 mm) with the satin under it run 2.5-3 mm wide; or a satin on top, sewn last",
+   "why": "a 1 mm satin builds up in corners, wavers, sinks",
+   "strength": "medium",
+   "sources": "EC71"
+  },
+  {
+   "id": "T5",
+   "zone": "body of a cartoon animal",
+   "if": "flat colour, no fur drawn",
+   "then": "one curved fill with random needle points; no shading added",
+   "why": "the piece \"came in flat\" and is not rendered \"as real fur\"",
+   "strength": "medium",
+   "sources": "EC56"
+  },
+  {
+   "id": "T6",
+   "zone": "small tuft marks (2-6 mm ticks) on such a body",
+   "if": "mark at least 0.4 mm wide and 2 mm long at sewn size `[?]`",
+   "then": "W1: two-pass run or bean on top of the fill in the line colour, sewn with the outline; shorter or thinner marks dropped; a few, not all",
+   "why": "hint, do not count",
+   "strength": "weak",
+   "sources": "AG8, AU19, `[?]`"
+  },
+  {
+   "id": "T7",
+   "zone": "notch marks on the silhouette (tuft tips at cheek, elbow, tail)",
+   "if": "the mark is a dent in the outline",
+   "then": "no stitch of its own: the fill edge and the outline satin take the dent; the point of the outline ends as a run",
+   "why": "the outline is the mark `[?]`",
+   "strength": "weak",
+   "sources": "EC71 (sharp points), `[?]`"
+  },
+  {
+   "id": "T8",
+   "zone": "forelock or tuft behind another part",
+   "if": "its roots are hidden by forehead or ear",
+   "then": "sewn first as split satins; the covering fill lies over the roots",
+   "why": "clean join by layering",
+   "strength": "medium",
+   "sources": "EC56"
+  },
+  {
+   "id": "T9",
+   "zone": "face lines of a mascot",
+   "if": "mouth, nose, eye lines",
+   "then": "on top, sewn right after the face parts in their own visit of the outline colour, even if that colour comes again later",
+   "why": "outlines must \"hit exactly\"; \"If it doesn't look clean, the entire design is a failure\"",
+   "strength": "medium",
+   "sources": "EC56"
+  },
+  {
+   "id": "T10",
+   "zone": "dark plate or lines on top",
+   "if": "the piece must also work on appliqué or on black cloth, or has many thin dark separators",
+   "then": "W5: a plate fill in the line colour first, cut out under large fills; top pieces leave a gap where a border is drawn",
+   "why": "\"a multi-use piece\"; the fill \"remain[s] there as that gap border\"",
+   "strength": "medium",
+   "sources": "EC71"
+  },
+  {
+   "id": "T11",
+   "zone": "big flat animal body on a garment",
+   "if": "areas of solid colour (my line: over 50 mm `[?]`)",
+   "then": "option: appliqué cloth with a 2.5 mm satin cover instead of stitches",
+   "why": "\"reduced stitch counts\"",
+   "strength": "weak",
+   "sources": "HATCH-PETS"
+  },
+  {
+   "id": "T12",
+   "zone": "small cartoon animal (about 55-60 mm) whose dark outline shall feel furry",
+   "if": "outline 1 mm or wider",
+   "then": "outline built from short slanted satin strokes, spacing 0.6 mm, no underlay, joined by runs, sewn last",
+   "why": "at 0.6 \"it almost will start looking a little bit like fur\"",
+   "strength": "weak",
+   "sources": "KAWAII, older A4"
+  },
+  {
+   "id": "X1",
+   "zone": "thread count, coat",
+   "if": "logo, left chest, mascot",
+   "then": "3 tones per coat colour (main, highlight, shadow); pure black and white kept for eyes and nose",
+   "why": "every colour is a stop and more trims",
+   "strength": "medium",
+   "sources": "IGN-ANIM, BLEND, ITO-CAT"
+  },
+  {
+   "id": "X2",
+   "zone": "thread count, lifelike pet portrait",
+   "if": "display piece",
+   "then": "9-15 colours",
+   "why": "more colours give precision but cost trims and days of work",
+   "strength": "medium",
+   "sources": "ITO-CAT, AU27"
+  },
+  {
+   "id": "X3",
+   "zone": "white fur",
+   "if": "white or cream animal",
+   "then": "ivory or cream ground (may be an open zigzag), white on top at full density, light grey loose for shadow; on white cloth add a tone or a thin run border",
+   "why": "on white cloth pale fur is \"a pale smudge\"; \"an all-white dog is hard\"",
+   "strength": "weak",
+   "sources": "EC-MOUSE, ITO-FREE, AU15, AU23, `[?]`"
+  },
+  {
+   "id": "X4",
+   "zone": "black fur or hair",
+   "if": "black animal",
+   "then": "charcoal or dark grey as base, black only in the deepest parts, a lighter grey on the lit side",
+   "why": "a step is needed \"between the darkest grey and black\"",
+   "strength": "weak",
+   "sources": "BERLIN-DOGS (hand), IGN-ANIM, `[?]`"
+  },
+  {
+   "id": "X5",
+   "zone": "highlight or shine band on hair",
+   "if": "band 1 mm or wider",
+   "then": "lighter tone on top, sparse, turned 15-30° against the hair under it, soft ends",
+   "why": "at the same angle it looks like a sticker; \"highlights can be overwhelming when you do them a little bit too much\"",
+   "strength": "weak",
+   "sources": "AH8, REALISM, EL-OK6-GEISHA"
+  },
+  {
+   "id": "S1",
+   "zone": "size, mascot",
+   "if": "whole design about 25-30 mm high or less (an eagle \"a little over an inch tall\"; a sleeve logo still smaller, size not stated)",
+   "then": "one fill under everything, a few satins on top, lines by reveal or by single stitches; tufts and inner hair lines dropped",
+   "why": "\"trying to make some of the small satins really didn't work as well\"; details \"muddy\"",
+   "strength": "medium",
+   "sources": "EC71"
+  },
+  {
+   "id": "S2",
+   "zone": "size, animal",
+   "if": "\"very small\" (no number given)",
+   "then": "all satin, parts told apart by angle",
+   "why": "at that size the cut-out \"lollipop look\" of separate satin parts is not seen",
+   "strength": "weak",
+   "sources": "EC56"
+  },
+  {
+   "id": "S3",
+   "zone": "size, fur texture",
+   "if": "fur area shorter than about 12 mm along the stitches `[?]`",
+   "then": "no layered fur: one fill with random points, or a satin",
+   "why": "a 4-7 mm stitch with a 3 mm ragged range needs room `[?]`",
+   "strength": "weak",
+   "sources": "ITO-CAT, IGN-ANIM (numbers), `[?]`"
+  },
+  {
+   "id": "S4",
+   "zone": "size, hair strands",
+   "if": "strand under 0.4 mm at sewn size",
+   "then": "cannot be copied: drop it, or 2-3 strands as runs",
+   "why": "the thread is about 0.4 mm thick",
+   "strength": "medium",
+   "sources": "AH23, LB-LINE"
+  },
+  {
+   "id": "S5",
+   "zone": "size change",
+   "if": "a design made for one size",
+   "then": "re-digitize instead of halving; doubling can work for object-based fur",
+   "why": "\"the smaller you do your work the less detail you can have\"",
+   "strength": "medium",
+   "sources": "OML-SMALL, JD-DANE"
+  }
+ ],
+ "cases": [
+  {
+   "id": "EC71-EAGLE-SMALL",
+   "subject": "eagle mascot logo",
+   "style": "flat mascot, bold outlines",
+   "size_mm": [
+    25,
+    30
+   ],
+   "size_of": "whole design, height ('a little over an inch tall')",
+   "ways": [
+    "W3",
+    "W5/W4 by pull-apart"
+   ],
+   "build": [
+    "white fill inside",
+    "outline",
+    "orange turning satins, barely touching"
+   ],
+   "lines": "fine tapered lines are not sewn; they appear where two satins pull apart",
+   "verdict": "details 'a little muddy' at this size",
+   "source": "EC71",
+   "tag": "L",
+   "seen_sewn": false,
+   "url": "https://www.youtube.com/watch?v=GNoqqKTIxBI"
+  },
+  {
+   "id": "EC71-SHIELD",
+   "subject": "shield mascot with cheek fur",
+   "style": "flat mascot, bold outlines",
+   "size_mm": null,
+   "size_of": "not stated",
+   "ways": [
+    "W5",
+    "W3",
+    "W2 for the white outlines on top"
+   ],
+   "build": [
+    "black plate fill, cut out under later fills",
+    "outer logo outline",
+    "grey areas carved",
+    "thin elements as turning satins",
+    "cheek fur as layered satins, back to front",
+    "red text fills",
+    "white outlines on top, gaps left so the plate shows as border"
+   ],
+   "why": "multi-use piece: other versions sit on applique or on black cloth",
+   "verdict": "the maker dislikes the many small outlines with trims",
+   "source": "EC71",
+   "tag": "L",
+   "seen_sewn": false,
+   "url": "https://www.youtube.com/watch?v=GNoqqKTIxBI"
+  },
+  {
+   "id": "EC71-EAGLE-REVEAL",
+   "subject": "eagle mascot with hidden letter",
+   "style": "flat mascot, bold outlines",
+   "size_mm": null,
+   "size_of": "not stated",
+   "ways": [
+    "under-outline + W2 (final outline last)"
+   ],
+   "build": [
+    "some inside fill first",
+    "white outline, inner then outer",
+    "orange fills and satins with a very small overlap on the white",
+    "black details and the final border laid in the trough"
+   ],
+   "numbers": {
+    "colour_changes": 3
+   },
+   "why": "heavy sweatshirts that shift and sink; fewer registration problems",
+   "source": "EC71",
+   "tag": "L",
+   "seen_sewn": false,
+   "url": "https://www.youtube.com/watch?v=GNoqqKTIxBI"
+  },
+  {
+   "id": "EC71-SLEEVE-LOGO",
+   "subject": "wolf (Lobo) mascot, one of four logos on a sleeve",
+   "style": "flat mascot",
+   "size_mm": null,
+   "size_of": "not stated ('teenytiny')",
+   "ways": [
+    "W5",
+    "W3"
+   ],
+   "build": [
+    "one fill under everything",
+    "red areas",
+    "satins on top; thin lines and points by negative-space reveal",
+    "single stitches between the teeth",
+    "outline in the trough"
+   ],
+   "why": "small satins 'really didn't work as well'",
+   "source": "EC71",
+   "tag": "L",
+   "seen_sewn": false,
+   "url": "https://www.youtube.com/watch?v=GNoqqKTIxBI"
+  },
+  {
+   "id": "EC56-MONKEY",
+   "subject": "flying monkey patch from flat art",
+   "style": "flat cartoon",
+   "size_mm": null,
+   "size_of": "not stated",
+   "ways": [
+    "W1",
+    "W3 for forelock hairs"
+   ],
+   "build": [
+    "forelock 'little hairs' as split satins first",
+    "head as curved fill with random needle points",
+    "face parts as curved satins",
+    "outlines in two browns, each visited twice so the face lines follow the face"
+   ],
+   "fur": "not rendered: the art 'came in flat'",
+   "source": "EC56",
+   "tag": "L",
+   "seen_sewn": false,
+   "url": "https://www.youtube.com/watch?v=RRr6vOKadW8"
+  },
+  {
+   "id": "EC-MOUSE",
+   "subject": "mouse on a cap",
+   "style": "realistic",
+   "size_mm": null,
+   "size_of": "not stated",
+   "ways": [
+    "W6"
+   ],
+   "build": [
+    "legs",
+    "light ticking patch",
+    "belly at full density",
+    "light brown at medium density",
+    "darkest brown very loose, gap left for the white",
+    "manual shading strokes",
+    "dark border just outside the jagged edge, several passes",
+    "eye"
+   ],
+   "numbers": {
+    "combined_density_mm": 0.4
+   },
+   "edges": "jagged on the back sides of the fills",
+   "source": "EC-MOUSE",
+   "tag": "L",
+   "seen_sewn": false,
+   "url": "https://www.youtube.com/watch?v=rpbKAFOwrmc"
+  },
+  {
+   "id": "ITO-CAT",
+   "subject": "lifelike cat head and chest",
+   "style": "realistic",
+   "size_mm": null,
+   "size_of": "not stated (fills a round hoop)",
+   "ways": [
+    "W6"
+   ],
+   "build": [
+    "photo reduced to about 10 colours",
+    "one object per area",
+    "radial satin with auto split per area",
+    "holes cut where colours overlap, moderate overlap, blurred edges"
+   ],
+   "numbers": {
+    "satin_spacing_mm": 0.5,
+    "auto_split_mm": [
+     4,
+     7
+    ],
+    "jagged_range_mm": 3,
+    "hand_stitch_angle": [
+     2,
+     5
+    ],
+    "colours": 9,
+    "work_days": 3
+   },
+   "outline": "none",
+   "seen": "860 px photo enlarged 2.5 times, single threads visible: directions radiate from under the nose, ragged edges, muzzle a lighter island",
+   "source": "ITO-CAT",
+   "tag": "V+P",
+   "seen_sewn": true,
+   "url": "https://itonoho.com/cat-embroidery/"
+  },
+  {
+   "id": "IGN-CHEETAHS",
+   "subject": "two cheetahs on dark navy knit",
+   "style": "realistic",
+   "size_mm": null,
+   "size_of": "not stated",
+   "ways": [
+    "W6"
+   ],
+   "build": [
+    "article's general advice: own random tatami pattern, no edge run, jagged edge",
+    "darkest colour first, each next brighter",
+    "said of the cheetah: no underlay in the spots; jumps between spots laid along the fill to save trims"
+   ],
+   "numbers_general_advice_of_the_article": {
+    "short_fur": {
+     "stitch_mm": 4.0,
+     "offset_a": 0.5,
+     "offset_b": 0,
+     "random_pct": 50
+    },
+    "long_fur": {
+     "stitch_mm": [
+      4,
+      6
+     ],
+     "offset_a": 1.0,
+     "offset_b": 0,
+     "random_pct": [
+      70,
+      90
+     ]
+    },
+    "tones": 3
+   },
+   "outline": "none",
+   "seen": "368 px photos enlarged 3 times, thread groups visible: spots are ragged dashes along the coat, far legs one tone darker, white tail with black rings",
+   "source": "IGN-ANIM",
+   "tag": "V+P",
+   "seen_sewn": true,
+   "url": "https://blog.ignitiondrawing.com/digitizing-animals/"
+  },
+  {
+   "id": "HATCH-CYRIL",
+   "subject": "cartoon squirrel on a blanket",
+   "style": "cartoon with outlines",
+   "size_mm": null,
+   "size_of": "not stated",
+   "ways": [
+    "W6",
+    "W1"
+   ],
+   "build": [
+    "global tatami ground, underlay removed",
+    "body objects in fuzzy tatami patterns 38 and 43, curved (Florentine)",
+    "shading by looser darker and lighter objects on top",
+    "all outlines and inner lines joined into one run object"
+   ],
+   "numbers": {
+    "ground_spacing_mm": 1.0
+   },
+   "source": "HATCH-CYRIL",
+   "tag": "V",
+   "seen_sewn": false,
+   "url": "https://hatchembroidery.com/resources/blog/cyril-the-squirrel"
+  },
+  {
+   "id": "HATCH-MAMMOTH",
+   "subject": "mammoth with long coat",
+   "style": "realistic",
+   "size_mm": null,
+   "size_of": "not stated",
+   "ways": [
+    "W6"
+   ],
+   "build": [
+    "global tatami ground",
+    "long narrow objects with feathered edges on both sides",
+    "lighter colours blended in going up the body"
+   ],
+   "numbers": {
+    "ground_spacing_mm": 0.8
+   },
+   "source": "HATCH-FUR",
+   "tag": "V",
+   "seen_sewn": false,
+   "url": "https://blog.hatchembroidery.com/digitizing-animals-with-hatch-embroidery-free-king-parrot-design/"
+  },
+  {
+   "id": "KAWAII-CAT",
+   "subject": "kawaii cat for a hat",
+   "style": "cartoon with outline",
+   "size_mm": [
+    56,
+    61
+   ],
+   "size_of": "whole design (2.2-2.4 in, from an older note)",
+   "ways": [
+    "W1"
+   ],
+   "build": [
+    "outline digitized as short slanted satin strokes joined by runs",
+    "white highlight strokes as joined run shapes, under the outline",
+    "dark grey shadow strokes as runs",
+    "white border round everything",
+    "whiskers last"
+   ],
+   "numbers": {
+    "outline_stroke_spacing_mm": 0.6,
+    "white_border_width_mm": 4,
+    "white_border_spacing_mm": 0.6,
+    "shadow_run_density_mm": 1.0
+   },
+   "source": "KAWAII",
+   "tag": "L",
+   "seen_sewn": false,
+   "url": "https://www.youtube.com/watch?v=ke3HdGQqtPs"
+  },
+  {
+   "id": "NOTE-D1-BANGS",
+   "subject": "bangs of a plush doll face",
+   "style": "doll, flat",
+   "size_mm": null,
+   "size_of": "not stated (doll face)",
+   "ways": [
+    "W3"
+   ],
+   "build": [
+    "a path along each lock",
+    "convert line to satin",
+    "tip split into two mitred columns that overlap"
+   ],
+   "numbers": {
+    "satin_spacing_mm": 0.27,
+    "short_stitch_distance_mm": 0.1,
+    "centre_walk_stitch_mm": 1.0,
+    "fill_row_spacing_neighbouring_mm": 0.2,
+    "fill_max_stitch_mm": 2.5,
+    "fill_underlay_row_spacing_mm": 0.25
+   },
+   "source": "NOTE-D1",
+   "tag": "V",
+   "seen_sewn": false,
+   "url": "https://note.com/d1_cadet/n/n2f5b6d4e6f0d"
+  },
+  {
+   "id": "EH-PORTRAIT-HAIR",
+   "subject": "portrait with realistic hair",
+   "style": "realistic",
+   "size_mm": [
+    72.14,
+    77.16
+   ],
+   "size_of": "whole design, height x width",
+   "ways": [
+    "W6"
+   ],
+   "build": [
+    "hair as two or more manually plotted fill segments",
+    "light underlay",
+    "trim between segments",
+    "segment angles differ"
+   ],
+   "numbers": {
+    "density_mm": [
+     0.4,
+     0.45
+    ],
+    "max_stitch_mm": [
+     7,
+     8
+    ],
+    "stitches": [
+     20584,
+     22127
+    ],
+    "example_angles_deg": [
+     45,
+     60
+    ]
+   },
+   "lines": "no strand lines",
+   "source": "EH-HELMET",
+   "tag": "L (write-up)",
+   "seen_sewn": false,
+   "url": "https://embroideryhooping.com/blogs/articles/portrait-hair-that-actually-looks-like-hair-manual-fill-digitizing-in-threads-embroidery-software-tes-without-the-helmet-effect"
+  },
+  {
+   "id": "ANIME-GON-FACE",
+   "subject": "anime face crop",
+   "style": "anime, flat",
+   "size_mm": null,
+   "size_of": "entered as 6.8 x 3.2, unit not said",
+   "ways": [
+    "W1"
+   ],
+   "build": [
+    "background fills",
+    "skin",
+    "hair fills (should come after the skin)",
+    "outlines as satin columns on top, last"
+   ],
+   "source": "ANIME-GON",
+   "tag": "L",
+   "seen_sewn": false,
+   "url": "https://www.youtube.com/watch?v=ioQRlQZvTbo"
+  },
+  {
+   "id": "ANIME-EYES",
+   "subject": "pair of anime eyes",
+   "style": "anime",
+   "size_mm": [
+    178,
+    70
+   ],
+   "size_of": "whole design, width x height (6.99 x 2.76 in)",
+   "ways": [
+    "W1/W2 lines"
+   ],
+   "build": [
+    "single lashes, brow hairs and thin points as runs out and back, first",
+    "lash line and brow as satins on top"
+   ],
+   "numbers": {
+    "lash_satin_width_mm": [
+     1.2,
+     1.9
+    ],
+    "satin_floor_mm": 1.0
+   },
+   "source": "ANIME-EYES",
+   "tag": "L",
+   "seen_sewn": false,
+   "url": "https://www.youtube.com/watch?v=RASAxdXTlCk"
+  },
+  {
+   "id": "ITO-MALTESE",
+   "subject": "white dog, one-point on a T-shirt chest",
+   "style": "sketch-like",
+   "size_mm": null,
+   "size_of": "not stated",
+   "ways": [
+    "strokes only (run)"
+   ],
+   "build": [
+    "coat drawn with the freehand tool as running stitches",
+    "order and underlay set after",
+    "knit shrinking allowed for, trims kept few"
+   ],
+   "verdict": "an all-white dog is hard",
+   "source": "ITO-FREE",
+   "tag": "V",
+   "seen_sewn": false,
+   "url": "https://itonoho.com/freehand/"
+  },
+  {
+   "id": "JD-DANE",
+   "subject": "Great Dane",
+   "style": "realistic",
+   "size_mm": null,
+   "size_of": "not stated ('really not that big'); second copy at twice the size",
+   "ways": [
+    "W6"
+   ],
+   "build": [
+    "object-based curve blends"
+   ],
+   "verdict": "doubling worked; the satin nose passed 7 mm and had to be split",
+   "source": "JD-DANE",
+   "tag": "L",
+   "seen_sewn": false,
+   "url": "https://www.youtube.com/watch?v=G-X8YMJlBLA"
+  },
+  {
+   "id": "BERLIN-PUG",
+   "subject": "black pug, needle painting by hand",
+   "style": "realistic, hand",
+   "size_mm": [
+    87.5,
+    87.5
+   ],
+   "size_of": "whole piece",
+   "ways": [
+    "W6 (hand long and short stitch)"
+   ],
+   "numbers": {
+    "shades": 16,
+    "hours": 35
+   },
+   "verdict": "an extra grey was dyed between the darkest grey and black",
+   "source": "BERLIN-DOGS",
+   "tag": "V (hand)",
+   "seen_sewn": false,
+   "url": "https://berlinembroidery.com/needle-painting-embroideries-dogs/"
+  }
+ ],
+ "sources": {
+  "EC71": {
+   "title": "Erich Campbell, The Takeup ep. 71, \"Design Deconstruction 3 - Mascots and Whip Stitch Script\"",
+   "url": "https://www.youtube.com/watch?v=GNoqqKTIxBI"
+  },
+  "EC56": {
+   "title": "The Takeup ep. 56, \"Design Deconstruction 1: Simple to Complex\"",
+   "url": "https://www.youtube.com/watch?v=RRr6vOKadW8"
+  },
+  "EC142": {
+   "title": "The Takeup ep. 142, Q&A (fur at 16:50-29:30)",
+   "url": "https://www.youtube.com/watch?v=S7ES9b-eF18"
+  },
+  "EC23": {
+   "title": "The Takeup ep. 23, \"Applying Embroidery Analysis\" (tiger at 12:03-14:27)",
+   "url": "https://www.youtube.com/watch?v=_qwASXW2mjc"
+  },
+  "EC178": {
+   "title": "The Takeup ep. 178, \"Stitches by the Numbers\"",
+   "url": "https://www.youtube.com/watch?v=pidEBqB_ZNY"
+  },
+  "EC-MOUSE": {
+   "title": "Campbell, \"A Review of Blending Animal Fur with Fill Stitches\"",
+   "url": "https://www.youtube.com/watch?v=rpbKAFOwrmc"
+  },
+  "BLEND": {
+   "title": "\"Embroidery Digitizing: All About Blending and Shading\" (Hatch; a hobby teacher, who recommends the paid classes of a digitizer the captions spell \"Leigh Caraselli\")",
+   "url": "https://www.youtube.com/watch?v=TNmwSXef9L8"
+  },
+  "OML-SMALL": {
+   "title": "\"OML Embroidery Live! Tips and tricks for digitizing small embroidery\"",
+   "url": "https://www.youtube.com/watch?v=gKgp_MlEyx4"
+  },
+  "ANIME-GON": {
+   "title": "TheEmbroideryHomie, \"ANIME EMBROIDERY DESIGN | Wilcom\"",
+   "url": "https://www.youtube.com/watch?v=ioQRlQZvTbo"
+  },
+  "ANIME-EYES": {
+   "title": "\"How to Digitize Anime Eyes for Beginners\" (channel of Embroidery Legacy, see the mark below)",
+   "url": "https://www.youtube.com/watch?v=RASAxdXTlCk"
+  },
+  "EYE": {
+   "title": "\"How to Digitize Realistic Eyes on the Design Doodler\" (same channel)",
+   "url": "https://www.youtube.com/watch?v=UsKbZkilX9E"
+  },
+  "STITCHTYPES": {
+   "title": "\"Ultimate Guide to Stitch Types in Machine Embroidery\" (same channel)",
+   "url": "https://www.youtube.com/watch?v=COcFFrkG5UQ"
+  },
+  "REALISM": {
+   "title": "\"Can You Digitize Realism?\" (same channel; the subject is a glass)",
+   "url": "https://www.youtube.com/watch?v=UhosvXXWIJM"
+  },
+  "KAWAII": {
+   "title": "\"How to Digitize a KAWAII HAT Design\" (same channel)",
+   "url": "https://www.youtube.com/watch?v=ke3HdGQqtPs"
+  },
+  "LB-LINE": {
+   "title": "line-art portrait lesson (DesignsByLittleBee)",
+   "url": "https://www.youtube.com/watch?v=zwfIuDRhN2k"
+  },
+  "OUTLINE-PORTRAIT": {
+   "title": "outline portrait lesson",
+   "url": "https://www.youtube.com/watch?v=--9VshtAmSk"
+  },
+  "MANGA": {
+   "title": "manga panel patch",
+   "url": "https://www.youtube.com/watch?v=kgC5OP6LBHg"
+  },
+  "INKING": {
+   "title": "comic inking lesson (drawing, not embroidery)",
+   "url": "https://www.youtube.com/watch?v=KfLtdih6eew"
+  },
+  "JD-DANE": {
+   "title": "John Deer live (Great Dane at about 103:38)",
+   "url": "https://www.youtube.com/watch?v=G-X8YMJlBLA"
+  },
+  "CRIT-BEARD": {
+   "title": "critique video (beard and moustache)",
+   "url": "https://www.youtube.com/watch?v=dJS4Ohm6XLY"
+  },
+  "ES-BADGE": {
+   "title": "Spanish class on badges (eyebrows at 4:39)",
+   "url": "https://www.youtube.com/watch?v=YBImPFEfMjM"
+  },
+  "HATCH-FUR": {
+   "title": "Bernadett Csaszar, \"Digitizing Animals with Hatch Embroidery\" (2018)",
+   "url": "https://blog.hatchembroidery.com/digitizing-animals-with-hatch-embroidery-free-king-parrot-design/"
+  },
+  "HATCH-PETS": {
+   "title": "\"Digitizing Animals with Hatch - Two Creative Ways to Bring Pets to Life\" (2025-08-14)",
+   "url": "https://hatchembroidery.com/resources/blog/digitizing-animals-with-hatch-creative-ways"
+  },
+  "HATCH-CYRIL": {
+   "title": "\"Cyril the Squirrel\" (2024-04-08; same author as HATCH-FUR by its own words)",
+   "url": "https://hatchembroidery.com/resources/blog/cyril-the-squirrel"
+  },
+  "IGN-ANIM": {
+   "title": "Ignition Drawing, \"Digitizing Animals\" (2024-03-21)",
+   "url": "https://blog.ignitiondrawing.com/digitizing-animals/"
+  },
+  "IGN-COMPLEX": {
+   "title": "Ignition Drawing, \"How we approach complicated art\"",
+   "url": "https://blog.ignitiondrawing.com/how-we-approach-complicated-art/"
+  },
+  "WIL-JAG": {
+   "title": "Wilcom EmbroideryStudio help, \"Jagged edges\"",
+   "url": "https://docs.wilcom.com/embroiderystudio/27/en/OnlineHelp/Decorative/specialty/specialty-8.htm"
+  },
+  "WIL-HSE": {
+   "title": "Wilcom blog, \"Hand Stitch Effect\" (2020-03-24)",
+   "url": "https://wilcom.com/resources/blog/hand-stitch-effect"
+  },
+  "WIL-TECH": {
+   "title": "Wilcom blog, \"Embroidery stitch techniques\"",
+   "url": "https://wilcom.com/resources/blog/embroidery-stitch-techniques"
+  },
+  "MSN-FEATH": {
+   "title": "mySewnet help, \"Feathered Satin Options\"",
+   "url": "https://softwarehelp.mysewnet.com/MSW/100/Digitizing/Topics/Feathered_Satin_Options.htm"
+  },
+  "ASI-FREEMAN": {
+   "title": "Steve Freeman, \"How to keep your embroidery from looking dull\" (2018-11-27)",
+   "url": "https://members.asicentral.com/news/how-to/november-2018/how-to-keep-your-embroidery-from-looking-dull/"
+  },
+  "IMP-101": {
+   "title": "Erich Campbell, \"Custom machine embroidery digitizing 101\" (Impressions, 2025)",
+   "url": "https://impressionsmagazine.com/process-technique/custom-machine-embroidery-digitizing-101-how-to/167083/"
+  },
+  "ITO-CAT": {
+   "title": "itonoho (Wilcom trainer), cat embroidery",
+   "url": "https://itonoho.com/cat-embroidery/"
+  },
+  "ITO-FREE": {
+   "title": "itonoho, freehand",
+   "url": "https://itonoho.com/freehand/"
+  },
+  "NOTE-D1": {
+   "title": "note.com, Ink/Stitch for doll faces (2025-01-27)",
+   "url": "https://note.com/d1_cadet/n/n2f5b6d4e6f0d"
+  },
+  "NOTE-AJICO": {
+   "title": "note.com, cat embroidery maker",
+   "url": "https://note.com/ajico016/n/n638c154c178c"
+  },
+  "SEL-WOOL": {
+   "title": "\"Imitation of wool and bird's feathers of Stitch Era Liberty\"",
+   "url": "https://forum.embroideres.com/blogs/entry/9-imitation-of-wool-and-birds-feathers-of-stitch-era-liberty"
+  },
+  "EH-HELMET": {
+   "title": "write-up of a portrait-hair lesson `[L]`",
+   "url": "https://embroideryhooping.com/blogs/articles/portrait-hair-that-actually-looks-like-hair-manual-fill-digitizing-in-threads-embroidery-software-tes-without-the-helmet-effect"
+  },
+  "EHS-EMBIRD": {
+   "title": "write-up of an Embird Studio lesson `[L]`",
+   "url": "https://embroideryhoopstore.com/blogs/articles/embird-studio-parameters-that-actually-change-your-stitch-out-underlay-motif-scale-gradients-and-fur-edges-without-the-guesswork"
+  },
+  "HS-3TYPES": {
+   "title": "write-up, three stitch types `[L]`",
+   "url": "https://hoopingstation.com/blogs/articles/run-satin-and-fill-the-only-3-stitch-types-you-need-to-digitize-and-stitch-almost-anything"
+  },
+  "BERLIN-TEKO": {
+   "title": "Tanja Berlin, work in progress \"Teko\" (hand)",
+   "url": "https://berlinembroidery.com/work-progress-pictures-teko/"
+  },
+  "BERLIN-DOGS": {
+   "title": "Tanja Berlin, needle-painted dogs (hand)",
+   "url": "https://berlinembroidery.com/needle-painting-embroideries-dogs/"
+  },
+  "NT-LS8": {
+   "title": "Mary Corbet, long and short stitch shading, lesson 8 (hand)",
+   "url": "https://www.needlenthread.com/2009/09/long-and-short-stitch-shading-lesson-8.html"
+  }
+ }
+}

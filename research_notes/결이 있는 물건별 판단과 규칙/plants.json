@@ -1,0 +1,1039 @@
+{
+ "note": "plants.md",
+ "written": "2026-12-28/29 (UTC)",
+ "ways": {
+  "W1": "lines on a fill",
+  "W2": "satin per piece, lines on top",
+  "W3": "satin per piece, no line",
+  "W4": "void",
+  "W5": "plate and reveal",
+  "W6": "fill with shading",
+  "W7": "patterned fill",
+  "W8": "leave out or simplify"
+ },
+ "units": "sizes in mm at finished scale; spacing = software setting (rows running the same way)",
+ "rules": [
+  {
+   "id": "BOT1",
+   "block": "Any piece: the width ladder",
+   "if": "piece under 1.0 mm wide (thin stem, filament, vein, tendril tip)",
+   "then": "single run or bean run in its colour, stitch 1.8-2.5 mm; if it differs from its ground by under about 12 L*: W8, leave out",
+   "why": "a satin under 1 mm needs 60 wt thread and a 65/9 needle; \"A single run stitch will disappear into the texture of almost any fabric\"",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS22 (w), PS20 (w); N2 FR9; N3 DR12",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT2",
+   "block": "Any piece: the width ladder",
+   "if": "piece 1.0-1.5 mm",
+   "then": "bean run or thin satin across; stems of a design up to about 170 mm wide: satin 1-1.5 mm",
+   "why": "2 mm was judged \"a little too much\" for the stems of a 170 x 100 mm design",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS03 [L]; N1 L12",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT3",
+   "block": "Any piece: the width ladder",
+   "if": "piece 1.5-7 mm",
+   "then": "satin across the piece (W3; W2 if the drawing shows lines on it); one single angle if only 2-3 mm",
+   "why": "sheen and loft; \"sweet spot\" 1.5-7 mm; \"narrow like a worm or a ribbon (under 7mm width), use Satin\"",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "PS21 (w), PS22 (w), PS03 [L], PS35 [V]; N5 KR40; N1 F7; N2 FR25",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT4",
+   "block": "Any piece: the width ladder",
+   "if": "piece 5-10 mm (both work)",
+   "then": "satin with split at 7 mm, or \"length limit stitch with an edge pad\", IF the piece stands alone, should shine, or must part from same-coloured neighbours by angle; fill IF lines will be sewn on it or its neighbours are fills; upper limit of plain satin 7 mm on clothing, 12 mm on pieces that cannot snag; on thin or stretchy cloth prefer the fill",
+   "why": "Elliott would \"not go below 5 mm\" for a fill; satin shrinks thin cloth more than fill, and more the wider it is; a factory prefers satin wherever it can be used, to save time; satin over 7-10 mm \"becomes loose\"; Campbell keeps \"a big satin-like element\"; \"Keep your stitch styles consistent\"",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS10 [V], PS05 [L], PS35 [V], PS32 [V], PS36 [V], PS21 (w), PS02 [L]",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT5",
+   "block": "Any piece: the width ladder",
+   "if": "piece over 10 mm",
+   "then": "fill; rows follow the growth lines (curved, radial or contour), never one flat angle for the whole flower",
+   "why": "a fill can be scaled, \"you don't have to worry about anything splitting\"; flat fills closed by thick lines are the named fault (N1 P1)",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "PS21 (w), PS02 [L]; N5 KR40; N1 P1, F10",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT6",
+   "block": "Petals",
+   "if": "petal over 10 mm, flat colour, FEW drawn veins (about 8 or fewer per petal [?]), each 0.3 mm or wider and 20 L* or more from the petal",
+   "then": "W1: curved fill from foot to rim; veins after the fill, on top: 0.3-0.5 mm double or triple run, from about 1 mm a tapering satin; ends at different lengths 2-5 mm before the rim; in the drawn colour",
+   "why": "drawn, clearly visible lines belong to a flat style; under about 12 L* a line is lost in the sheen",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "N2 FR9, FR19; N3 DR12, DR17; N1 L7, L8; PS18 [V], PS12 [V]",
+   "inferred_part": true
+  },
+  {
+   "id": "BOT7",
+   "block": "Petals",
+   "if": "petal with DOZENS of faint veins (under about 2 mm apart, or under about 12-15 L* from the petal [?])",
+   "then": "W6: rows along the veins; the veins become single rows of the fan in the light tone (N3 Recipe A; where two veins are under 1.2 mm apart end every second one); no lattice of lines on top",
+   "why": "\"The hatching is not doing the shading here; the fill underneath is doing it\"; at 112 mm a lattice \"swallows the shading underneath\"",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "N3 Recipe A; N2 FR9; PS14 [V], PS04 [L], PS08 [L]",
+   "inferred_part": true
+  },
+  {
+   "id": "BOT8",
+   "block": "Petals",
+   "if": "petal 15 mm or longer, drawn with soft tones and no lines",
+   "then": "W6: 3 shades (15-20 mm), 4-5 above; one teacher's layers: base 1.5 mm, second shade 1.2 mm in the middle with feathered edge, third 1.3 mm at tops and bottoms; joins ragged over 3-8 mm; under the whole shaded flower one open tatami as underlay (PS36)",
+   "why": "\"2-4 colours\", default 3; layers of open rows add up to full cover; flower depth \"用两种或两种以上深浅不同的颜色针迹相互穿插\" (two or more shades interlock)",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "PS04 [L], PS11 [V]; N2 FR1, FR5",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT9",
+   "block": "Petals",
+   "if": "petal piece up to 7 mm (or a small fill), flower in ONE thread or flat colours, design about 50-200 mm",
+   "then": "W3: one satin or small fill per petal, own angle each, neighbours clearly different; slight overlap under the neighbour; no outline",
+   "why": "where the angle changes \"a hairline of separation opens\"; an outline \"turns them into cartoon roses\"; \"it also saves us having to trim and switch colors\"",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "PS17 [V], PS03 [L]; N4 JM6; N1 F1",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT10",
+   "block": "Petals",
+   "if": "many narrow petals, 2-7 mm (chrysanthemum, daisy, sunflower ray)",
+   "then": "W3: each petal its own satin across (3.4-4.8 mm in a flower of 81 x 66 mm, N4 JM9); convert from the outer ring inward, automatic split off; ends stay open under the centre disc",
+   "why": "auto split puts needle points down the middle; many petals in one point make a thick ring",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "N4 JM9; N1 F3, F9; PS13 [V]",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT11",
+   "block": "Petals",
+   "if": "sketch or line-art flower: rim of even weight, flat petals",
+   "then": "W1: one fill per petal, rows lengthwise from foot to tip; veins as DASHED runs that stop before the tip; continuous satin rim in the line colour, last; on thin knit lighten the rim",
+   "why": "the rim \"does the separating\" when petal and cloth are close in tone; \"Thin knit plus a continuous satin rim is a recipe for puckering at the petal tips\"",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS18 [V]; N1 F16",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT12",
+   "block": "Petals",
+   "if": "petal with a drawn LIGHT rim of 0.5-1 mm, petal shaded or veined",
+   "then": "separate satin rim 0.8-1.0 mm in the light colour, after the petal (N3 Recipe A step A.6); the hair-thin dark line outside it: W8",
+   "why": "\"A light edge does what light does to a real petal held up to a window\"; a rim only helps a shaded petal (N2: 4.46 with shading, 2.60 without)",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS12 [V]; N2; N4 JM46; N3 Recipe A",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT13",
+   "block": "Petals",
+   "if": "turned-over edge of a petal, up to 7 mm wide",
+   "then": "own satin across the fold, padded, last on that petal (W3, raised)",
+   "why": "reads as a raised edge",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "N3 DR20; N2 FR25",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT45",
+   "block": "Petals",
+   "if": "painting-like flower: many colours, soft tones, no drawn outline",
+   "then": "fills and runs only (W6); satin only for stamens, pistil and turned-over edges",
+   "why": "\"サテン振りは膨らみが出る打ち方\" (satin is a way of sewing that swells); kept down, the flower gets a silhouette like a painting",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS33 [V], PS09 [V]; N3 DR20",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT14",
+   "block": "Same-coloured petals that overlap: what keeps them apart",
+   "if": "shaded or realistic style",
+   "then": "tone step exactly on the edge (rear petal darkest beside the front one: strip of about 1/6 of its width, about 40 L*), plus different angles; at most a thin line in a DARKER SHADE OF THE PETAL, last",
+   "why": "\"one layer of dark outline on the top\", \"just line work … to kind of emphasize\"; black gives an \"artsy … hand drawn look\"",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "N2 FR14; N4 JM8; PS04 [L]; N1 F17",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT15",
+   "block": "Same-coloured petals that overlap: what keeps them apart",
+   "if": "flat print style with a DRAWN contour (light on dark or dark on light)",
+   "then": "contour as drawn and in the drawn colour: 0.5-1.0 mm satin, 0.3-0.5 mm double or triple run; after all petals of that flower; built ONCE per seam (one \"crook\" per petal: outer edge plus one seam), not one closed outline per petal",
+   "why": "copied petal outlines give \"double borders\" on \"every line in between those pedals [petals]\"",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS07 [L]; N2 (contours last; 0.5-1.0 mm); N1 P5",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT16",
+   "block": "Same-coloured petals that overlap: what keeps them apart",
+   "if": "cartoon, mascot, emblem",
+   "then": "dark satin outline of 1.0 mm or more, last; pieces pulled short so that they do not poke out",
+   "why": "the outline is the style; registration",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS05 [L], PS07 [L]; N2",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT17",
+   "block": "Same-coloured petals that overlap: what keeps them apart",
+   "if": "East Asian decorated-goods look, or inner lines of the iris type",
+   "then": "W4: void of about 0.5 mm (one thread, never more than two; 0.4-0.8 mm measured between rose petals in one file); the front piece complete, the void taken from the rear one; or the line cut out of the fill (N1 F13)",
+   "why": "void for articles of use, overlap for pictures (N6 G2)",
+   "strength": "medium",
+   "strength_note": "medium: hand sources, one machine case",
+   "sources": "N6 G1, G2, G4, G5; N7 V5; N1 F11, F13",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT18",
+   "block": "Same-coloured petals that overlap: what keeps them apart",
+   "if": "the line colour is the colour of a BIG area that lies under the pieces anyway (heart of a flower, filaments over a petal)",
+   "then": "W5 by nature: that area first as one plain fill WITHOUT holes, the light pieces on top as satins; clefts under about 0.4-0.5 mm: merge the pieces [?]. The one plant case in our data: laurel leaves over a plate in logo work (N7 P4)",
+   "why": "a background fill with a hole for every piece \"is going to be messy … choppy\"; stacked layers make \"a hard, uncomfortable lump\" on heavy cloth",
+   "strength": "weak",
+   "strength_note": "weak [?]",
+   "sources": "PS07 [L], PS06 [L], PS31 (w)",
+   "inferred_part": true
+  },
+  {
+   "id": "BOT44",
+   "block": "Same-coloured petals that overlap: what keeps them apart",
+   "if": "print art with thin outlines, to be sewn realistic or small (left chest)",
+   "then": "drop the outlines; angle and stitch type carry the detail (W3, W6)",
+   "why": "\"That's good for print, but not practical for embroidery\"",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "PS09 [V]; N1 F15, P1",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT19",
+   "block": "Buds",
+   "if": "design under about 115 x 80 mm, or bud under about 10 mm [?]",
+   "then": "1-2 pieces, no inner lines (W8 for the lines, W3 for the pieces)",
+   "why": "\"Below size 2 the small buds and daisy centres start to close up\"",
+   "strength": "weak",
+   "strength_note": "weak",
+   "sources": "PS15 [V], PS01 [L]",
+   "inferred_part": true
+  },
+  {
+   "id": "BOT20",
+   "block": "Buds",
+   "if": "bud of 20-35 mm with colour segments",
+   "then": "every segment its own piece by BOT3-BOT5 (rows foot to tip); lines between light segments by BOT15; sepals last, over the foot",
+   "why": "no source on buds as such",
+   "strength": "weak",
+   "strength_note": "weak [?]",
+   "sources": "N1 F2; this table",
+   "inferred_part": true
+  },
+  {
+   "id": "BOT21",
+   "block": "Leaves",
+   "if": "leaf under about 3 mm wide",
+   "then": "one satin, one angle, no vein",
+   "why": "fast angle changes on 2-3 mm bunch the stitches",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "N1 F7; PS20 (w)",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT22",
+   "block": "Leaves",
+   "if": "leaf 3-7 mm",
+   "then": "one satin slanted to the axis (two satin halves if each is 2.5 mm or more [?]); own angle per leaf; no vein lines",
+   "why": "\"plain leaves for small ones\"; on tiny leaves many runs are \"just gonna look like a blob\"; satin looks \"much nicer\" than tatami here",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS01 [L], PS03 [L]; N1 L11, L6",
+   "inferred_part": true
+  },
+  {
+   "id": "BOT23",
+   "block": "Leaves",
+   "if": "leaf 7-20 mm",
+   "then": "two halves split on the midrib, slanted against each other (135 and 14 degrees in one lesson, 57 and 127 in another), overlapping \"just a little bit\"; a half up to 7 mm satin, wider fill or split satin; midrib = the seam, or a run after both halves; no side veins unless drawn strongly",
+   "why": "\"it has built-in … detail work already\"; both halves at one angle look like \"a single sticker\" (N1 L2)",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "PS01 [L], PS02 [L], PS04 [L], PS09 [V], PS17 [V]; N1 L1, L2; N3 Recipe B; N5 KR35",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT24",
+   "block": "Leaves",
+   "if": "leaf over 20 mm with DRAWN veins, 20 L* or more from the leaf",
+   "then": "W1: two fill halves, rows going \"the same way as\" the drawn detail; midrib tapering satin 0.6-1.3 mm running out into a run; side veins 1-2 threads, 4-8 per half, every 4-9 mm, ending before the rim; veins last; N3 Recipe B for the steps",
+   "why": "the best machine leaf in the case set (N2 FR19); veins in the colour of the outline tie the leaf together",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "N2 FR19, FR20; N3 Recipe B; PS12 [V], PS01 [L], PS04 [L], PS19 (w)",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT25",
+   "block": "Leaves",
+   "if": "leaf over 15-20 mm WITHOUT drawn veins",
+   "then": "two greens: one per half, or a second green as a random fill (1.3 mm) over a closed base (0.8 mm), in different places on every leaf",
+   "why": "\"every single leaf was exactly the same … it just didn't look natural\"",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "PS04 [L], PS02 [L]; N2 FR21",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT26",
+   "block": "Leaves",
+   "if": "leaf of 25 mm or more in ONE thread or tone on tone",
+   "then": "W7 allowed: veins as drawn split lines, stamp (emboss) or a pattern tatami; not as the only sign of the veins in a many-coloured picture above 15 mm leaf width",
+   "why": "motif fills \"struggle to form\" under 1 inch; needle-point veins scored lowest (N2 FR22) but a Japanese studio shows them as a feature (N4 JM43)",
+   "strength": "weak",
+   "strength_note": "weak: sources disagree",
+   "sources": "PS24 (w), PS31 (w), PS26 [V], PS11 [V]; N4 JM43; N2 FR22; N7 F7; N8 T13",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT27",
+   "block": "Leaves",
+   "if": "long blades: iris, yucca, bamboo leaf, a single grass blade",
+   "then": "one satin per blade, one green, own angle each; over 7-10 mm keep the satin with a length limit and an edge pad",
+   "why": "\"individual satin stitches instead of a big fill so that we get some shine … a different shine on each of those leaves\"",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS05 [L]; N1 L (yucca)",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT28",
+   "block": "Leaves",
+   "if": "fan-veined leaf (ginkgo; by analogy lotus pad [?])",
+   "then": "fill radiating from the stalk (30-40 degrees between the two rims), veins as finer darker runs on top along the same radiation, darker rim; with contour rows cut the points off the shape (N8 P22)",
+   "why": "veins \"break up what would otherwise be a large unbroken satin area\"; one flat angle gives \"paper cut-outs\"",
+   "strength": "weak",
+   "strength_note": "weak",
+   "sources": "PS16 [V]; N1 F10",
+   "inferred_part": true
+  },
+  {
+   "id": "BOT29",
+   "block": "Leaves",
+   "if": "toothed or spiky leaf edge",
+   "then": "teeth of about 1.5 mm or more: shape them in the outline of the fill, never mirrored; smaller teeth: smooth the fill and let the contour run or a jagged edge (0.6 mm) carry them [?]",
+   "why": "\"leaves are not symmetrical\"; nodes not closer than 1.5 mm; a toothed edge \"most needs the fabric to stay still\"",
+   "strength": "weak",
+   "strength_note": "weak [?]",
+   "sources": "PS02 [L], PS17 [V], PS09 [V], PS20 (w); N3 Recipe B step B.7",
+   "inferred_part": true
+  },
+  {
+   "id": "BOT30",
+   "block": "Leaves",
+   "if": "rim of a leaf",
+   "then": "if any: DARKER than the leaf (satin or run); none where the leaves should rank below stems and flowers",
+   "why": "\"A dark edge closes a form and flattens it a little, which suits a leaf lying on the cloth\"",
+   "strength": "weak",
+   "strength_note": "weak: one writer",
+   "sources": "PS12 [V], PS16 [V], PS17 [V]",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT31",
+   "block": "Stems",
+   "if": "stem, twig, tendril",
+   "then": "under 1 mm: bean or backstitch (about 2 mm, 3 passes); 1-3.5 mm: satin across; before leaves and flowers; the end 1-2 mm under the flower",
+   "why": "a single run disappears; narrow satins are \"the first thing that will suffer if the fabric moves\"",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "PS20 (w), PS19 (w), PS03 [L], PS16 [V]; N1 L12",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT32",
+   "block": "Stamens, centres, berries",
+   "if": "anther or knob of about 1.5-3 mm",
+   "then": "small satin oval (\"bean\"), all alike, one direction, LAST; filament = one run under it; two rings staggered so that no knob hides another",
+   "why": "\"Every anther is the same small gold satin oval in the same thread with the same stitch\"; \"The dot is also a good place to end a line\"",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS18 [V], PS29 [V], PS14 [V], PS33 [V]; N1 S3, S4",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT33",
+   "block": "Stamens, centres, berries",
+   "if": "flower under about 90-115 mm with two rings of anthers; or knob under about 1.2 mm [?]",
+   "then": "one ring, a disc or a few dots (W8)",
+   "why": "\"at 89 mm the two rings of anthers start to merge into one\"; below 83 x 89 mm \"the dots stop being round: the satin becomes a smudge\"",
+   "strength": "weak",
+   "strength_note": "weak",
+   "sources": "PS18 [V], PS15 [V], PS29 [V]",
+   "inferred_part": true
+  },
+  {
+   "id": "BOT34",
+   "block": "Stamens, centres, berries",
+   "if": "centre disc",
+   "then": "last, darker than the petals' yellow, at another angle; or a loose cross-hatch of straight stitches without underlay; a circle under 5 mm at spacing 0.45 instead of 0.40 mm",
+   "why": "looks padded without padding",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "N1 S4, F9; PS13 [V], PS21 (w)",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT35",
+   "block": "Stamens, centres, berries",
+   "if": "bundle of touching filaments, or fine fan lines on a light throat",
+   "then": "one fill in the filament colour with rows along the filaments, dividing runs on top (\"lines over white rather than gaps in blue\"); a free filament of 1 mm or more: its own satin",
+   "why": "gaps of 0.2 mm cannot be held; lines on a closed fill can; an OPEN fan of single stitches reads only on dark cloth",
+   "strength": "weak",
+   "strength_note": "weak [?]",
+   "sources": "PS12 [V], PS30 [V]",
+   "inferred_part": true
+  },
+  {
+   "id": "BOT36",
+   "block": "Stamens, centres, berries",
+   "if": "berries, small round fruit",
+   "then": "\"small domed satin circle, stitched last\", over the travel runs",
+   "why": "hides the travel; reads raised",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS14 [V], PS02 [L]",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT37",
+   "block": "Masses",
+   "if": "crown of a leafy tree, bush, hedge",
+   "then": "no single leaves: (a) tatami near vertical, offsets A 0 / B 1.00, random 80 %; or (b) clumps as satin with split 5 mm at various angles; or (c) clumps of random tatami in similar direction; hedge edge jagged 0.6 mm at 45-90 degrees; far trees one plain fill, near trees more",
+   "why": "\"do not try to do individual leaves\"; horizontal rows \"will be flat and boring\"; vertical stitches have more loft",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "PS09 [V], PS10 [V]; N1 L13",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT38",
+   "block": "Masses",
+   "if": "conifer",
+   "then": "vertical fill, offsets A .5 / B 0, random 15-80 %, several layers of the same fill; or satin with auto split turned down from 7 mm; jagged edge pointing down as needles; trunk in a textured fill, not a solid satin",
+   "why": "\"never go crazy and try to duplicate each branch. It's both too much work and too many stitches\"",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS09 [V], PS23 (w); N4 JM57",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT39",
+   "block": "Masses",
+   "if": "grass, lawn, field",
+   "then": "a fill for the area and \"just suggest a few blades\" on top as satins at lower density",
+   "why": "every blade: too many stitches, too dense, the cloth warps; \"green on green\" needs less density",
+   "strength": "medium",
+   "strength_note": "medium: one author",
+   "sources": "PS09 [V]",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT40",
+   "block": "Masses",
+   "if": "any natural mass",
+   "then": "random offsets, not a visible repeat; one kind of fill for one kind of object",
+   "why": "\"don't use an obvious pattern when digitizing nature … it will look less realistic\"",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS10 [V]; against it for texture: PS26 [V], N4 JM57",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT41",
+   "block": "Order",
+   "if": "a flower with leaves",
+   "then": "ground, stems, leaves (base, second tone, veins), rear petals, front petals, shading layers, rim or contour, then centre, anthers, berries",
+   "why": "back to front; the centre covers the petal ends; an outline sewn last \"covers the raw edge\" of the fill",
+   "strength": "strong",
+   "strength_note": "strong",
+   "sources": "N1 F1, F2, S2; PS04 [L], PS15 [V], PS19 (w), PS20 (w)",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT42",
+   "block": "Order",
+   "if": "tiny pieces in several colours that drift",
+   "then": "sew them right before their outline and the outline right after",
+   "why": "they \"did not want to stay registered\"; cost: \"an extra color change, but you have to make it work\"",
+   "strength": "medium",
+   "strength_note": "medium",
+   "sources": "PS05 [L]",
+   "inferred_part": false
+  },
+  {
+   "id": "BOT43",
+   "block": "Order",
+   "if": "open base layers of a shaded flower",
+   "then": "lay the open base of the flower before the dense neighbours are finished; no travel on the edge in blend layers",
+   "why": "an open area left as a hole is stretched by the dense parts around it",
+   "strength": "weak",
+   "strength_note": "weak: one lesson",
+   "sources": "PS04 [L]",
+   "inferred_part": false
+  }
+ ],
+ "measurements_at_250mm": [
+  {
+   "zone": "Style",
+   "camellia_rope.png": "soft painted look: dozens of fine light veins per petal, cream rims, short hatch marks, glow behind",
+   "peony_belt.png": "flat colours (dark red, pink, cream, near-black) with thin drawn lines; print style"
+  },
+  {
+   "zone": "Petal",
+   "camellia_rope.png": "28-40 mm wide, 21-45 mm foot to rim (N3); veins 0.24 mm wide, 1.5 mm apart, only 8-14 L* lighter than the petal (N3); cream rim 0.77 mm (N3)",
+   "peony_belt.png": "about 35 mm wide (15-40 mm, brief); rim scalloped in lobes of 5-10 mm; 4-6 dark-red veins per light petal, 0.5-0.9 mm at the thick end, tapering to a hairline, 10-25 mm long (N3: 0.51 mm mean, 1.9-3.6 mm apart)"
+  },
+  {
+   "zone": "Line between petals",
+   "camellia_rope.png": "the cream rim itself; a dark line of about 0.2 mm outside it (N3)",
+   "peony_belt.png": "dark-red line 0.4-0.8 mm between light petals; cream line 0.3-0.5 mm on parts of the dark-red petals"
+  },
+  {
+   "zone": "Heart",
+   "camellia_rope.png": "about 21 gold anthers, 2.3-3.0 mm across, some with a brown outline of about 0.2 mm; about 25 cream filaments, each 0.6-0.9 mm wide and 8-14 mm long, touching, divided by dark lines of about 0.2 mm; the bundle is about 17 mm wide at its foot",
+   "peony_belt.png": "about 12 cream tufts on a dark-red field of about 38 x 20 mm; each tuft 5-8 mm with 3-5 lobes; a lobe is 1.5-2.5 mm wide and 3-6 mm long; clefts between lobes 0.3-1.0 mm"
+  },
+  {
+   "zone": "Bud",
+   "camellia_rope.png": "about 24 x 28 mm; cream segments 8-14 mm wide, dark-red lines of about 0.3 mm between them, hatch marks about 0.15 x 1-1.5 mm; red outer petals with darker streaks; sepals 5-8 mm with a light outline of 0.4-0.5 mm",
+   "peony_belt.png": "about 33 x 30 mm; one pink segment about 17 mm wide, cream segments 5-12 mm, dark-red segments; dark-red lines 0.4-0.6 mm, one near-black line of about 0.3 mm"
+  },
+  {
+   "zone": "Leaf",
+   "camellia_rope.png": "16-22 mm wide (N3), halves 9-12 mm; teeth 0.8-1.5 mm deep every 2.5-4 mm; light outline all round, 0.3-0.4 mm; midrib 0.65 mm tapering to 0.3 (N3); 6-7 side veins per half, 0.25-0.35 mm, 4-5 mm apart; veins 52-56 L* above the green (N3)",
+   "peony_belt.png": "near-black lobes 8-14 mm wide, 25-40 mm long; cream midrib 0.4-0.6 mm tapering; side veins 0.2-0.4 mm; one cream leaf about 8 x 30 mm with a dark-red vein"
+  },
+  {
+   "zone": "Stem",
+   "camellia_rope.png": "(rope, not a plant part)",
+   "peony_belt.png": "dark red, 2.5-3.5 mm wide"
+  }
+ ],
+ "verdicts_at_250mm": {
+  "peony_belt.png": [
+   {
+    "zone": "Light petals (cream, pink)",
+    "size_at_250mm": "15-40 mm wide",
+    "way": "W1",
+    "how": "one fill per petal, rows fanned from the foot to the scalloped rim, own direction per petal, rear petals first, 0.5-1.5 mm under the petal in front; NOT one flat angle for the flower",
+    "rules": "BOT5, BOT6, BOT41",
+    "doubt": "a petal of 35 mm with lobes of 5-10 mm may need two fans; no source gives the limit"
+   },
+   {
+    "zone": "Veins on light petals",
+    "size_at_250mm": "0.5-0.9 mm, tapering, 4-6 per petal",
+    "way": "W1, lines on top",
+    "how": "tapering satin 0.6-0.9 mm that runs out into a triple and then a single run, dark red, after the petal; a satin lies across its own axis, so it does not sink into rows that run the same way",
+    "rules": "BOT6; N2 FR19; N1 L8",
+    "doubt": "none: 4-6 lines of this width are few and strong"
+   },
+   {
+    "zone": "Dark-red petals",
+    "size_at_250mm": "15-40 mm",
+    "way": "W1",
+    "how": "fills as above; the cream lines of 0.3-0.5 mm on parts of their edge as double or triple run in cream, only where drawn",
+    "rules": "BOT5, BOT15",
+    "doubt": "light line on dark: keep the run 25 degrees or more off the rows (N3 DR12)"
+   },
+   {
+    "zone": "Lines between light petals",
+    "size_at_250mm": "0.4-0.8 mm, dark red",
+    "way": "W1, contour last",
+    "how": "0.6-0.8 mm satin, thinner parts triple run; once per seam; after all petals of the flower. Where a light petal lies on a dark-red petal no line is sewn: the dark petal is the line",
+    "rules": "BOT15",
+    "doubt": "the alternative (dark red laid under the whole flower, light petals on top with gaps of 0.5-0.8 mm, W5) has no source; BOT18 allows it only for the heart"
+   },
+   {
+    "zone": "Heart",
+    "size_at_250mm": "field 38 x 20 mm; about 12 tufts; lobes 1.5-2.5 x 3-6 mm; clefts 0.3-1.0 mm",
+    "way": "W5 by nature",
+    "how": "dark-red field as one plain fill first; every cream lobe a small satin along its length (stitches across, one angle per lobe), 40-55 strokes; two lobes with a cleft under 0.4 mm become one piece; last of the flower",
+    "rules": "BOT18, BOT3, BOT41; N1 F7",
+    "doubt": "weak rule; count of strokes is high for a field of 8 cm2"
+   },
+   {
+    "zone": "Buds",
+    "size_at_250mm": "33 x 30 mm; pink segment 17 mm; cream 5-12 mm; lines 0.3-0.6 mm",
+    "way": "W1, small segments W2",
+    "how": "segments over 7 mm as fills with rows from foot to tip, those up to 7 mm as satins; dark-red lines 0.6 mm satin or triple run after the segments; the near-black line as a double run",
+    "rules": "BOT20, BOT3-BOT5, BOT15",
+    "doubt": "weak (no source on buds)"
+   },
+   {
+    "zone": "Near-black leaves",
+    "size_at_250mm": "lobes 8-14 mm wide, 25-40 mm long; midrib 0.4-0.6 mm; side veins 0.2-0.4 mm",
+    "way": "W2 (halves up to 7 mm) or W1 (wider)",
+    "how": "every lobe split on its midrib, halves slanted against each other, satin where a half is 7 mm or less, else fill; the slant 25 degrees or more off the side veins so that the cream runs stay on top; midrib a thin tapering satin, side veins single or double runs in cream that end before the rim; veins last",
+    "rules": "BOT23, BOT24; N2 FR20; N3 DR12",
+    "doubt": "light veins on a dark leaf are rare in machine work (5 of 52 in N2) but have the highest contrast here"
+   },
+   {
+    "zone": "Cream and pink leaves",
+    "size_at_250mm": "about 8 x 30 mm",
+    "way": "W2",
+    "how": "two satin halves of about 4 mm; the dark-red vein as a thin satin or run",
+    "rules": "BOT22, BOT23",
+    "doubt": "–"
+   },
+   {
+    "zone": "Stems",
+    "size_at_250mm": "2.5-3.5 mm",
+    "way": "W3",
+    "how": "satin across, first of the plant; the end 1-2 mm under bud and flower",
+    "rules": "BOT31",
+    "doubt": "–"
+   },
+   {
+    "zone": "Left out",
+    "size_at_250mm": "hairline tails of veins under 0.3 mm",
+    "way": "W8",
+    "how": "they end as a single run or are cut",
+    "rules": "BOT1",
+    "doubt": "–"
+   }
+  ],
+  "camellia_rope.png": [
+   {
+    "zone": "Petals, red and pink",
+    "size_at_250mm": "28-40 mm wide, 21-45 mm long; veins 0.24-0.31 mm, 1.5-1.6 mm apart",
+    "way": "W6",
+    "how": "N3 Recipe A: fan of rows from foot to rim along the veins; dark tone on the foot third and beside the petal in front; the veins as single rows of the fan in the light tone, every second one ended where they are under 1.2 mm apart; no vein lines on top",
+    "rules": "BOT7, BOT8, BOT14",
+    "doubt": "if rows cannot be shared: the simple version of Recipe A (closed main red, dark over the foot, veins as double runs on top), which is the W1 form of the same petal"
+   },
+   {
+    "zone": "Rim of the petals",
+    "size_at_250mm": "0.77 mm cream, a dark line of 0.2 mm outside",
+    "way": "raised light edge",
+    "how": "satin of 1.0 mm in cream after the petal, reaching 0.3-0.5 mm onto it; the dark line is dropped (W8)",
+    "rules": "BOT12; N3 Recipe A step A.6",
+    "doubt": "–"
+   },
+   {
+    "zone": "Turned-over edges",
+    "size_at_250mm": "up to 4 mm wide, over 10 mm long",
+    "way": "W3",
+    "how": "own satin across the fold, padded, last on that petal",
+    "rules": "BOT13",
+    "doubt": "–"
+   },
+   {
+    "zone": "What parts the petals",
+    "size_at_250mm": "–",
+    "way": "rim plus tone step",
+    "how": "the cream rim of the front petal and the dark strip on the rear one; no void, no dark outline",
+    "rules": "BOT12, BOT14",
+    "doubt": "–"
+   },
+   {
+    "zone": "Anthers",
+    "size_at_250mm": "about 21, 2.3-3.0 mm, brown outline 0.2 mm",
+    "way": "W3",
+    "how": "each a gold satin oval of 2.5-3 mm, all alike, one direction, last of the flower; the outline dropped (W8)",
+    "rules": "BOT32, BOT41",
+    "doubt": "–"
+   },
+   {
+    "zone": "Filaments",
+    "size_at_250mm": "about 25, each 0.6-0.9 mm wide, 8-14 mm long, touching; dark lines of 0.2 mm between; bundle 17 mm wide",
+    "way": "W1 for the bundle, satin for free ones",
+    "how": "one cream fill with rows along the filaments; about every second dividing line (10-12) as a single run in a darker thread on top; a filament that stands alone over the red petal as its own satin of 0.8-1.0 mm",
+    "rules": "BOT35, BOT3",
+    "doubt": "weak. Alternative: about 12 cream satins of 0.9-1.0 mm with red showing between (the petal below as a plate, BOT18); gaps of 0.2 mm as drawn cannot be held either way"
+   },
+   {
+    "zone": "Bud",
+    "size_at_250mm": "24 x 28 mm; cream segments 8-14 mm; lines 0.3 mm; hatch marks 0.15 x 1-1.5 mm",
+    "way": "W1",
+    "how": "cream segments as fills from foot to tip, the dark-red lines as double or triple run; hatch marks dropped (W8); red outer petals as the open petals but with two tones only; cream rim of 0.5 mm as a triple run",
+    "rules": "BOT20, BOT15, BOT1, BOT7",
+    "doubt": "whether the hatch marks should come back as a sparse second tone is untested"
+   },
+   {
+    "zone": "Sepals",
+    "size_at_250mm": "5-8 mm; light outline 0.4-0.5 mm",
+    "way": "W2",
+    "how": "one satin each; the outline as a double or triple run, last on the bud",
+    "rules": "BOT3, BOT1",
+    "doubt": "–"
+   },
+   {
+    "zone": "Leaves",
+    "size_at_250mm": "16-22 mm wide, halves 9-12 mm; midrib 0.65 mm; 6-7 side veins per half, 0.25-0.35 mm, 4-5 mm apart, 52-56 L* above the green",
+    "way": "W1",
+    "how": "N3 Recipe B: two fill halves (a half of 9-12 mm is too wide for plain satin), midrib as a satin of 1.0-1.2 mm tapering to a double run, side veins in empty rows or as triple runs on top, ending 1-1.5 mm before the edge; veins last",
+    "rules": "BOT24, BOT23",
+    "doubt": "the leaves straddle the 20 mm limit of Recipe B (\"under 20 mm: no side veins\"); the veins are drawn strongly, so they stay"
+   },
+   {
+    "zone": "Teeth and light outline of the leaf",
+    "size_at_250mm": "teeth 0.8-1.5 mm deep every 2.5-4 mm; outline 0.3-0.4 mm",
+    "way": "line draws the teeth",
+    "how": "the fill edge is smoothed; the light contour as a triple run that follows the teeth (N3 Recipe B step B.7)",
+    "rules": "BOT29",
+    "doubt": "weak: no source says how small a sewn tooth can be"
+   },
+   {
+    "zone": "Left out",
+    "size_at_250mm": "dark line outside the rims, anther outlines, hatch marks, the glow",
+    "way": "W8",
+    "how": "–",
+    "rules": "BOT1, BOT12",
+    "doubt": "–"
+   }
+  ]
+ },
+ "contradictions": [
+  {
+   "n": "1",
+   "one_side": "Drop the thin outlines of print art (PS09; N1 F15, P1)",
+   "other_side": "The rim \"does the separating\" (PS18); a dark line last \"to kind of emphasize\" (PS04)",
+   "reading": "style: realistic and small = none; sketch = black rim; shaded = thin line in a darker shade"
+  },
+  {
+   "n": "2",
+   "one_side": "Outline last (PS04, PS15, PS07; N2)",
+   "other_side": "\"Olive outlines first — they define the petal shapes\" (PS13)",
+   "reading": "last is the rule; first only when satin pieces are laid inside a line that should stay visible beside them"
+  },
+  {
+   "n": "3",
+   "one_side": "Small leaves as satin look \"much nicer\" (PS03)",
+   "other_side": "A fill leaf looks \"great\" at any size; small satin halves are \"kind of plain\" (PS02); satin clumps are hard to make one object (PS09)",
+   "reading": "the width of the half decides (BOT22, BOT23), not the leaf as such"
+  },
+  {
+   "n": "4",
+   "one_side": "Veins on top as runs (PS01, PS12, PS19) or as satin (PS04; N1 L7; N2 FR19)",
+   "other_side": "Veins pressed or cut into the fill (N4 JM43, JM10; PS11); needle-point veins score lowest (N2 FR22); no veins on small leaves (N1 L6)",
+   "reading": "lines for coloured pictures with drawn veins; carved veins for one-thread work; none under about 15-20 mm unless drawn strongly"
+  },
+  {
+   "n": "5",
+   "one_side": "Side veins dropped under 20 mm of leaf (N3 Recipe B)",
+   "other_side": "A leaf under 2 x 2 inches is \"quite small\" and still gets a few veins (PS01); veins sewn on leaves of a design only 54-115 mm wide (PS12)",
+   "reading": "no agreed limit; contrast of the drawn vein breaks the tie (BOT24)"
+  },
+  {
+   "n": "6",
+   "one_side": "\"don't use an obvious pattern when digitizing nature\" (PS10)",
+   "other_side": "pattern tatami on a leaf \"to give it more texture\" (PS26); brick fill for a trunk (PS23); textured bark richer than plain tatami (N4 JM57)",
+   "reading": "realistic foliage: random; bark, trunks, hobby and one-thread styles: texture welcome (BOT26, BOT38, BOT40)"
+  },
+  {
+   "n": "7",
+   "one_side": "A fill not under 5 mm (PS10)",
+   "other_side": "Satin up to 7 mm (PS22), 7-10 mm (PS21), 7-8 mm (N5 KR40), \"technically\" 12 mm (PS21)",
+   "reading": "an overlap band of 5-10 mm; the upper end depends on use: 7 mm on clothing, 12 mm on pieces that cannot snag (PS35) (BOT4)"
+  },
+  {
+   "n": "8",
+   "one_side": "Middle tone as base first, darker tones on top (PS04)",
+   "other_side": "the darkest place first and a little denser (N3 DR9)",
+   "reading": "both exist; the first is layered open rows (base closed or half open), the second shared rows on one grid"
+  },
+  {
+   "n": "9",
+   "one_side": "Machine order back to front (N1 F1, F2)",
+   "other_side": "hand order with voids: front part first and complete (N6 G5)",
+   "reading": "follows from the separator: overlap needs back to front, a void needs the front edge fixed first"
+  },
+  {
+   "n": "10",
+   "one_side": "Light rim on petals, dark rim on leaves (PS12)",
+   "other_side": "rim in the petal's own colour (N4 JM6); darker running line on cherry petals (N4 JM7); dark-pink line on hibiscus petals (PS04); leaves with no edge at all (PS17)",
+   "reading": "one writer's taste against studio practice; BOT30 and BOT12 are weak and medium for that reason"
+  },
+  {
+   "n": "11",
+   "one_side": "All anthers alike: \"the same small gold satin oval … with the same stitch\" (PS18)",
+   "other_side": "every leaf must differ: \"it just didn't look natural\" (PS04)",
+   "reading": "repeated small marks read as a pattern (wanted in a centre), repeated large shapes read as copies (unwanted in foliage)"
+  },
+  {
+   "n": "13",
+   "one_side": "Teachers give rules for satin or fill (rows 3, 7)",
+   "other_side": "\"基本的には見た目の好みで\" (basically by the look you like, PS35); the shop asks the client (PS34)",
+   "reading": "the rules are defaults; style and use are inputs that a person may set"
+  },
+  {
+   "n": "14",
+   "one_side": "\"在能用平包针的情况下，就不用他他米\" (where satin can be used, no tatami: it saves time, PS36)",
+   "other_side": "a painting-like flower has satin only at the stamens, because satin swells (PS33)",
+   "reading": "price and speed against look: satin is the cheap default of a factory, fills the choice for a painted look"
+  },
+  {
+   "n": "12",
+   "one_side": "Light veins on dark leaves are rare in machine work (5 of 52, N2)",
+   "other_side": "both test pictures draw them, 52-56 L* above the leaf",
+   "reading": "sew them; rarity is habit, the contrast is ample (N2 FR20)"
+  }
+ ],
+ "sources": [
+  {
+   "id": "PS01",
+   "tag": "[L]",
+   "what": "OML Embroidery (Sue), \"Learn to digitize LEAVES in Perfect Embroidery Pro (EP8)\"; first half read in full, second half by keyword windows",
+   "url": "https://www.youtube.com/watch?v=JWGxHQPRuAo"
+  },
+  {
+   "id": "PS02",
+   "tag": "[L]",
+   "what": "OML Embroidery, \"Learn to digitize Holly in machine embroidery (PT4)\"; keyword windows",
+   "url": "https://www.youtube.com/watch?v=U7moZrzOb-A"
+  },
+  {
+   "id": "PS03",
+   "tag": "[L]",
+   "what": "Design Doodler, \"How to Digitize a Beautiful Flower Design\"; keyword windows",
+   "url": "https://www.youtube.com/watch?v=gdSb_ybj-wI"
+  },
+  {
+   "id": "PS04",
+   "tag": "[L]",
+   "what": "Lashley Creations, \"Embroidery Digitizing: All About Blending and Shading\" (hibiscus); keyword windows and parts",
+   "url": "https://www.youtube.com/watch?v=TNmwSXef9L8"
+  },
+  {
+   "id": "PS05",
+   "tag": "[L]",
+   "what": "The Takeup ep. 56, \"Design Deconstruction 1\" (Erich Campbell); plant passages",
+   "url": "https://www.youtube.com/watch?v=RRr6vOKadW8"
+  },
+  {
+   "id": "PS06",
+   "tag": "[L]",
+   "what": "The Takeup ep. 135, \"Layering & Reveals\"; plant passages",
+   "url": "https://www.youtube.com/watch?v=7HTLFBvCiq4"
+  },
+  {
+   "id": "PS07",
+   "tag": "[L]",
+   "what": "The Takeup ep. 63, vector art against stitches, \"the daisy problem\", minutes 26-39",
+   "url": "https://www.youtube.com/watch?v=MbGkPnRC5e8"
+  },
+  {
+   "id": "PS08",
+   "tag": "[L]",
+   "what": "The Takeup ep. 71, \"Design Deconstruction 3\"; the passage on contour fills",
+   "url": "https://www.youtube.com/watch?v=GNoqqKTIxBI"
+  },
+  {
+   "id": "PS09",
+   "tag": "[V]",
+   "what": "Ignition Drawing blog, \"Digitizing Trees, Leaves, Grass and Bushes\" (21 Mar 2024; the text of Jesse Elliott's Impressions series, part 2)",
+   "url": "https://blog.ignitiondrawing.com/digitizing-trees-leaves-grass-and-bushes/"
+  },
+  {
+   "id": "PS10",
+   "tag": "[V]",
+   "what": "Jesse Elliott, \"Digitizing Realistic Designs Part 1: Landscapes\", Impressions, 26 May 2016; same text on the Ignition blog (PS10b)",
+   "url": "https://impressionsmagazine.com/embroidery/process-techniques/digitizing-realistic-designs-part-1-landscapes/ and https://blog.ignitiondrawing.com/digitizing-landscapes/"
+  },
+  {
+   "id": "PS11",
+   "tag": "[V]",
+   "what": "北京丽绣坊, primer on computer-embroidery stitches (2018-06-12)",
+   "url": "http://www.lixiufang.net/baike/254.html"
+  },
+  {
+   "id": "PS12",
+   "tag": "[V]",
+   "what": "forum.embroideres.com, design write-up \"Blue Wildflower Trio\"",
+   "url": "https://forum.embroideres.com/files/file/4449-blue-wildflower-trio-free-embroidery-design"
+  },
+  {
+   "id": "PS13",
+   "tag": "[V]",
+   "what": "same site, \"Sunflower Art Decor\" (uploader named Igor Denisov)",
+   "url": "https://forum.embroideres.com/files/file/4317-sunflower-art-decor-free-embroidery-design"
+  },
+  {
+   "id": "PS14",
+   "tag": "[V]",
+   "what": "same site, \"Whimsical Bellflower Wreath\"",
+   "url": "https://forum.embroideres.com/files/file/4423-whimsical-bellflower-wreath-free-embroidery-design"
+  },
+  {
+   "id": "PS15",
+   "tag": "[V]",
+   "what": "same site, \"Floral Moth\"",
+   "url": "https://forum.embroideres.com/files/file/4400-floral-moth-free-embroidery-design"
+  },
+  {
+   "id": "PS16",
+   "tag": "[V]",
+   "what": "same site, \"Ginkgo's Grace\"",
+   "url": "https://forum.embroideres.com/files/file/4440-ginkgos-grace-free-embroidery-design"
+  },
+  {
+   "id": "PS17",
+   "tag": "[V]",
+   "what": "same site, \"Butterfly with Coral Roses\"",
+   "url": "https://forum.embroideres.com/files/file/4447-butterfly-with-coral-roses-free-embroidery-design"
+  },
+  {
+   "id": "PS18",
+   "tag": "[V]",
+   "what": "same site, \"Golden Center Wildflower Sketch\"",
+   "url": "https://forum.embroideres.com/catalog/design/4466-golden-center-wildflower-sketch-free-embroidery-design/"
+  },
+  {
+   "id": "PS19",
+   "tag": "[V] (w)",
+   "what": "embroideryhoopstore.com, DesignShop v10: leaf veins without extra trims",
+   "url": "https://embroideryhoopstore.com/blogs/articles/designshop-v10-split-element-make-interlaced-letters-and-add-leaf-veins-without-extra-trims-the-production-safe-way"
+  },
+  {
+   "id": "PS20",
+   "tag": "[V] (w)",
+   "what": "embroideryhoopstore.com, Hatch: daisy stems and leaves, branching, backstitch",
+   "url": "https://embroideryhoopstore.com/blogs/articles/hatch-manual-digitizing-for-daisy-stems-leaves-branching-backstitch-and-the-j-shortcut-that-saves-your-stitch-path"
+  },
+  {
+   "id": "PS21",
+   "tag": "[V] (w)",
+   "what": "embroideryhoopstore.com, Wilcom: Input A against Complex Fill, floral border",
+   "url": "https://embroideryhoopstore.com/blogs/articles/input-a-vs-complex-fill-in-wilcom-embroiderystudio-digitize-a-floral-border-that-actually-stitches-clean"
+  },
+  {
+   "id": "PS22",
+   "tag": "[V] (w)",
+   "what": "hoopingstation.com, Threads software: hand-digitized tree logo of 55 mm",
+   "url": "https://hoopingstation.com/blogs/articles/hand-digitize-a-clean-tree-logo-in-threads-embroidery-software-column-stitches-arc-columns-and-the-trim-decisions-that-make-it-sew-like-a-pro"
+  },
+  {
+   "id": "PS23",
+   "tag": "[V] (w)",
+   "what": "hoopingstation.com, EQ Stitch: evergreen tree",
+   "url": "https://hoopingstation.com/blogs/articles/eq-stitch-quick-draw-evergreen-tree-fast-digitizing-cleaner-stitch-outs-and-the-density-traps-that-break-thread"
+  },
+  {
+   "id": "PS24",
+   "tag": "[V] (w)",
+   "what": "embroideryhoopstore.com, PE-Design 10: fall-leaf quilt square, motif fills",
+   "url": "https://embroideryhoopstore.com/blogs/articles/pe-design-10-fall-leaf-quilt-square-circle-copy-wreaths-clean-cutouts-with-set-hole-sewing-and-stitch-textures-that-actually-sew-well"
+  },
+  {
+   "id": "PS25",
+   "tag": "[V]",
+   "what": "E-刺繍工房 (eshisyu.com), hanafuda data series, part 3, March: cherry (2012)",
+   "url": "https://eshisyu.com/sisyu/%E8%8A%B1%E6%9C%AD%E3%81%AE%E5%88%BA%E7%B9%8D%E3%83%87%E3%83%BC%E3%82%BF%E4%BD%9C%E3%82%8A%E3%80%80%E3%81%9D%E3%81%AE%E4%B8%89%E3%80%80%E4%B8%89%E6%9C%88%E3%80%80%E6%A1%9C%E2%99%AA"
+  },
+  {
+   "id": "PS26",
+   "tag": "[V]",
+   "what": "Hatch Embroidery blog, \"The perfect Mother's Day gift\" (flowers, leaves, tulips lesson)",
+   "url": "https://hatchembroidery.com/resources/blog/the-perfect-mothers-day-gift-free-embroidery-design"
+  },
+  {
+   "id": "PS27",
+   "tag": "[V] (w)",
+   "what": "embroideryhoopstore.com, travel photo into an embroidery painting (one sentence on layered density used)",
+   "url": "https://embroideryhoopstore.com/blogs/articles/turn-a-travel-photo-into-an-embroidery-painting-digitize-on-ipad-stitch-on-a-multi-needle-machine-then-mount-it-cleanly-on-canvas"
+  },
+  {
+   "id": "PS28",
+   "tag": "[V]",
+   "what": "Graphics PRO, \"The Role of Art in Embroidery: Painting with Thread\" (Erich Campbell quoted), 29 Nov 2018",
+   "url": "https://graphics-pro.com/article/the-role-of-art-in-embroidery-painting-with-thread/"
+  },
+  {
+   "id": "PS29",
+   "tag": "[V]",
+   "what": "forum.embroideres.com, design write-up \"Cat Face with Flowers and Berries\"",
+   "url": "https://forum.embroideres.com/files/file/4461-cat-face-with-flowers-and-berries-free-embroidery-design"
+  },
+  {
+   "id": "PS30",
+   "tag": "[V]",
+   "what": "same site, \"Dandelion Wishes Heart\"",
+   "url": "https://forum.embroideres.com/files/file/4460-dandelion-wishes-heart-free-embroidery-design"
+  },
+  {
+   "id": "PS31",
+   "tag": "[V] (w)",
+   "what": "hoopingstation.com, Creative DRAWings: tone-on-tone layered flower on a coat, patterned satin, triple outline",
+   "url": "https://hoopingstation.com/blogs/articles/tone-on-tone-coat-embroidery-digitizing-a-layered-flower-in-creative-drawings-satin-pattern-triple-outline"
+  },
+  {
+   "id": "PS32",
+   "tag": "[V]",
+   "what": "장은정, 박명자, \"자수기법과 자수 폭에 따른 기계자수 직물 및 니트의 물성변화\", Journal of the Korea Fashion & Costume Design Association 21(3), 2019 (PDF text read)",
+   "url": "https://koreascience.kr/article/JAKO201928862524018.pdf"
+  },
+  {
+   "id": "PS33",
+   "tag": "[V]",
+   "what": "有限会社カワシマ (embroidery company) on note.com, nine kinds of flower embroidery; text read, pictures not seen",
+   "url": "https://note.com/tsuka_kawashima/n/na97c6fca3c17"
+  },
+  {
+   "id": "PS34",
+   "tag": "[V]",
+   "what": "有限会社カワシマ on note.com, the three basic ways (run, tatami, satin) and what a shop asks the client",
+   "url": "https://note.com/tsuka_kawashima/n/n5840bba21a96"
+  },
+  {
+   "id": "PS35",
+   "tag": "[V]",
+   "what": "糸の帆 (itonoho.com; dealer of Wilcom software and HappyJapan machines), satin against tatami",
+   "url": "https://itonoho.com/satin-tatami/"
+  },
+  {
+   "id": "PS36",
+   "tag": "[V]",
+   "what": "北京丽绣坊, \"电脑绣花制版高手应必备的打带知识\" (what a good puncher must know), 2018-06-12",
+   "url": "http://www.lixiufang.net/baike/258.html"
+  },
+  {
+   "id": "N7, N8",
+   "tag": "sister notes",
+   "what": "ways_compared_layering.md and courses_manuals_and_tools.md in the folder of this note, written in the same round by other researchers; only their lines on plants were read",
+   "url": "files next to this note"
+  },
+  {
+   "id": "N1-N6",
+   "tag": "own notes",
+   "what": "earlier notes of this project, named at the top; their own source lists hold the URLs behind the ids F, L, S, P, FR, DR, JM, KR, G, D",
+   "url": "files in `/home/user/woong/research_notes/`"
+  }
+ ]
+}

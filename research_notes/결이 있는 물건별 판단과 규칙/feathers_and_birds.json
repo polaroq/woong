@@ -1,0 +1,732 @@
+{
+ "note": "feathers_and_birds.md",
+ "date": "2026-12-29",
+ "ways": {
+  "W1": "lines on a fill",
+  "W2": "satin per feather, lines on top",
+  "W3": "satin per feather, no line (angle, sheen, relief)",
+  "W3t": "satin pieces parted by a tone step inside each feather",
+  "W3r": "feather as open herringbone of run lines, no outline",
+  "W4": "void: bare cloth between pieces",
+  "W5": "plate: fill in the line colour under the pieces, gaps reveal it",
+  "W6": "shaded fill",
+  "W7": "patterned fill",
+  "W8": "leave out or simplify",
+  "L0": "pure run-line drawing, nothing filled"
+ },
+ "tags": {
+  "L": "lecture captions or written lesson, screen not seen",
+  "V": "page read",
+  "P": "photo of sewn work looked at",
+  "P, preview": "software rendering on a production worksheet, not sewn",
+  "M": "own measurement",
+  "?": "inference"
+ },
+ "new_cases": [
+  {
+   "id": "C1",
+   "piece_maker": "Duesenberg eagle hat badge, Campbell",
+   "whole_size_colours": "140 mm wide, 2 colours",
+   "style": "emblem",
+   "long_feathers": "one satin each, overlapped, angle turning (W2)",
+   "small_feathers_panel": "randomized fill with brick-staggered scallop lines (W1); top row carved",
+   "line_between_feathers": "doubled run, one path, no trims",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W2"
+  },
+  {
+   "id": "C2",
+   "piece_maker": "\"APD\" wings, older work of another digitizer",
+   "whole_size_colours": "n.g.",
+   "style": "badge",
+   "long_feathers": "whole wing one fill with notched edge (W8)",
+   "small_feathers_panel": "same fill",
+   "line_between_feathers": "none; he calls it \"stripy\"",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W8"
+  },
+  {
+   "id": "C3",
+   "piece_maker": "Nob Hill pin-up wings",
+   "whole_size_colours": "n.g.",
+   "style": "graphic",
+   "long_feathers": "overlapped satins; widest as length-limited (split) satin (W2)",
+   "small_feathers_panel": "fill where little shows (W1)",
+   "line_between_feathers": "outlined throughout",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W2"
+  },
+  {
+   "id": "C4",
+   "piece_maker": "NM State Police aircraft hat badge",
+   "whole_size_colours": "n.g., 2 colours",
+   "style": "badge",
+   "long_feathers": "satins",
+   "small_feathers_panel": "secondaries carved one by one (\"there weren't many\")",
+   "line_between_feathers": "not said",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "unclear"
+  },
+  {
+   "id": "C5",
+   "piece_maker": "Urban Legends tattoo-style wing on a thick hoodie",
+   "whole_size_colours": "n.g.",
+   "style": "tattoo",
+   "long_feathers": "satins, rough edges (W2)",
+   "small_feathers_panel": "a little fill at the top, ridge",
+   "line_between_feathers": "rough outline, fat border",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W2"
+  },
+  {
+   "id": "C6",
+   "piece_maker": "Winged lion, high school",
+   "whole_size_colours": "n.g.",
+   "style": "mascot",
+   "long_feathers": "carved satins, one big primary per group, global underlay (W3)",
+   "small_feathers_panel": "not said",
+   "line_between_feathers": "none; carving lines not in the art",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W3"
+  },
+  {
+   "id": "C7",
+   "piece_maker": "Sandhill crane on a visor",
+   "whole_size_colours": "under 25 mm",
+   "style": "realistic, tiny",
+   "long_feathers": "small satins; dark wing tips sewn with the last colour (W3)",
+   "small_feathers_panel": "body randomized fill",
+   "line_between_feathers": "none",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W3"
+  },
+  {
+   "id": "C8",
+   "piece_maker": "Winged foot, track and field",
+   "whole_size_colours": "n.g.",
+   "style": "graphic, outlined",
+   "long_feathers": "satins (W2)",
+   "small_feathers_panel": "secondaries also satins \"because we've got those outlines\"",
+   "line_between_feathers": "outline",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W2"
+  },
+  {
+   "id": "C9",
+   "piece_maker": "Sandhill crane on a cap",
+   "whole_size_colours": "cap front",
+   "style": "realistic",
+   "long_feathers": "satins (W3)",
+   "small_feathers_panel": "tertiaries as curved \"organic\" fill, ridges, a little run shading (W6)",
+   "line_between_feathers": "none",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W3"
+  },
+  {
+   "id": "C10",
+   "piece_maker": "Navy SEALs eagle",
+   "whole_size_colours": "n.g.",
+   "style": "emblem",
+   "long_feathers": "carved satins, leading-edge ridge (W3)",
+   "small_feathers_panel": "not said",
+   "line_between_feathers": "none between feathers",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W3"
+  },
+  {
+   "id": "C11",
+   "piece_maker": "Hawks football mascot",
+   "whole_size_colours": "n.g.",
+   "style": "mascot",
+   "long_feathers": "flight feathers carved inside the black slab (W3, one colour)",
+   "small_feathers_panel": "slab fill",
+   "line_between_feathers": "none",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W3"
+  },
+  {
+   "id": "C12",
+   "piece_maker": "\"Turkey eagle\" police badge",
+   "whole_size_colours": "n.g.",
+   "style": "badge",
+   "long_feathers": "carved wings (W3)",
+   "small_feathers_panel": "not said",
+   "line_between_feathers": "customer refused an inner outline",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W3"
+  },
+  {
+   "id": "C13",
+   "piece_maker": "Gold eagle in one colour",
+   "whole_size_colours": "n.g.",
+   "style": "badge",
+   "long_feathers": "carved satins (W3)",
+   "small_feathers_panel": "not said",
+   "line_between_feathers": "none",
+   "tag_source": "[L] [L68]",
+   "way_long_feathers": "W3"
+  },
+  {
+   "id": "C14",
+   "piece_maker": "El Dorado Eagles mascot",
+   "whole_size_colours": "n.g.",
+   "style": "mascot",
+   "long_feathers": "orange satins over a white fill (W5)",
+   "small_feathers_panel": "not said",
+   "line_between_feathers": "white reveal between satins",
+   "tag_source": "[L] [L71]",
+   "way_long_feathers": "W5"
+  },
+  {
+   "id": "C15",
+   "piece_maker": "\"Trucking eagle\", classic style",
+   "whole_size_colours": "n.g.",
+   "style": "emblem",
+   "long_feathers": "tail feathers carved (W2)",
+   "small_feathers_panel": "leg: curved fill with light-density satins on top",
+   "line_between_feathers": "outline in one piece",
+   "tag_source": "[L] [L71]",
+   "way_long_feathers": "W2"
+  },
+  {
+   "id": "C16",
+   "piece_maker": "Hawks sleeve logo",
+   "whole_size_colours": "sleeve",
+   "style": "mascot",
+   "long_feathers": "not said",
+   "small_feathers_panel": "not said",
+   "line_between_feathers": "grey outline parts back wing from body; run lines in the trough; no trims",
+   "tag_source": "[L] [L71]",
+   "way_long_feathers": "unclear"
+  },
+  {
+   "id": "C18",
+   "piece_maker": "Blue scale quail",
+   "whole_size_colours": "n.g.",
+   "style": "realistic",
+   "long_feathers": "crest and back feathers with stitches along the column",
+   "small_feathers_panel": "curved fill with low randomness, hand-placed run shading (W6)",
+   "line_between_feathers": "outlines by hand, each twice",
+   "tag_source": "[L] [L142]",
+   "way_long_feathers": "unclear"
+  },
+  {
+   "id": "C19",
+   "piece_maker": "Graphic eagle wing",
+   "whole_size_colours": "n.g.",
+   "style": "graphic",
+   "long_feathers": "each feather its own sweeping angle (W3)",
+   "small_feathers_panel": "a \"panel\" with a general curved fill",
+   "line_between_feathers": "not said",
+   "tag_source": "[L] [L142]",
+   "way_long_feathers": "W3"
+  },
+  {
+   "id": "TOYO-WE",
+   "piece_maker": "White eagle, sukajan, hand-guided",
+   "whole_size_colours": "eagle about 310 mm wide [M]; one cream thread plus yellow and black",
+   "style": "sukajan",
+   "long_feathers": "W4; feathers about 9 to 15 mm wide, long stitches along the feather [M]",
+   "small_feathers_panel": "neck and shoulder one area with 2 or 3 zigzag slits; coverts as bands with a scalloped slit below",
+   "line_between_feathers": "bare navy cloth",
+   "tag_source": "[P] photo <https://www.toyo-enterprise.co.jp/wp-content/uploads/2022/01/TT15053_145_011-1.jpg>",
+   "way_long_feathers": "W4"
+  },
+  {
+   "id": "TOYO-BE",
+   "piece_maker": "Blue eagle, sukajan, hand-guided",
+   "whole_size_colours": "about 300 mm [?]; 4 to 5 colours",
+   "style": "sukajan",
+   "long_feathers": "W3t: blue root to cream tip inside each feather",
+   "small_feathers_panel": "coverts as scallops with cream rims over blue",
+   "line_between_feathers": "none; thin black only at eye and mouth",
+   "tag_source": "[P] photo <https://www.toyo-enterprise.co.jp/wp-content/uploads/2021/12/5_000000000798.jpg>",
+   "way_long_feathers": "W3t"
+  },
+  {
+   "id": "TOYO-BR",
+   "piece_maker": "Brown eagle on green quilted satin",
+   "whole_size_colours": "n.g.; 3 to 4 tones",
+   "style": "sukajan",
+   "long_feathers": "W3t: chevron bands brown, tan, cream",
+   "small_feathers_panel": "scalloped cream rims",
+   "line_between_feathers": "none",
+   "tag_source": "[P] photo <https://www.toyo-enterprise.co.jp/wp-content/uploads/2025/10/2-5.jpg>",
+   "way_long_feathers": "W3t"
+  },
+  {
+   "id": "TOYO-EG",
+   "piece_maker": "Eagle on black acetate (reverse of Lot TT16062-119), hand-guided",
+   "whole_size_colours": "eagle about 300 mm [M, rough]; white, grey, gold, red",
+   "style": "sukajan",
+   "long_feathers": "W4: white primaries fan out with black cloth between them, merged at the roots",
+   "small_feathers_panel": "coverts as bands with zigzag edges; breast as scallops of about 8 to 10 mm with a rim in another tone",
+   "line_between_feathers": "cloth between long feathers; tone bands elsewhere",
+   "tag_source": "[P, low resolution] photo <https://www.toyo-enterprise.co.jp/wp-content/uploads/2026/12/TT16062_119_015.jpg>",
+   "way_long_feathers": "W4"
+  },
+  {
+   "id": "INK-HB",
+   "piece_maker": "Ink/Stitch sample hummingbird",
+   "whole_size_colours": "page 200 x 300 mm; 1 or 3 threads",
+   "style": "decorative",
+   "long_feathers": "W3r: each feather a satin-guided ripple of run lines; 80 ripple objects in the file",
+   "small_feathers_panel": "head as lines, body as circular fill",
+   "line_between_feathers": "none; overlap order parts the feathers",
+   "tag_source": "[P], [V] [INK-HB]",
+   "way_long_feathers": "W3r"
+  },
+  {
+   "id": "HAT-KP",
+   "piece_maker": "King parrot, Hatch blog",
+   "whole_size_colours": "n.g.",
+   "style": "realistic",
+   "long_feathers": "W7: embossed fill turned with the stitch angle",
+   "small_feathers_panel": "body Tatami with a curved (Florentine) effect",
+   "line_between_feathers": "none",
+   "tag_source": "[V] [HAT-KP]",
+   "way_long_feathers": "W7"
+  },
+  {
+   "id": "WIL-SP",
+   "piece_maker": "Bluebird from a photo, Wilcom blog",
+   "whole_size_colours": "n.g.",
+   "style": "realistic",
+   "long_feathers": "W6/W7: three layers of open spiral fill, 4, 4 and 3 mm between turns",
+   "small_feathers_panel": "same",
+   "line_between_feathers": "none",
+   "tag_source": "[V] [WIL-SP]",
+   "way_long_feathers": "W6"
+  },
+  {
+   "id": "MSN-BJ",
+   "piece_maker": "Blue jay lesson, mySewnet",
+   "whole_size_colours": "n.g.",
+   "style": "picture",
+   "long_feathers": "each tail section its own satin area (W3)",
+   "small_feathers_panel": "back and wing as satin areas, white wing part as fill",
+   "line_between_feathers": "none",
+   "tag_source": "[L] [MSN-BJ]",
+   "way_long_feathers": "W3"
+  },
+  {
+   "id": "EH-FE",
+   "piece_maker": "Kathleen McKee's feather lesson, write-up",
+   "whole_size_colours": "n.g.",
+   "style": "realistic",
+   "long_feathers": "narrow satins stacked like shingles (W3)",
+   "small_feathers_panel": "rows of the same",
+   "line_between_feathers": "none",
+   "tag_source": "[L] [EH-FE]",
+   "way_long_feathers": "W3"
+  },
+  {
+   "id": "X55-2192",
+   "piece_maker": "双凤 double phoenix",
+   "whole_size_colours": "171 x 167 mm; 11,620 stitches; 7 colours",
+   "style": "line drawing",
+   "long_feathers": "L0",
+   "small_feathers_panel": "L0",
+   "line_between_feathers": "every feather a run line",
+   "tag_source": "[P, preview] X55 <https://www.55xiu.com/2192.html>",
+   "way_long_feathers": "L0"
+  },
+  {
+   "id": "X55-1570",
+   "piece_maker": "凤凰 phoenix",
+   "whole_size_colours": "250 x 301 mm; 41,160 stitches; 5 colours, 16 changes, 34 trims",
+   "style": "decorative",
+   "long_feathers": "W8: colour bands across the wing with jagged tip edges",
+   "small_feathers_panel": "body as open lattice net (W7)",
+   "line_between_feathers": "none",
+   "tag_source": "[P, preview] X55 <https://www.55xiu.com/1570.html>",
+   "way_long_feathers": "W8"
+  },
+  {
+   "id": "X55-1298",
+   "piece_maker": "孔雀 peacock in a circle",
+   "whole_size_colours": "198 x 198 mm; 30,323 stitches; 9 colours, 26 trims",
+   "style": "decorative",
+   "long_feathers": "tail barbs as open run strokes, eyes as satin spots",
+   "small_feathers_panel": "neck and body as rows of small scalloped satins parted by colour (W3)",
+   "line_between_feathers": "none",
+   "tag_source": "[P, preview] X55 <https://www.55xiu.com/1298.html>",
+   "way_long_feathers": "unclear"
+  },
+  {
+   "id": "X55-693",
+   "piece_maker": "凤凰 phoenix",
+   "whole_size_colours": "228 x 355 mm; 55,350 stitches; 11 colours",
+   "style": "decorative",
+   "long_feathers": "multi-colour satin bands (W8, W3t)",
+   "small_feathers_panel": "body as lattice net on red (W7)",
+   "line_between_feathers": "none",
+   "tag_source": "[P, preview] X55 <https://www.55xiu.com/693.html>",
+   "way_long_feathers": "W8"
+  },
+  {
+   "id": "X55-1118",
+   "piece_maker": "松鹤 pine and cranes",
+   "whole_size_colours": "280 x 632 mm whole; each crane about 80 to 100 mm [?]; 77,920 stitches; 12 colours",
+   "style": "decorative",
+   "long_feathers": "white feathers flat without marks (W8); black secondaries and tail as jagged dark satins",
+   "small_feathers_panel": "flat white",
+   "line_between_feathers": "none",
+   "tag_source": "[P, preview] X55 <https://www.55xiu.com/1118.html>",
+   "way_long_feathers": "W8"
+  },
+  {
+   "id": "X55-1526",
+   "piece_maker": "老鹰章仔 eagle patch",
+   "whole_size_colours": "listed \"400*600\" (probably 40 x 60 mm [?]); 2,602 stitches; 1 colour",
+   "style": "patch",
+   "long_feathers": "every feather a satin (W3)",
+   "small_feathers_panel": "satins",
+   "line_between_feathers": "none",
+   "tag_source": "[P, preview] X55 <https://www.55xiu.com/1526.html>",
+   "way_long_feathers": "W3"
+  },
+  {
+   "id": "X55-310",
+   "piece_maker": "鲲鹏展翅 eagle",
+   "whole_size_colours": "listed 643 x 390 mm; 128,700 stitches; 10 colours",
+   "style": "realistic",
+   "long_feathers": "dark feathers with black edge and light centre",
+   "small_feathers_panel": "unclear",
+   "line_between_feathers": "unclear (line or plate; preview too coarse)",
+   "tag_source": "[P, preview] X55 <https://www.55xiu.com/310.html>",
+   "way_long_feathers": "unclear"
+  },
+  {
+   "id": "X55-236",
+   "piece_maker": "劲松苍鹰 eagle on a pine",
+   "whole_size_colours": "600 x 400 mm; 263,000 stitches; 14 colours",
+   "style": "painterly",
+   "long_feathers": "W6",
+   "small_feathers_panel": "W6",
+   "line_between_feathers": "none",
+   "tag_source": "[P, preview] X55 <https://www.55xiu.com/236.html>",
+   "way_long_feathers": "W6"
+  },
+  {
+   "id": "X55-254",
+   "piece_maker": "大展鸿图 eagle",
+   "whole_size_colours": "1000 x 500 mm; 530,200 stitches; 66 colours",
+   "style": "painterly",
+   "long_feathers": "W6",
+   "small_feathers_panel": "W6",
+   "line_between_feathers": "none",
+   "tag_source": "[P, preview] X55 <https://www.55xiu.com/254.html>",
+   "way_long_feathers": "W6"
+  }
+ ],
+ "stored_cases_reclassified": {
+  "source": "grain_cases.json, family feathers, insects left out (55 cases)",
+  "by_zone": {
+   "wing_flight": {
+    "ig_duck": "W5",
+    "ek_crane_feathers": "W4",
+    "ek_eagle_brown": "W3",
+    "ek_phoenix_coral": "W4",
+    "ek_phoenix_line": "L0",
+    "ek_eagle_line": "L0",
+    "ek_java_sparrow": "W3",
+    "ek_hawk_feathers": "W4",
+    "es_parrot_wing": "W1",
+    "es_phoenix_char": "W1",
+    "es_vulture_wing": "W1",
+    "ek_cockatiel_wing": "W3",
+    "ek_chick_wing": "W3",
+    "ek_seaeagle_feathers": "W4",
+    "pf_phoenix_wing": "W1",
+    "pf_bluebird_wing": "W1",
+    "pf_treebird_wings": "W4",
+    "bt_hdd_birds_wing": "W8",
+    "it_pegasus_wing": "W4",
+    "ec_polis_eagle_red": "W3",
+    "ec_polis_eagle_gold": "W4",
+    "bt_hf_crane": "W1",
+    "bt_hf_cuckoo": "W1",
+    "bt_hf_yellowwing": "W2",
+    "bt_pic_crane": "W1",
+    "ek_angel_wings": "L0",
+    "g_crane_wing": "W1"
+   },
+   "tail": {
+    "ek_rooster": "W4",
+    "pf_phoenix_tail": "W4",
+    "bt_hf_tail": "W4"
+   },
+   "coverts_rows": {
+    "es_greenowl_feathers": "W1",
+    "bt_hf_phoenix": "W1"
+   },
+   "head_neck_tufts": {
+    "ig_lindbergh_eagle": "W5",
+    "ig_hawk": "W5",
+    "ig2_owl_face": "W5",
+    "es_owl_tufts": "W1",
+    "es_silkie_tufts": "W1",
+    "es_booby_neck": "W1",
+    "wc_eagle_head": "W6",
+    "it_dragonhead_feathers": "W4",
+    "ct_yellow_bird": "W4"
+   },
+   "body_down": {
+    "aw_ff_birds": "W6",
+    "aw_owlcats": "W6",
+    "ek_budgies": "W6",
+    "ek_seaeagle_down": "W6",
+    "ig_dancer_plumes": "W6",
+    "pf_bluebird_belly": "W6",
+    "pf_cardinal_body": "W6",
+    "pf_cardinal_hobby": "W1",
+    "it_bird_photo": "W6",
+    "bt_hf_warbler": "W1",
+    "ek_shimaenaga": "W4",
+    "lk_flamingo_fringe": "W3",
+    "ct_tit_body": "W6",
+    "ct_booby": "W1"
+   }
+  },
+  "counts": {
+   "wing_flight": {
+    "W5": 1,
+    "W4": 7,
+    "W3": 5,
+    "L0": 3,
+    "W1": 9,
+    "W8": 1,
+    "W2": 1
+   },
+   "tail": {
+    "W4": 3
+   },
+   "coverts_rows": {
+    "W1": 2
+   },
+   "head_neck_tufts": {
+    "W5": 3,
+    "W1": 3,
+    "W6": 1,
+    "W4": 2
+   },
+   "body_down": {
+    "W6": 9,
+    "W1": 3,
+    "W4": 1,
+    "W3": 1
+   }
+  }
+ },
+ "rules": [
+  {
+   "id": "FB1",
+   "if": "zone is long flight or tail feathers and w is 2.5 to 7 mm (2.5 to 4 mm on stretchy or thin cloth)",
+   "then": "one satin per feather (W3, or W2 if FB12 holds); stitches across or steeply slanted to the feather (70 to 90 degrees); angle turned 3 to 10 degrees from the neighbour; contour run as the only underlay; deep lap, covered feather first",
+   "why": "shine and clean edge per feather; the separated feathers are what is read first",
+   "strength": "strong",
+   "sources": "L68, IGN-AN, EH-FE, GC ek_hawk_feathers"
+  },
+  {
+   "id": "FB2",
+   "if": "long feather with w over 7 mm (over 4 mm on stretch)",
+   "then": "split satin, or two slanted halves meeting on the shaft, or stitches along the feather",
+   "why": "wide satin loops, puckers, shrinks the cloth in step with its width",
+   "strength": "medium",
+   "sources": "IGN-AN, IGN-PU, KR-SAT, L68 (C3), TOYO-WE, CAW EL-PARROT"
+  },
+  {
+   "id": "FB3",
+   "if": "long feather with w under 2.5 mm (floor of any satin: 1.0 to 1.2 mm)",
+   "then": "no feather of its own: merge two or three neighbours into one satin of 2.5 to 4 mm, or sew the wing as one fill and keep only the notched tips",
+   "why": "too many stitches in a small area; thread breaks, warping",
+   "strength": "medium",
+   "sources": "IGN-AN, L68 (C6, C7), L135"
+  },
+  {
+   "id": "FB4",
+   "if": "zone is the secondary and covert panel and the feathers are many or under 3 mm, or text or an object lies on it",
+   "then": "ONE fill curved with the wing, stitch length randomized; feather marks by FB7 to FB9",
+   "why": "\"get away with fills\"; flat base; drawing time",
+   "strength": "strong",
+   "sources": "L68 (C1), HAT-KP, sib R3"
+  },
+  {
+   "id": "FB5",
+   "if": "coverts are few and each is 3 to 7 mm wide (scallops)",
+   "then": "one satin scallop each, in rows, the lower row first, each row lapping the roots of the row below; angle changes 20 to 60 degrees between rows",
+   "why": "few pieces are worth drawing; the lap gives relief",
+   "strength": "medium",
+   "sources": "L68 (C4, C8), EH-FE, GC ek_seaeagle_feathers, JMM JM14"
+  },
+  {
+   "id": "FB6",
+   "if": "zone is neck, breast, back or thigh with scale-like feathers of 3 mm or less on an area 15 mm wide or more",
+   "then": "ONE fill curved along the body, low randomness; never single satins",
+   "why": "hundreds of 2 to 3 mm satins mean density, trims and scales; even a 310 mm hand-guided eagle keeps one area",
+   "strength": "strong",
+   "sources": "L68, L142, IGN-AN, HAT-KP, TOYO-WE [P]"
+  },
+  {
+   "id": "FB7",
+   "if": "FB4 or FB6 and the art is an outlined print, emblem or cartoon whose line colour must stay",
+   "then": "W1: line net as doubled run (0.4 to 0.6 mm sewn), redrawn at a pitch of 4 to 5 mm (never under 2.5 mm), rows staggered by half a pitch, not every drawn line, one path per zone",
+   "why": "lines that line up read as stripes; the drawn weight cannot be sewn",
+   "strength": "medium (the pitch is my reading of three stored pieces)",
+   "sources": "L68 (C1), CAW EL-OK1-CRANE and UK-EAGLE-MS, JMM JM14, sib R4"
+  },
+  {
+   "id": "FB8",
+   "if": "FB6 and the style is realistic or premium, or the bird is under about 60 mm",
+   "then": "no feather marks; at most two or three tier marks or a random texture",
+   "why": "dark outlines turn small feathers into scales; outlines are \"clunky\" when small",
+   "strength": "medium",
+   "sources": "NNT-2, L68 (C7), X55-1118, TOYO-WE"
+  },
+  {
+   "id": "FB9",
+   "if": "FB4 and the job is promotional",
+   "then": "W7: embossed or patterned fill turned with the stitch angle",
+   "why": "the vendors' own shortcut for many small feathers",
+   "strength": "medium",
+   "sources": "HAT-KP, sib R5"
+  },
+  {
+   "id": "FB10",
+   "if": "a dark line is drawn between light long feathers, the cloth has the line colour and is stable",
+   "then": "W4: no line; a cloth slit between satin edges that is zero at the root and opens to the tip; at the tip 0.5 mm or more, typically 10 to 20 % of w",
+   "why": "cleanest edges, no extra stitches; 2 of 2 hand-guided white-winged eagles on dark cloth, 13 of 55 stored zone cases",
+   "strength": "strong",
+   "sources": "TOYO-WE, TOYO-EG [P], GC W4 cases, L135, sib R6"
+  },
+  {
+   "id": "FB11",
+   "if": "as FB10 but the cloth is not the line colour; the neighbours are satins of one colour; the line is finer than 1 mm",
+   "then": "W5: plate in the line colour only under the junctions, satins drawn touching so that 0.3 to 0.6 mm shows after the pull; settings sib R7 to R9",
+   "why": "a satin line under 1 mm wavers; lines on top of many small satins travel and miss; a shift shows plate, not cloth",
+   "strength": "medium (one teacher, one studio)",
+   "sources": "L71 (C14), L135, GC ig_duck, sib R7"
+  },
+  {
+   "id": "FB12",
+   "if": "as FB11 but the art is an emblem or cartoon whose outline net also runs over fills, or the plate cannot be controlled",
+   "then": "W2: doubled run on top, one path, laid in the ditch between the satins, sewn last (on unstable cloth right after each zone). Finer variant: a tapering satin line on ONE edge and round the tip of each feather only, 0.8 to 1.1 mm at the tip down to 0.3 to 0.4 mm",
+   "why": "one path without trims; the classic emblem look; the one-sided line is the only way a sewn crane of our notes keeps dark lines between pale primaries",
+   "strength": "medium",
+   "sources": "L68 (C1), L71 (C16), CAW EL-OK1-CRANE, sib R10"
+  },
+  {
+   "id": "FB13",
+   "if": "several tones of the feather colour are available and the style is painterly, premium or multi-colour sukajan",
+   "then": "no line: tone step inside each feather (dark root and light tip, or a light rim on each scallop), stitches along the feather",
+   "why": "2 of 2 multi-colour sukajan eagles seen in close-up; 7 of 9 Chinese previews have filled feathers without a dark line",
+   "strength": "medium",
+   "sources": "TOYO-BE, TOYO-BR [P], X55 rows"
+  },
+  {
+   "id": "FB14",
+   "if": "one thread colour for the whole bird",
+   "then": "W3: carve; lap, angle and ridge part the feathers; no line",
+   "why": "one colour still shows \"shines and shadows\"; customers who refuse inner outlines accept it",
+   "strength": "strong",
+   "sources": "L68 (C11 to C13), X55-1526, CAW EK-CRANES, JMM JM14"
+  },
+  {
+   "id": "FB15",
+   "if": "dark feathers among light ones (black secondaries, dark bands, dark tips)",
+   "then": "satins in the dark thread, free or jagged tips; no line where dark meets dark; small dark tips go into a colour that is sewn anyway",
+   "why": "colour does the parting; no extra colour change",
+   "strength": "medium",
+   "sources": "L68 (C7), X55-1118"
+  },
+  {
+   "id": "FB16",
+   "if": "leading edge of the wing",
+   "then": "ridge: a row of short satins across the edge, or a satin cord of about 1.5 mm in the feather colour, sewn after the feathers of that wing",
+   "why": "defines the shoulder, covers the roots",
+   "strength": "medium",
+   "sources": "L68 (C1, C6, C9, C10), GC ek_seaeagle_feathers"
+  },
+  {
+   "id": "FB17",
+   "if": "crest, long tail plumes, long soft feathers",
+   "then": "tapering satins or a contour column with stitches along it; plumes of about 3 mm as satins with cloth between",
+   "why": "flow along the feather",
+   "strength": "medium",
+   "sources": "L142 (C18), GC pf_phoenix_tail"
+  },
+  {
+   "id": "FB18",
+   "if": "head, eye, beak",
+   "then": "head in two to four carved pieces; eye set down under brow and cheek, as a satin with a small highlight at large size; beak in two satins",
+   "why": "form without lines",
+   "strength": "medium",
+   "sources": "L68 (C1), L142 (C18)"
+  },
+  {
+   "id": "FB19",
+   "if": "legs, toes, claws",
+   "then": "satin strokes along each toe, claws as separate small satins; at 25 mm two strokes",
+   "why": "seen, not taught",
+   "strength": "weak",
+   "sources": "TOYO-WE [P], L68 (C7)"
+  },
+  {
+   "id": "FB20",
+   "if": "down, fluffy belly or thigh",
+   "then": "jagged or random fill with a ragged edge, no line; low randomness on sleek birds",
+   "why": "must read soft, yet not as fur",
+   "strength": "medium",
+   "sources": "L68, L142, GC ek_seaeagle_down"
+  },
+  {
+   "id": "FB21",
+   "if": "order of sewing",
+   "then": "far wing, near wing; in each wing: long feathers (covered first), panel fill, its line net, ridge; then body, neck and head, legs, beak, eye; outline path last",
+   "why": "laps hide travel and roots; late lines miss less when each net follows its zone",
+   "strength": "strong for the wing, medium for the rest",
+   "sources": "L68, L71, EH-FE, IGN-AN"
+  },
+  {
+   "id": "FB22",
+   "if": "a contour is drawn 0.2 to 0.3 mm",
+   "then": "never sewn at that width: pick FB10, FB11 or FB12 and redraw it to 0.4 to 0.6 mm (run), 0.3 mm or more (reveal) or 0.5 mm or more (void), tapered and only where feathers part; drop it where the pieces are under 2.5 mm",
+   "why": "thinnest sewn line is a doubled run; thinner reveals and voids close",
+   "strength": "medium",
+   "sources": "CAW (table of fine lines), sib R9, L68"
+  },
+  {
+   "id": "FB23",
+   "if": "shaft of a feather",
+   "then": "drop it when w is under 8 mm; from 8 mm the seam of two halves or a satin line of 0.4 to 0.7 mm",
+   "why": "no shaft in 18 described pieces and 3 sukajan eagles",
+   "strength": "medium",
+   "sources": "L68, TOYO-WE, CAW EL-PARROT"
+  },
+  {
+   "id": "FB24",
+   "if": "whole bird of 25 to 30 mm or less",
+   "then": "W8: silhouette, five to eight satins of 1 to 2 mm for the wing, body one fill, no outlines",
+   "why": "\"it has to be abstracted\"",
+   "strength": "medium",
+   "sources": "L68 (C7), GC ec_polis_eagle_gold"
+  },
+  {
+   "id": "FB25",
+   "if": "thick or soft cloth (heavy hoodie, fleece, pile)",
+   "then": "fat line or border, rough edges accepted, no bare void and no thin run on top; global underlay first",
+   "why": "the cloth swallows thread",
+   "strength": "medium",
+   "sources": "L68 (C5, C6), sib R12"
+  },
+  {
+   "id": "FB26",
+   "if": "price class",
+   "then": "promotional: one fill per colour with FB9 or a thinned FB7; standard: FB1, FB4, FB7 or FB12; premium: FB1, FB5 and FB10, FB11 or FB13",
+   "why": "drawing time, not stitch count, is the cost of carving",
+   "strength": "weak",
+   "sources": "L68, IGN-CA, X55 counts, sib R16"
+  }
+ ]
+}
